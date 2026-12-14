@@ -94,7 +94,9 @@ internal sealed class HtmlRepresentation(HtmlViews views, IEnumerable<IHeadConte
 					{
 						Allowed = operations,
 						Enhanced = htmx is not null,
-						NextPage = listed.Next is { } next ? NextPage(context.Request, next) : null
+						At = At(context.Request),
+						NextPage = listed.Next is { } next ? NextPage(context.Request, next) : null,
+						Listing = new Listing(path, module?.Query ?? [], context.Request.Query, htmx)
 					};
 					var page = view.ListPage is { } own
 						? await own(model, context).ConfigureAwait(false)
@@ -104,7 +106,12 @@ internal sealed class HtmlRepresentation(HtmlViews views, IEnumerable<IHeadConte
 				}
 			case Reply<T>.Shown shown when view is not null:
 				{
-					var model = new ShowModel<T>(shown.Item, CsrfToken.For(context)) { Allowed = operations, Enhanced = htmx is not null };
+					var model = new ShowModel<T>(shown.Item, CsrfToken.For(context))
+					{
+						Allowed = operations,
+						Enhanced = htmx is not null,
+						At = At(context.Request)
+					};
 					var page = view.ShowPage is { } own
 						? await own(model, context).ConfigureAwait(false)
 						: new PageView(new HtmlSlice(DefaultPages.Show(view, model, operations, path, Link)), model);
@@ -271,6 +278,9 @@ internal sealed class HtmlRepresentation(HtmlViews views, IEnumerable<IHeadConte
 			.SelectMany(q => q.Value, (q, value) => new KeyValuePair<string, string?>(q.Key, value));
 		return request.PathBase + request.Path + QueryString.Create(query.Append(new("cursor", cursor))).ToUriComponent();
 	}
+
+	private static string? At(HttpRequest request) =>
+		HttpMethods.IsGet(request.Method) ? request.PathBase.ToUriComponent() + request.Path.ToUriComponent() + request.QueryString.ToUriComponent() : null;
 
 	private static void SeeOther(HttpContext context, string location)
 	{

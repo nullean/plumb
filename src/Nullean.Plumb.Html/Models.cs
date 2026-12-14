@@ -51,9 +51,12 @@ public abstract record PageModel(CsrfToken Csrf)
 	/// afterwards.
 	/// </summary>
 	public IHtmlContent Button(string action, string text, string css = "btn", Attributes? attributes = null, string? region = null) =>
-		Markup.Button(Csrf, action, text, css, attributes, Enhanced ? region : null);
+		Markup.Button(Csrf, action, text, css, attributes, Enhanced ? region : null, At);
 
 	internal bool Enhanced { get; init; }
+
+	// the address this page answers, when it is one that can be asked for again
+	internal string? At { get; init; }
 
 	/// <summary>What this user may do here: by each endpoint's authorization and, on an item's page, its When.</summary>
 	public ModuleOperations Allowed { get; init; } = new(false, false, false, [], []);
@@ -72,6 +75,23 @@ public sealed record ListModel<T>(IReadOnlyList<T> Items, CsrfToken Csrf) : Page
 {
 	/// <summary>The link to the next page of a paged list; null on the last.</summary>
 	public string? NextPage { get; init; }
+
+	internal Listing? Listing { get; init; }
+
+	/// <summary>
+	/// A search form over what the list's query record reads, empty when it reads nothing. With <c>EnhanceWithHtmx()</c> it replaces
+	/// <paramref name="region"/>, an element id around the results, as it is typed in.
+	/// </summary>
+	public IHtmlContent Search(string region = "plumb-results", string text = "Search", Attributes? attributes = null) =>
+		Listing?.Search(region, text, attributes) ?? HtmlString.Empty;
+
+	/// <summary>
+	/// The link to the next page, nothing on the last. Put it after the last item, inside <c>id="plumb-results"</c>.
+	/// <paramref name="items"/> selects what a page adds: rows of a table by default, or <c>"ul &gt; li"</c>. With
+	/// <c>EnhanceWithHtmx()</c> the items of the next page take the link's place.
+	/// </summary>
+	public IHtmlContent More(string items = "tbody > tr", int columns = 1, string text = "Load more") =>
+		NextPage is { } next && Listing is { } listing ? listing.More(next, items, columns, text) : HtmlString.Empty;
 }
 
 public sealed record ShowModel<T>(T Item, CsrfToken Csrf) : PageModel(Csrf);

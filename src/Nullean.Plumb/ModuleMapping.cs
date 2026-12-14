@@ -108,6 +108,7 @@ internal sealed class ModuleMapper<T, TId, TService>(
 			[.. _f.Actions.Where(a => !a.OnCollection && a is ItemAction<T, TId, TService>).Select(a => a.Name)],
 			[.. _f.Actions.Where(a => a.OnCollection).Select(a => a.Name)]
 		);
+		var query = Replaced(_f.List) || !_f.List.HasCall ? [] : _f.List.Parameters?.Invoke(services) ?? [];
 		((IEndpointConventionBuilder)group).Finally(endpoint =>
 		{
 			if (endpoint is not RouteEndpointBuilder route)
@@ -123,7 +124,12 @@ internal sealed class ModuleMapper<T, TId, TService>(
 				guard.Authorize = anonymous ? [] : [.. endpoint.Metadata.OfType<IAuthorizeData>()];
 				guard.Policies = anonymous ? [] : [.. endpoint.Metadata.OfType<AuthorizationPolicy>()];
 			}
-			endpoint.Metadata.Add(new ModuleEndpoint(moduleType, basePath, operations) { Guards = guards, Item = item => _key.Item(shape.Id((T)item)) });
+			endpoint.Metadata.Add(new ModuleEndpoint(moduleType, basePath, operations)
+			{
+				Guards = guards,
+				Item = item => _key.Item(shape.Id((T)item)),
+				Query = query
+			});
 			_paths[moduleType] = basePath;
 		});
 		foreach (var configure in _f.GroupConventions)

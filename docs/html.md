@@ -124,6 +124,37 @@ page itself (`IUsesLayout`) has to say it.
 
 Without htmx the button posts and follows the redirect as before.
 
+### Search and paging
+
+The default list page of a module with `List.Query<T>()` gets a search form, one input per property of the query record.
+A property called `Cursor` and a list of values get none. Typing replaces the results and updates the address, and a search
+the rules refuse changes nothing and says why.
+
+A paged list ends in a **Load more** row, which is replaced by the next page's rows. To fetch it as soon as it scrolls into
+view:
+
+```csharp
+builder.Services.AddModules().AddHtml().EnhanceWithHtmx(o => o.InfiniteScroll = true);
+```
+
+A list page of your own has the same two:
+
+```html
+@Model.Search()
+<div id="plumb-results">
+	<ul>
+		@foreach (var note in Model.Items)
+		{
+			<li>@note.Title</li>
+		}
+		@Model.More(items: "ul > li")
+	</ul>
+</div>
+```
+
+`More` takes what a page adds (`"tbody > tr"` unless said), and for a table how many `columns` its row spans. Without htmx
+the search form is submitted, and the link goes to the next page.
+
 ## Attributes of your own
 
 Every helper that writes an element takes `attributes`: `Input`, `TextArea`, `Select`, `Checkbox`, `Submit`, `Remove`,

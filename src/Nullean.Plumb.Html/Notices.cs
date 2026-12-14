@@ -30,7 +30,7 @@ internal static class Notices
 	{
 		if (context.RequestServices.GetService<HtmxOptions>() is null)
 			return Waiting(context);
-		var fragment = context.Request.Headers.ContainsKey("HX-Request") && !context.Request.Headers.ContainsKey("HX-Boosted");
+		var fragment = HtmlPages.IsFragment(context.Request);
 		var stays = InPlace.Asked(context);
 		// any other fragment goes into a page that has the element already
 		if (fragment && !stays)
