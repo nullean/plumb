@@ -33,38 +33,74 @@ internal sealed class JsonRepresentation : IRepresentation
 
 	public async ValueTask<Bound<T>> ReadAsync<T>(HttpContext context, T? current) where T : class
 	{
-		using var buffer = new MemoryStream();
-		await context.Request.Body.CopyToAsync(buffer, context.RequestAborted).ConfigureAwait(false);
-		var bytes = buffer.ToArray();
+		var info = Info<T>(context);
+		var body = context.Request.BodyReader;
+		while (true)
+		{
+			var read = await body.ReadAsync(context.RequestAborted).ConfigureAwait(false);
+			if (!read.IsCompleted)
+			{
+				// keep everything: the value is read once, straight from the pipe's own buffers
+				body.AdvanceTo(read.Buffer.Start, read.Buffer.End);
+				continue;
+			}
+			try
+			{
+				return Deserialize(read.Buffer, info);
+			}
+			finally
+			{
+				body.AdvanceTo(read.Buffer.End);
+			}
+		}
+	}
 
-		// parse first, so "this is not JSON" and "this is not the shape I expect" are different answers
+	private static Bound<T> Deserialize<T>(ReadOnlySequence<byte> body, JsonTypeInfo<T> info) where T : class
+	{
+		var options = info.Options;
+		var reader = new Utf8JsonReader(
+			body,
+			new JsonReaderOptions
+			{
+				AllowTrailingCommas = options.AllowTrailingCommas,
+				CommentHandling = options.ReadCommentHandling,
+				MaxDepth = options.MaxDepth,
+			}
+		);
 		try
 		{
-			using var _ = JsonDocument.Parse(bytes);
+			var value = JsonSerializer.Deserialize(ref reader, info);
+			// throws on anything after the value
+			_ = reader.Read();
+			return value is null ? new Bound<T>(null, Problems.BadRequest("The body is empty.", null), []) : new Bound<T>(value, null, []);
 		}
 		catch (JsonException e)
 		{
-			return new Bound<T>(null, Problems.BadRequest("The body is not valid JSON.", $"Line {e.LineNumber + 1}, position {e.BytePositionInLine + 1}."), []);
+			// only now is it worth a second look: "this is not JSON" and "this is not the shape I expect" are different answers
+			return new Bound<T>(null, NotJson(body) ?? WrongShape(e), []);
 		}
+	}
 
+	private static ProblemDetails? NotJson(ReadOnlySequence<byte> body)
+	{
 		try
 		{
-			return JsonSerializer.Deserialize(bytes, Info<T>(context)) is { } value
-				? new Bound<T>(value, null, [])
-				: new Bound<T>(null, Problems.BadRequest("The body is empty.", null), []);
+			using var _ = JsonDocument.Parse(body);
+			return null;
 		}
 		catch (JsonException e)
 		{
-			var path = e.Path is null or "$" ? "" : e.Path.TrimStart('$').TrimStart('.');
-			return new Bound<T>(
-				null,
-				Problems.Validation(new Dictionary<string, string[]>
-				{
-					[path] = [path.Length == 0 ? "The body does not have the expected shape." : "The value has the wrong type."]
-				}),
-				[]
-			);
+			return Problems.BadRequest("The body is not valid JSON.", $"Line {e.LineNumber + 1}, position {e.BytePositionInLine + 1}.");
 		}
+	}
+
+	private static HttpValidationProblemDetails WrongShape(JsonException e)
+	{
+		var path = e.Path is null or "$" ? "" : e.Path.TrimStart('$').TrimStart('.');
+		return Problems.Validation(new Dictionary<string, string[]>
+		{
+			[path] = [path.Length == 0 ? "The body does not have the expected shape." : "The value has the wrong type."]
+		});
 	}
 
 	public Task WriteAsync<T>(HttpContext context, Reply<T> reply) where T : class
@@ -137,8 +173,9 @@ internal sealed class JsonRepresentation : IRepresentation
 	// written by hand: an anonymous wrapper type has no generated JSON metadata
 	private static async Task WithNotices(HttpContext context, Action<Utf8JsonWriter> value, IReadOnlyList<Violation> notices)
 	{
-		var buffer = new ArrayBufferWriter<byte>();
-		using (var writer = new Utf8JsonWriter(buffer))
+		context.Response.ContentType = "application/json; charset=utf-8";
+		var body = context.Response.BodyWriter;
+		using (var writer = new Utf8JsonWriter(body))
 		{
 			writer.WriteStartObject();
 			writer.WritePropertyName("value");
@@ -156,7 +193,6 @@ internal sealed class JsonRepresentation : IRepresentation
 			writer.WriteEndArray();
 			writer.WriteEndObject();
 		}
-		context.Response.ContentType = "application/json; charset=utf-8";
-		await context.Response.Body.WriteAsync(buffer.WrittenMemory, context.RequestAborted).ConfigureAwait(false);
+		_ = await body.FlushAsync(context.RequestAborted).ConfigureAwait(false);
 	}
 }

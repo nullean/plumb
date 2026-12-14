@@ -12,7 +12,7 @@
 		{
 			@Model.Button(NoteRoutes.Archive(Model.Item.Id), "Archive")
 		}
-		@Model.Button(NoteRoutes.Delete(Model.Item.Id), "Delete", "btn btn-danger")
+		<a class="btn btn-danger" href="@NoteRoutes.Delete(Model.Item.Id)">Delete</a>
 		<a href="@NoteRoutes.List()">All notes</a>
 	</div>
 </main>

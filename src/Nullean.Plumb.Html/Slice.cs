@@ -13,6 +13,32 @@ public abstract class Slice<TModel> : RazorSlice<TModel>
 	}
 }
 
+// used when the app has no Common/Layout.cshtml of its own
+internal sealed class DefaultLayout(Page page) : RazorSlice
+{
+	public override async Task ExecuteAsync()
+	{
+		WriteLiteral("<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\">");
+		WriteLiteral("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">");
+		WriteHtml(page.Head);
+		WriteLiteral("<title>");
+		Write(page.Title);
+		WriteLiteral("</title></head><body>");
+		_ = await RenderPartialAsync(page.Body).ConfigureAwait(false);
+		WriteLiteral("</body></html>");
+	}
+}
+
+// what a change before this page warned about, above it
+internal sealed class NoticedSlice(IReadOnlyList<string> notices, RazorSlice page) : RazorSlice
+{
+	public override async Task ExecuteAsync()
+	{
+		WriteHtml(Markup.Notices(notices));
+		_ = await RenderPartialAsync(page).ConfigureAwait(false);
+	}
+}
+
 /// <summary>A page written in C#, usable wherever a slice is.</summary>
 internal sealed class HtmlSlice(IHtmlContent content) : RazorSlice
 {

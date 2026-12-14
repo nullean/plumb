@@ -52,7 +52,7 @@ internal static class DefaultPages
 		foreach (var action in operations.ItemActions)
 			_ = page.AppendHtml(model.Button($"{item}/{action}", Markup.Humanize(action)));
 		if (operations.Delete)
-			_ = page.AppendHtml(model.Button($"{item}/delete", "Delete", "btn btn-danger"));
+			_ = page.AppendHtml($"<a class=\"btn btn-danger\" href=\"{Markup.Encode(item)}/delete\">Delete</a>");
 		return page.AppendHtml($"<a href=\"{Markup.Encode(path)}\">All</a></div></main>");
 	}
 
@@ -72,26 +72,15 @@ internal static class DefaultPages
 			.AppendHtml($" <a href=\"{Markup.Encode(model.Form.Cancel)}\">Cancel</a></p></form></main>");
 	}
 
+	public static IHtmlContent Confirm(string name, FormTarget target, CsrfToken csrf) =>
+		new HtmlContentBuilder()
+			.AppendHtml($"<main id=\"main\"><h1>Delete {Markup.Encode(name)}?</h1><p>This cannot be undone.</p><div class=\"actions\">")
+			.AppendHtml(Markup.Button(csrf, target.Action, "Delete", "btn btn-danger"))
+			.AppendHtml($"<a href=\"{Markup.Encode(target.Cancel)}\">Cancel</a></div></main>");
+
 	public static IHtmlContent Problem(string title, IEnumerable<string> details, string back) =>
 		new HtmlContentBuilder()
 			.AppendHtml($"<main id=\"main\"><h1>{Markup.Encode(title)}</h1>")
 			.AppendHtml(Markup.Messages(details))
 			.AppendHtml($"<p><a href=\"{Markup.Encode(back)}\">Back</a></p></main>");
-
-	// used when the app has no Common/Layout.cshtml of its own
-	public static IHtmlContent Layout(Page page) => new LayoutContent(page);
-
-	private sealed class LayoutContent(Page page) : IHtmlContent
-	{
-		public void WriteTo(TextWriter writer, System.Text.Encodings.Web.HtmlEncoder encoder)
-		{
-			writer.Write("<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\">");
-			writer.Write("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">");
-			writer.Write($"<title>{Markup.Encode(page.Title)}</title></head><body>");
-			var body = new StringWriter();
-			page.Body.RenderAsync(body, encoder).AsTask().GetAwaiter().GetResult();
-			writer.Write(body.ToString());
-			writer.Write("</body></html>");
-		}
-	}
 }

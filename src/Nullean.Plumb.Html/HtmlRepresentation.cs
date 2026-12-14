@@ -32,8 +32,10 @@ internal sealed class HtmlRepresentation(HtmlViews views) : IRepresentation
 		switch (reply)
 		{
 			case Reply<T>.Created created:
+				Flash.Set(context, Warnings(created.Notices));
 				return SeeOther(context, created.Location);
 			case Reply<T>.Changed changed:
+				Flash.Set(context, Warnings(changed.Notices));
 				return SeeOther(context, changed.Location);
 			case Reply<T>.Removed removed:
 				return SeeOther(context, removed.Location);
@@ -51,6 +53,12 @@ internal sealed class HtmlRepresentation(HtmlViews views) : IRepresentation
 				}
 			case Reply<T>.Editing editing when view is not null:
 				return Form(context, view, editing.Item ?? view.Empty(), editing.Target, [], StatusCodes.Status200OK);
+			case Reply<T>.Confirming confirming when view is not null:
+				{
+					var name = view.Fields.Count > 0 ? view.Fields[0].Value(confirming.Item) : null;
+					var slice = new HtmlSlice(DefaultPages.Confirm(name is { Length: > 0 } ? name : view.Title, confirming.Target, CsrfToken.For(context)));
+					return Render(context, view.Title, slice, StatusCodes.Status200OK);
+				}
 			case Reply<T>.Rejected { Target: { } target, Attempted: { } attempted } rejected when view is not null:
 				return Form(context, view, attempted, target, rejected.Violations, StatusCodes.Status422UnprocessableEntity);
 			case Reply<T>.Rejected rejected:
@@ -79,8 +87,11 @@ internal sealed class HtmlRepresentation(HtmlViews views) : IRepresentation
 		var csrf = CsrfToken.For(context);
 		var model = new FormModel<T>(new Form<T>(value, errors, target, view.Fields, csrf), csrf);
 		var slice = view.FormPage?.Invoke(model) ?? new HtmlSlice(DefaultPages.Form(model));
-		return Render(context, view.Title, slice, status);
+		var warnings = Warnings(violations);
+		return Render(context, view.Title, warnings.Count == 0 ? slice : new NoticedSlice([.. warnings.Select(w => w.Message)], slice), status);
 	}
+
+	private static IReadOnlyList<Violation> Warnings(IReadOnlyList<Violation> violations) => [.. violations.Where(v => v.Severity != Severity.Error)];
 
 	private static Task SeeOther(HttpContext context, string location)
 	{
@@ -95,9 +106,11 @@ internal sealed class HtmlRepresentation(HtmlViews views) : IRepresentation
 		context.Response.Headers.Append("Vary", "HX-Request");
 		var headers = context.Request.Headers;
 		var fragment = headers["HX-Request"] != StringValues.Empty && headers["HX-Boosted"] == StringValues.Empty;
+		if (Flash.Take(context) is { Count: > 0 } notices)
+			body = new NoticedSlice(notices, body);
 		var page = fragment ? body : Wrap(new Page(title, body));
 		return Results.RazorSlice(page, status).ExecuteAsync(context);
 	}
 
-	private RazorSlice Wrap(Page page) => views.Layout?.Invoke(page) ?? new HtmlSlice(DefaultPages.Layout(page));
+	private RazorSlice Wrap(Page page) => views.Layout?.Invoke(page) ?? new DefaultLayout(page);
 }
