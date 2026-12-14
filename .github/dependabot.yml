@@ -12,7 +12,7 @@ updates:
         patterns: ["*"]
   - package-ecosystem: npm
     directories:
-      - /examples/Jot.Web/frontend
+      - /examples/Jot/Jot.Web/frontend
       - /examples/Split/Jot.Split.Api/frontend
     schedule:
       interval: weekly

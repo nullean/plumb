@@ -4,6 +4,6 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="../../../src/Nullean.Plumb/Nullean.Plumb.csproj" />
     <ProjectReference Include="../../../src/Nullean.Plumb.SourceGenerators/Nullean.Plumb.SourceGenerators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
-    <ProjectReference Include="../../Jot.Services/Jot.Services.csproj" />
+    <ProjectReference Include="../../Jot/Jot.Services/Jot.Services.csproj" />
   </ItemGroup>
 </Project>

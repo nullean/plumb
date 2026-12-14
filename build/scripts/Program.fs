@@ -13,7 +13,7 @@ type Target =
     | Build
     /// runs build then tests
     | Test
-    /// publishes examples/Jot.Web and examples/Split/Jot.Split.Api NativeAOT (trim/AOT warnings are errors), starts it and sends it requests
+    /// publishes examples/Jot/Jot.Web and examples/Split/Jot.Split.Api NativeAOT (trim/AOT warnings are errors), starts it and sends it requests
     | Aot
     /// builds and packs the NuGet packages
     | Pack
@@ -63,7 +63,7 @@ let main argv =
                   for framework in Paths.Frameworks |> List.filter (fun f -> Array.contains f targets) do
                       sh $"dotnet run --project {project} -c Release --framework {framework}" }
         | Aot -> target [Build] {
-              sh $"dotnet publish examples/Jot.Web -c Release -f net11.0"
+              sh $"dotnet publish examples/Jot/Jot.Web -c Release -f net11.0"
               sh $"dotnet publish examples/Split/Jot.Split.Api -c Release -f net11.0"
               let binary (name: string) =
                   Path.Combine(

@@ -9,7 +9,7 @@
     <PackageReference Include="TUnit" />
     <PackageReference Include="AwesomeAssertions" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
-    <ProjectReference Include="../../examples/Jot.Web/Jot.Web.csproj" />
+    <ProjectReference Include="../../examples/Jot/Jot.Web/Jot.Web.csproj" />
     <ProjectReference Include="../../examples/Split/Jot.Split.Api/Jot.Split.Api.csproj" />
     <ProjectReference Include="../../examples/Split/Jot.Split.Web/Jot.Split.Web.csproj" />
   </ItemGroup>
