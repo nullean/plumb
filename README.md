@@ -32,6 +32,7 @@ app.MapModules();
 |---|---|
 | [Nullean.Plumb](src/Nullean.Plumb/README.md) | modules, routes, JSON, ProblemDetails, OpenAPI |
 | [Nullean.Plumb.Html](src/Nullean.Plumb.Html/README.md) | RazorSlices pages, forms, htmx, antiforgery |
+| [Nullean.Plumb.Proxy](src/Nullean.Plumb.Proxy/README.md) | forwarding to another HTTP service |
 
 [`examples/`](examples) has one app that answers HTML and JSON, and the same domain split into an API host and an HTML
 host. See [AGENTS.md](AGENTS.md) to build it.
