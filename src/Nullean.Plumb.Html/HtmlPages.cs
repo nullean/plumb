@@ -34,8 +34,7 @@ public static class HtmlPages
 	)
 	{
 		context.Response.Headers.Append("Vary", "HX-Request");
-		var headers = context.Request.Headers;
-		var fragment = headers["HX-Request"] != StringValues.Empty && headers["HX-Boosted"] == StringValues.Empty;
+		var fragment = IsFragment(context.Request);
 		// taken here, before the response starts, because taking them deletes their cookie
 		Notices.Add(context, Flash.Take(context));
 		Notices.Add(context, warnings ?? []);
@@ -64,6 +63,10 @@ public static class HtmlPages
 		};
 		return views?.LayoutOf(module) is { } layout ? await layout(page, context).ConfigureAwait(false) : new DefaultLayout(page);
 	}
+
+	// htmx restoring a page it no longer has asks for the whole of it
+	internal static bool IsFragment(HttpRequest request) =>
+		request.Headers.ContainsKey("HX-Request") && !request.Headers.ContainsKey("HX-Boosted") && !request.Headers.ContainsKey("HX-History-Restore-Request");
 
 	// what goes in every page's <head>, for this request
 	internal static IHtmlContent Head(HttpContext context, IEnumerable<IHeadContent> head)

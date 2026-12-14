@@ -118,12 +118,18 @@ public sealed class QueryParameter
 
 	internal ParameterInfo Parameter { get; }
 
+	/// <summary>The type it is read as, for a page that builds a search form.</summary>
+	public Type ValueType => Parameter.ParameterType;
+
+	/// <summary>The names an enum takes; null for anything else.</summary>
+	public IReadOnlyList<string>? Options { get; private init; }
+
 	internal Action<DescribedTypes>? Register { get; private init; }
 
 	public static QueryParameter Of<TValue>(string name) => new(name, Shape<TValue>.Parameter);
 
 	public static QueryParameter Choice<TEnum>(string name) where TEnum : struct, Enum =>
-		new(name, Shape<TEnum>.Parameter) { Register = static types => types.Choice<TEnum>() };
+		new(name, Shape<TEnum>.Parameter) { Register = static types => types.Choice<TEnum>(), Options = Enum.GetNames<TEnum>() };
 
 	// ApiExplorer describes a parameter by the one that would have bound it
 	private static class Shape<TValue>

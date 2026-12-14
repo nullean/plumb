@@ -1,7 +1,11 @@
 namespace Nullean.Plumb.Html;
 
 /// <summary>What <c>EnhanceWithHtmx()</c> turns on.</summary>
-public sealed class HtmxOptions;
+public sealed class HtmxOptions
+{
+	/// <summary>A list's next page is fetched when its link scrolls into view, and not only when it is pressed.</summary>
+	public bool InfiniteScroll { get; set; }
+}
 
 // what the markup of one form needs to enhance itself
 internal sealed record FormEnhancement(string Action)

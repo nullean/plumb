@@ -52,5 +52,8 @@ public sealed class ModuleEndpoint(Type module, string basePath, ModuleOperation
 	// an item's own segments after the module's path
 	internal Func<object, string>? Item { get; init; }
 	public ModuleOperations Operations { get; } = operations;
+
+	/// <summary>What the query record of the list reads; empty when it has none.</summary>
+	public IReadOnlyList<QueryParameter> Query { get; init; } = [];
 	internal Dictionary<string, OperationGuard> Guards { get; init; } = [];
 }

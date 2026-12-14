@@ -8,15 +8,11 @@ internal static class InPlace
 	// the header such a button sends
 	private const string Stay = "Plumb-Stay";
 
+	/// <summary>Says a request wants to stay on its page, so a refusal is a message and not a page.</summary>
+	public static (string, string?)[] Header => [("hx-headers", $"{{\"{Stay}\":\"true\"}}")];
+
 	public static (string, string?)[] Attributes(string action, string region) =>
-		[
-			("hx-post", action),
-			("hx-target", "#" + region),
-			("hx-select", "#" + region),
-			("hx-swap", "outerHTML"),
-			("hx-headers", $"{{\"{Stay}\":\"true\"}}"),
-			("hx-disabled-elt", "find button")
-		];
+		[("hx-post", action), ("hx-target", "#" + region), ("hx-select", "#" + region), ("hx-swap", "outerHTML"), .. Header, ("hx-disabled-elt", "find button")];
 
 	public static bool Asked(HttpContext context) => context.Request.Headers.ContainsKey(Stay) && context.Request.Headers.ContainsKey("HX-Request");
 

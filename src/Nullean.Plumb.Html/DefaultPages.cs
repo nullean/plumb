@@ -13,8 +13,14 @@ internal static class DefaultPages
 		foreach (var action in operations.CollectionActions)
 			_ = page.AppendHtml(model.Button($"{path}/{action}", Markup.Humanize(action)));
 
+		// without EnhanceWithHtmx() the page is what it always was
+		var htmx = model.Listing is { Htmx: not null } listing ? listing : null;
+		if (htmx is not null)
+			_ = page.AppendHtml(model.Search()).AppendHtml($"<div id=\"{Listing.Results}\">");
+		var end = htmx is null ? "</main>" : "</div></main>";
+
 		if (model.Items.Count == 0)
-			return page.AppendHtml("<p class=\"empty\">Nothing here yet.</p>").AppendHtml(NextPage(model.NextPage)).AppendHtml("</main>");
+			return page.AppendHtml("<p class=\"empty\">Nothing here yet.</p>").AppendHtml(NextPage(model.NextPage)).AppendHtml(end);
 
 		var columns = view.Fields.Where(f => f.Nested is null && f.Kind != InputKind.Password).Take(4).ToArray();
 		_ = page.AppendHtml("<table><thead><tr>");
@@ -33,7 +39,9 @@ internal static class DefaultPages
 			}
 			_ = page.AppendHtml("</tr>");
 		}
-		return page.AppendHtml("</tbody></table>").AppendHtml(NextPage(model.NextPage)).AppendHtml("</main>");
+		if (htmx is not null)
+			return page.AppendHtml(model.More(columns: columns.Length)).AppendHtml("</tbody></table>").AppendHtml(end);
+		return page.AppendHtml("</tbody></table>").AppendHtml(NextPage(model.NextPage)).AppendHtml(end);
 	}
 
 	private static HtmlString NextPage(string? link) => new(link is null ? "" : $"<p><a href=\"{Markup.Encode(link)}\" rel=\"next\">Next</a></p>");

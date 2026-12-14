@@ -94,7 +94,8 @@ internal sealed class HtmlRepresentation(HtmlViews views, IEnumerable<IHeadConte
 					{
 						Allowed = operations,
 						Enhanced = htmx is not null,
-						NextPage = listed.Next is { } next ? NextPage(context.Request, next) : null
+						NextPage = listed.Next is { } next ? NextPage(context.Request, next) : null,
+						Listing = new Listing(path, module?.Query ?? [], context.Request.Query, htmx)
 					};
 					var page = view.ListPage is { } own
 						? await own(model, context).ConfigureAwait(false)
