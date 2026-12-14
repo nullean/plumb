@@ -29,7 +29,7 @@ public class InPlaceTests
 		(await Page(plain, "/drafts/1")).Should().NotContain(" hx-").And.NotContain("plumb-notices");
 		var page = await Page(enhanced, "/drafts/1");
 		page.Should().Contain("action=\"/drafts/1/lock\" hx-post=\"/drafts/1/lock\" hx-target=\"#main\" hx-select=\"#main\"");
-		page.Should().Contain("hx-headers=\"{&quot;Plumb-Stay&quot;:&quot;true&quot;}\"");
+		page.Should().Contain("hx-headers=\"{&quot;Plumb-Stay&quot;:&quot;true&quot;,&quot;Plumb-From&quot;:&quot;/drafts/1&quot;}\"");
 		page.Should().Contain("<div id=\"plumb-notices\"></div><main id=\"main\">");
 	}
 
@@ -84,5 +84,40 @@ public class InPlaceTests
 		var page = await Page(host, "/drafts/1", ("HX-Request", "true"), ("Plumb-Stay", "true"));
 
 		page.Should().StartWith("<div id=\"plumb-notices\" hx-swap-oob=\"true\"></div>").And.Contain("<main id=\"main\">");
+	}
+
+	// the address bar says the first page, and the row is on the second
+	[Test]
+	public async Task A_button_remembers_the_page_it_was_written_on()
+	{
+		await using var host = await Host.Start(htmx: true);
+
+		var page = await Page(host, "/drafts/1?x=%22");
+
+		page.Should().Contain("&quot;Plumb-From&quot;:&quot;/drafts/1?x=%22&quot;");
+	}
+
+	[Test]
+	[Arguments("/drafts?cursor=7", "/drafts?cursor=7")]
+	[Arguments("//elsewhere.example/drafts", "/drafts?page=2")]
+	[Arguments("/\\elsewhere.example", "/drafts?page=2")]
+	[Arguments("http://elsewhere.example/drafts", "/drafts?page=2")]
+	public async Task The_answer_goes_back_to_that_page_when_it_is_a_path_of_ours(string from, string location)
+	{
+		await using var host = await Host.Start(htmx: true);
+
+		using var response = await host.Post(
+			"/drafts/1/lock",
+			"/orders/1/edit",
+			new Dictionary<string, string>
+			{
+				["HX-Request"] = "true",
+				["Plumb-Stay"] = "true",
+				["Plumb-From"] = from,
+				["HX-Current-URL"] = "http://localhost/drafts?page=2"
+			}
+		);
+
+		response.Headers.Location!.OriginalString.Should().Be(location);
 	}
 }
