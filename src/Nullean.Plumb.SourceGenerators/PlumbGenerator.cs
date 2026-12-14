@@ -1,5 +1,6 @@
 using System.Text;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Text;
 
@@ -50,6 +51,12 @@ public sealed class PlumbGenerator : IIncrementalGenerator
 		"'{0}.{1}' is a '{2}', which a query string cannot fill: it keeps its default"
 	);
 
+	public static readonly DiagnosticDescriptor KeyShape = Error(
+		"PLMB010",
+		"A key that routes cannot carry",
+		"'{0}' cannot be the id of a module: it must be IParsable, or a record whose constructor takes only IParsable values it has properties for"
+	);
+
 	private static DiagnosticDescriptor Error(string id, string title, string message) =>
 		new(id, title, message, "Nullean.Plumb", DiagnosticSeverity.Error, isEnabledByDefault: true);
 
@@ -66,10 +73,12 @@ public sealed class PlumbGenerator : IIncrementalGenerator
 		var modules = new List<ModuleInfo>();
 		foreach (var module in Discovery.Modules(compilation))
 		{
-			if (IsValidEntity(module))
-				modules.Add(module);
-			else
+			if (!IsValidEntity(module))
 				spc.ReportDiagnostic(Diagnostic.Create(EntityShape, Where(module.Module), module.Entity.Name, module.Id.Name));
+			else if (!Discovery.IsParsable(module.Id) && Discovery.KeyParts(module.Id) is null)
+				spc.ReportDiagnostic(Diagnostic.Create(KeyShape, Where(module.Module), module.Id.ToDisplayString()));
+			else
+				modules.Add(module);
 		}
 
 		var routes = new StringBuilder();
@@ -97,7 +106,7 @@ public sealed class PlumbGenerator : IIncrementalGenerator
 				continue;
 			}
 			named.Add(module.Entity.Name, module);
-			Routes(routes, module, actions, declared.Contains("Events"));
+			Routes(compilation, routes, module, actions, declared.Contains("Events"));
 		}
 
 		if (routes.Length > 0 || attributes.Length > 0)
@@ -147,6 +156,26 @@ public sealed class PlumbGenerator : IIncrementalGenerator
 
 	private static Location? Where(ISymbol symbol) => symbol.Locations.FirstOrDefault(l => l.IsInSource);
 
+	// how the runtime reads and writes a key: one value, or one for each constructor parameter of a record
+	private static string RouteKey(ITypeSymbol type)
+	{
+		var id = Discovery.Full(type);
+		if (Discovery.IsParsable(type))
+			return $"global::Nullean.Plumb.RouteKey.Of<{id}>()";
+		var parts = Discovery.KeyParts(type);
+		var names = string.Join(", ", parts.Select(p => $"\"{Discovery.Camel(p.Name)}\""));
+		var reads = string.Join(" && ", parts.Select((p, i) => $"global::Nullean.Plumb.RouteKey.Part<{Discovery.Full(p.Type)}>(values[{i}], out var part{i})"));
+		var values = string.Join(", ", parts.Select((_, i) => $"part{i}"));
+		var writes = string.Join(
+			", ",
+			parts.Select(p => $"global::System.Convert.ToString(key.{Escape(p.Property)}, global::System.Globalization.CultureInfo.InvariantCulture)")
+		);
+		return $"new global::Nullean.Plumb.RouteKey<{id}>(new[] {{ {names} }}, " +
+			$"static (global::System.Collections.Generic.IReadOnlyList<string?> values, out {id} key) => " +
+			$"{{ var read = {reads.Replace(" && ", " & ")}; key = read ? new {id}({values}) : default!; return read; }}, " +
+			$"static key => new string?[] {{ {writes} }})";
+	}
+
 	private static bool IsValidEntity(ModuleInfo module)
 	{
 		if (!module.Entity.IsRecord)
@@ -164,28 +193,56 @@ public sealed class PlumbGenerator : IIncrementalGenerator
 		}
 	}
 
-	private static void Routes(StringBuilder source, ModuleInfo module, List<Act> actions, bool events)
+	private static void Routes(Compilation compilation, StringBuilder source, ModuleInfo module, List<Act> actions, bool events)
 	{
 		var space = module.Module.ContainingNamespace.IsGlobalNamespace ? null : module.Module.ContainingNamespace.ToDisplayString();
 		var visibility = module.Module.DeclaredAccessibility == Accessibility.Public && module.Id.DeclaredAccessibility != Accessibility.Internal
 			? "public"
 			: "internal";
 		var id = Discovery.Full(module.Id);
+		var pattern = Discovery.DeclaredPattern(compilation, module) ?? Discovery.Pattern(module.Entity.Name);
+		var parameters = Discovery.Parameters(pattern);
+		var key = Discovery.IsParsable(module.Id) ? null : Discovery.KeyParts(module.Id);
+
+		// what the path needs before the item's own segments: each parameter of the pattern, from the key where it has it
+		var parents = parameters.Select((name, i) =>
+		{
+			var part = key?.FirstOrDefault(p => string.Equals(p.Name, name, System.StringComparison.OrdinalIgnoreCase));
+			return (Name: name, Type: part is null ? "object" : Discovery.Full(part.Type), Argument: $"parent{i}", part?.Property);
+		}).ToList();
+		var own = key?.Where(p => !parameters.Contains(p.Name, System.StringComparer.OrdinalIgnoreCase)).ToList();
+		var loose = parents.Where(p => p.Property is null).ToList();
+
+		var declared = string.Join(", ", parents.Select(p => $"{p.Type} {p.Argument}"));
+		var passed = string.Join(", ", parents.Select(p => p.Argument));
+		var itemArguments = string.Join(", ", loose.Select(p => $"{p.Type} {p.Argument}").Concat([$"{id} id"]));
+		var itemPassed = string.Join(", ", loose.Select(p => p.Argument).Concat(["id"]));
+		var toList = string.Join(", ", parents.Select(p => p.Property is null ? p.Argument : $"id.{Escape(p.Property)}"));
+		var segments = own is null
+			? " + \"/\" + global::System.Uri.EscapeDataString(id.ToString()!)"
+			: string.Concat(
+				own.Select(
+					p =>
+						$" + \"/\" + global::System.Uri.EscapeDataString(global::System.Convert.ToString(id.{Escape(p.Property)}, global::System.Globalization.CultureInfo.InvariantCulture)!)"
+				)
+			);
+		var list = parents.Aggregate("Base", (path, p) => $"global::Nullean.Plumb.ModuleRoutes.Fill({path}, \"{p.Name}\", {p.Argument})");
+
 		var body = new StringBuilder();
 		body.AppendLine($"/// <summary>The typed routes of <see cref=\"{module.Module.Name}\"/>, as the host mapped it.</summary>");
 		body.AppendLine($"{visibility} static class {module.Entity.Name}Routes");
 		body.AppendLine("{");
 		body.AppendLine(
-			$"\tprivate static string Base => global::Nullean.Plumb.ModuleRoutes.Base(typeof({Discovery.Full(module.Module)}), \"{Discovery.Pattern(module.Entity.Name)}\");"
+			$"\tprivate static string Base => global::Nullean.Plumb.ModuleRoutes.Base(typeof({Discovery.Full(module.Module)}), {SymbolDisplay.FormatLiteral(pattern, true)});"
 		);
-		body.AppendLine($"\tpublic static string List() => Base;");
-		body.AppendLine($"\tpublic static string New() => Base + \"/new\";");
-		body.AppendLine($"\tpublic static string Show({id} id) => Base + \"/\" + global::System.Uri.EscapeDataString(id.ToString()!);");
-		body.AppendLine($"\tpublic static string Edit({id} id) => Show(id) + \"/edit\";");
-		body.AppendLine($"\tpublic static string Delete({id} id) => Show(id) + \"/delete\";");
+		body.AppendLine($"\tpublic static string List({declared}) => {list};");
+		body.AppendLine($"\tpublic static string New({declared}) => List({passed}) + \"/new\";");
+		body.AppendLine($"\tpublic static string Show({itemArguments}) => List({toList}){segments};");
+		body.AppendLine($"\tpublic static string Edit({itemArguments}) => Show({itemPassed}) + \"/edit\";");
+		body.AppendLine($"\tpublic static string Delete({itemArguments}) => Show({itemPassed}) + \"/delete\";");
 		var taken = new HashSet<string> { "List", "New", "Show", "Edit", "Delete", "Base" };
 		if (events && taken.Add("Events"))
-			body.AppendLine($"\tpublic static string Events() => Base + \"/events\";");
+			body.AppendLine($"\tpublic static string Events({declared}) => List({passed}) + \"/events\";");
 		foreach (var action in actions)
 		{
 			var method = string.Concat(action.Name.Split('-').Where(w => w.Length > 0).Select(w => char.ToUpperInvariant(w[0]) + w.Substring(1)));
@@ -193,8 +250,8 @@ public sealed class PlumbGenerator : IIncrementalGenerator
 				continue;
 			body.AppendLine(
 				action.Collection
-					? $"\tpublic static string {method}() => Base + \"/{action.Name}\";"
-					: $"\tpublic static string {method}({id} id) => Show(id) + \"/{action.Name}\";"
+					? $"\tpublic static string {method}({declared}) => List({passed}) + \"/{action.Name}\";"
+					: $"\tpublic static string {method}({itemArguments}) => Show({itemPassed}) + \"/{action.Name}\";"
 			);
 		}
 		body.AppendLine("}");
@@ -264,8 +321,7 @@ public sealed class PlumbGenerator : IIncrementalGenerator
 		return $"{create}Of<{(known ? Discovery.Full(value) : "string")}>({name})";
 	}
 
-	private static string Escape(string name) =>
-		Microsoft.CodeAnalysis.CSharp.SyntaxFacts.GetKeywordKind(name) == Microsoft.CodeAnalysis.CSharp.SyntaxKind.None ? name : "@" + name;
+	private static string Escape(string name) => SyntaxFacts.GetKeywordKind(name) == SyntaxKind.None ? name : "@" + name;
 
 	private static string? QueryRead(IPropertySymbol property)
 	{
@@ -354,7 +410,8 @@ public sealed class PlumbGenerator : IIncrementalGenerator
 			var entity = Discovery.Full(module.Entity);
 			var id = Discovery.Full(module.Id);
 			source.AppendLine($"\t\t\tglobal::Nullean.Plumb.ModuleMapping.MapModule(all, new {Discovery.Full(module.Module)}(),");
-			source.AppendLine($"\t\t\t\tnew global::Nullean.Plumb.EntityShape<{entity}, {id}>(static x => x.Id, static (x, id) => x with {{ Id = id }}));");
+			source.AppendLine($"\t\t\t\tnew global::Nullean.Plumb.EntityShape<{entity}, {id}>(static x => x.Id, static (x, id) => x with {{ Id = id }},");
+			source.AppendLine($"\t\t\t\t\t{RouteKey(module.Id)}));");
 		}
 		foreach (var slice in slices)
 			source.AppendLine($"\t\t\t((global::Nullean.Plumb.IModule)new {Discovery.Full(slice)}()).AddRoutes(all);");

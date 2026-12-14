@@ -33,6 +33,18 @@ public sealed record RequestContext(ClaimsPrincipal User, TimeProvider Time, Can
 
 	/// <summary>The version the client changed or deleted, when the module declares one.</summary>
 	public string? ExpectedVersion { get; init; }
+
+	/// <summary>The route values of the request. <see cref="Parent{TValue}"/> reads one.</summary>
+	public IReadOnlyDictionary<string, object?> Route { get; init; } = new Dictionary<string, object?>();
+
+	/// <summary>
+	/// A value of the path the module is under: <c>request.Parent&lt;int&gt;("order")</c> for <c>/orders/{order}/lines</c>. Give the parameter a
+	/// route constraint (<c>{order:int}</c>) so a path that does not parse is a 404 and never gets here.
+	/// </summary>
+	public TValue Parent<TValue>(string name) where TValue : IParsable<TValue> =>
+		Route.TryGetValue(name, out var value) && TValue.TryParse(value?.ToString(), CultureInfo.InvariantCulture, out var parsed)
+			? parsed
+			: throw new InvalidOperationException($"The path has no '{name}' that is a {typeof(TValue).Name}.");
 }
 
 /// <summary>One page of a list, and what to ask with for the next: null on the last page.</summary>

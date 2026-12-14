@@ -17,7 +17,7 @@ public static class Respond
 
 	private readonly struct Target(HttpContext context, IRepresentation representation)
 	{
-		public string ModulePath => context.Request.PathBase + (context.GetEndpoint()?.Metadata.GetMetadata<ModuleEndpoint>()?.BasePath ?? "/");
+		public string ModulePath => context.GetEndpoint()?.Metadata.GetMetadata<ModuleEndpoint>()?.Path(context) ?? (context.Request.PathBase + "/");
 
 		public Task Write<T>(Reply<T> reply) where T : class => representation.WriteAsync(context, reply);
 	}

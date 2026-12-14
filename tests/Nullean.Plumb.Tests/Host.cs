@@ -14,6 +14,10 @@ namespace Nullean.Plumb.Tests;
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, UseStringEnumConverter = true)]
 [JsonSerializable(typeof(Widget))]
+[JsonSerializable(typeof(BasketLine))]
+[JsonSerializable(typeof(IReadOnlyList<BasketLine>))]
+[JsonSerializable(typeof(Locker))]
+[JsonSerializable(typeof(Reply))]
 [JsonSerializable(typeof(Payment))]
 [JsonSerializable(typeof(Ticket))]
 [JsonSerializable(typeof(IReadOnlyList<Ticket>))]
@@ -54,6 +58,8 @@ public sealed partial class Host(WebApplication app) : IAsyncDisposable
 
 	public MemoryIdempotency Idempotency => (MemoryIdempotency)app.Services.GetRequiredService<IIdempotencyStore>();
 
+	public BasketStore Baskets => app.Services.GetRequiredService<BasketStore>();
+
 	public OrderStore Orders => app.Services.GetRequiredService<OrderStore>();
 
 	public BookStore Books => app.Services.GetRequiredService<BookStore>();
@@ -73,6 +79,9 @@ public sealed partial class Host(WebApplication app) : IAsyncDisposable
 		builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.TypeInfoResolver = TestJson.Default);
 		builder.Services.AddSingleton<WidgetService>();
 		builder.Services.AddSingleton<OrderStore>();
+		builder.Services.AddSingleton<BasketStore>();
+		builder.Services.AddSingleton<LockerStore>();
+		builder.Services.AddSingleton<ReplyStore>();
 		builder.Services.AddSingleton<PaymentStore>();
 		if (idempotency)
 			builder.Services.AddSingleton<IIdempotencyStore, MemoryIdempotency>();

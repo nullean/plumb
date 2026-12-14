@@ -114,6 +114,79 @@ internal static class Discovery
 		return "/" + name + (es ? "es" : "s");
 	}
 
+	public static bool IsParsable(ITypeSymbol type) =>
+		type.AllInterfaces.Any(
+			i => i.Name == "IParsable" && i.ContainingNamespace.ToDisplayString() == "System" && i.TypeArguments.Length ==
+				1 && SymbolEqualityComparer.Default.Equals(i.TypeArguments[0], type)
+		);
+
+	/// <summary>One value of a composite key: a constructor parameter, and the property that holds it.</summary>
+	public sealed class KeyPart(string name, string property, ITypeSymbol type)
+	{
+		public string Name { get; } = name;
+		public string Property { get; } = property;
+		public ITypeSymbol Type { get; } = type;
+	}
+
+	/// <summary>The values of a record that is a key; null when it is not one.</summary>
+	public static List<KeyPart>? KeyParts(ITypeSymbol type)
+	{
+		if (type is not INamedTypeSymbol { IsRecord: true, IsAbstract: false } record)
+			return null;
+		var constructors = record
+			.InstanceConstructors
+			.Where(c => c.DeclaredAccessibility == Accessibility.Public && c.Parameters.Length > 0)
+			.Where(c => !(c.Parameters.Length == 1 && SymbolEqualityComparer.Default.Equals(c.Parameters[0].Type, record)))
+			.ToList();
+		if (constructors.Count != 1)
+			return null;
+		var parts = new List<KeyPart>();
+		foreach (var parameter in constructors[0].Parameters)
+		{
+			var property = record
+				.GetMembers()
+				.OfType<IPropertySymbol>()
+				.FirstOrDefault(p => string.Equals(p.Name, parameter.Name, System.StringComparison.OrdinalIgnoreCase));
+			if (property is null || !IsParsable(parameter.Type))
+				return null;
+			parts.Add(new KeyPart(parameter.Name, property.Name, parameter.Type));
+		}
+		return parts;
+	}
+
+	public static string Camel(string name) => name.Length == 0 ? name : char.ToLowerInvariant(name[0]) + name.Substring(1);
+
+	/// <summary>The <c>Pattern</c> a module overrides, when it is a constant the typed routes can be written from.</summary>
+	public static string? DeclaredPattern(Compilation compilation, ModuleInfo module)
+	{
+		for (var type = module.Module; type is not null; type = type.BaseType)
+		{
+			var property = type.GetMembers("Pattern").OfType<IPropertySymbol>().FirstOrDefault(p => p.IsOverride);
+			if (property is null)
+				continue;
+			foreach (var reference in property.DeclaringSyntaxReferences)
+			{
+				if (reference.GetSyntax() is not PropertyDeclarationSyntax { ExpressionBody.Expression: { } expression })
+					continue;
+				return compilation.GetSemanticModel(expression.SyntaxTree).GetConstantValue(expression).Value as string;
+			}
+			return null;
+		}
+		return null;
+	}
+
+	/// <summary>The names of the parameters of a route pattern.</summary>
+	public static List<string> Parameters(string pattern) =>
+		[
+			.. System
+				.Text
+				.RegularExpressions
+				.Regex
+				.Matches(pattern, @"\{\*{0,2}([^{}:=?*]+)")
+				.Cast<System.Text.RegularExpressions.Match>()
+				.Select(m => m.Groups[1].Value)
+		];
+
 	/// <summary>The records a module reads its query string into: every <c>Query&lt;T&gt;()</c> in Configure.</summary>
 	public static List<INamedTypeSymbol> Queries(Compilation compilation, ModuleInfo module) =>
 		[
