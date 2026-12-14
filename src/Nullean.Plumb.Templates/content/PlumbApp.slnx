@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="PlumbApp.Domain/PlumbApp.Domain.csproj" />
+  <Project Path="PlumbApp.Services/PlumbApp.Services.csproj" />
+  <Project Path="PlumbApp.Web/PlumbApp.Web.csproj" />
+</Solution>

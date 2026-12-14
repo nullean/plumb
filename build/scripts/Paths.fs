@@ -25,13 +25,19 @@ let RootRelative path = Path.GetRelativePath(Root.FullName, path)
 
 let Output = DirectoryInfo(Path.Combine(Root.FullName, ".artifacts", "build-output"))
 
-// Every package this repository ships: the packable projects under src/ (each carries its source generator, which is not a package of its own).
-let mapProjectToNuget =
+// The libraries: what has assemblies, and so a public API to validate and compare.
+let Libraries =
     [ "Nullean.Plumb"
       "Nullean.Plumb.Html"
       "Nullean.Plumb.Proxy"
       "Nullean.Plumb.Assets"
       "Nullean.Plumb.Auth" ]
+
+let TemplatePackage = "Nullean.Plumb.Templates"
+
+// Every package this repository ships: the packable projects under src/ (each library carries its source generator, which is not a package of its own).
+let mapProjectToNuget =
+    Libraries @ [ TemplatePackage ]
     |> List.fold (fun (m: Map<string, string>) name -> m.Add(name, name)) Map.empty<string, string>
 
 let buildOnlyPackages = Set.empty<string>

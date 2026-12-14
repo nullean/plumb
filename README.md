@@ -28,6 +28,12 @@ builder.Services.AddModules().AddJson().AddHtml();
 app.MapModules();
 ```
 
+```sh
+dotnet new install Nullean.Plumb.Templates
+dotnet new plumb -n Acme.Notes    # domain, services and a web host; needs the .NET 11 SDK
+dotnet run --project Acme.Notes/Acme.Notes.Web
+```
+
 | Package | |
 |---|---|
 | [Nullean.Plumb](src/Nullean.Plumb/README.md) | modules, routes, JSON, ProblemDetails, OpenAPI |
@@ -35,6 +41,7 @@ app.MapModules();
 | [Nullean.Plumb.Proxy](src/Nullean.Plumb.Proxy/README.md) | forwarding to another HTTP service |
 | [Nullean.Plumb.Assets](src/Nullean.Plumb.Assets/README.md) | a Vite or other frontend build, embedded and served |
 | [Nullean.Plumb.Auth](src/Nullean.Plumb.Auth/README.md) | sign-in with OpenID Connect and GitHub, the login and logout routes |
+| [Nullean.Plumb.Templates](src/Nullean.Plumb.Templates/README.md) | the `dotnet new plumb` template |
 
 [`examples/`](examples) has one app that answers HTML and JSON, and the same domain split into an API host and an HTML
 host. See [AGENTS.md](AGENTS.md) to build it.

@@ -1,0 +1,18 @@
+@inherits Slice<ShowModel<Note>>
+<main id="main">
+	<h1>@Model.Item.Title</h1>
+	@if (Model.Item.Archived)
+	{
+		<p>Archived</p>
+	}
+	<p>@Model.Item.Body</p>
+	<p>
+		<a href="@NoteRoutes.Edit(Model.Item.Id)">Edit</a>
+		@if (Model.Can("archive"))
+		{
+			@Model.Button(NoteRoutes.Archive(Model.Item.Id), "Archive")
+		}
+		<a href="@NoteRoutes.Delete(Model.Item.Id)">Delete</a>
+		<a href="@NoteRoutes.List()">All notes</a>
+	</p>
+</main>
