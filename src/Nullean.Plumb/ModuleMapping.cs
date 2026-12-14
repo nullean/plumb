@@ -165,7 +165,7 @@ internal sealed class ModuleMapper<T, TId, TService>(
 		);
 	}
 
-	private static RequestContext Request(HttpContext context) => new(context.User, TimeProviderOf(context) ?? TimeProvider.System, context.RequestAborted);
+	private static RequestContext Request(HttpContext context) => ModuleRequest.Of(context);
 
 	private void MapShow()
 	{

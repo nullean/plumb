@@ -20,6 +20,14 @@ namespace Nullean.Plumb.Tests;
 [JsonSerializable(typeof(Memo))]
 [JsonSerializable(typeof(Asset))]
 [JsonSerializable(typeof(IReadOnlyList<Widget>))]
+[JsonSerializable(typeof(Caller))]
+[JsonSerializable(typeof(Buffered))]
+[JsonSerializable(typeof(Waited))]
+[JsonSerializable(typeof(Streamed))]
+[JsonSerializable(typeof(Trickled))]
+[JsonSerializable(typeof(IReadOnlyList<Buffered>))]
+[JsonSerializable(typeof(IReadOnlyList<Caller>))]
+[JsonSerializable(typeof(IReadOnlyList<Waited>))]
 internal sealed partial class TestJson : JsonSerializerContext;
 
 /// <summary>The modules of this assembly on a test server, as JSON, HTML or both.</summary>
@@ -46,6 +54,7 @@ public sealed partial class Host(WebApplication app) : IAsyncDisposable
 		builder.Services.AddSingleton<BookStore>();
 		builder.Services.AddSingleton<MemoStore>();
 		builder.Services.AddSingleton<AssetStore>();
+		builder.Services.AddSingleton<CallerStore>();
 		builder.Services.AddForwarding();
 		builder.Services.AddSingleton(new Upstream { Url = upstream });
 		builder.Services.AddAuthentication("header").AddScheme<AuthenticationSchemeOptions, HeaderSignIn>("header", null);

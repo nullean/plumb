@@ -72,7 +72,13 @@ internal static class ModuleRequest
 	public const string Delete = "+delete";
 
 	public static RequestContext Of(HttpContext context) =>
-		new(context.User, context.RequestServices.GetService<TimeProvider>() ?? TimeProvider.System, context.RequestAborted);
+		new(context.User, context.RequestServices.GetService<TimeProvider>() ?? TimeProvider.System, context.RequestAborted)
+		{
+			Headers = context.Request.Headers,
+			Cookies = context.Request.Cookies,
+			ResponseHeaders = context.Response.Headers,
+			ResponseCookies = context.Response.Cookies,
+		};
 }
 
 // on an endpoint, so its authorization can be read once every convention has been applied
