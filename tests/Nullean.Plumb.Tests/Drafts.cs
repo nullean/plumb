@@ -37,6 +37,12 @@ public sealed class DraftStore
 	/// <summary>Every write a call made, which a validate route makes none of.</summary>
 	public int Writes { get; private set; }
 
+	public bool Remove(int id)
+	{
+		Writes++;
+		return id == Stored.Id;
+	}
+
 	public Draft Save(Draft draft)
 	{
 		Writes++;
@@ -52,6 +58,8 @@ public sealed class DraftsModule : Module<Draft, int, DraftStore>
 		// only for someone signed in, which holds for asking as much as for doing
 		f.Create.Use((drafts, draft) => drafts.Save(draft with { Id = 2 })).Endpoint(e => e.RequireAuthorization());
 		f.Update.When(draft => !draft.Locked).Use((drafts, _, draft) => drafts.Save(draft));
+		f.Delete.Use((drafts, id) => drafts.Remove(id));
+		f.Action("lock").When(draft => !draft.Locked).Use((drafts, _) => drafts.Save(drafts.Stored with { Locked = true }));
 		f.Action<Retitle>("retitle").Use((drafts, _, input) => drafts.Save(drafts.Stored with { Title = input.Title }));
 	}
 }

@@ -26,7 +26,7 @@
 		}
 		@if (Model.Page.Can("archive"))
 		{
-			@Model.Page.Button(NoteRoutes.Archive(Model.Page.Item.Id), "Archive")
+			@Model.Page.Button(NoteRoutes.Archive(Model.Page.Item.Id), "Archive", region: "main")
 		}
 		@if (Model.Page.Can("delete"))
 		{

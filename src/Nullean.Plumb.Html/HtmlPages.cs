@@ -54,7 +54,8 @@ public static class HtmlPages
 	)
 	{
 		var module = context.GetEndpoint()?.Metadata.GetMetadata<ModuleEndpoint>()?.Module;
-		var page = new Page(title, Notices.Any(context) ? new PartialSlice(view.Slice) : view.Slice)
+		var enhanced = context.RequestServices.GetService<HtmxOptions>() is not null;
+		var page = new Page(title, Notices.Any(context) || enhanced ? new PartialSlice(view.Slice) : view.Slice)
 		{
 			Head = Head(context, head),
 			Model = view.Model,
