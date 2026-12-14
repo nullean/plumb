@@ -111,6 +111,24 @@ f.Group(g => g.RequireAuthorization());                                         
 f.Delete.Use(...).Endpoint(e => e.RequireAuthorization(p => p.RequireClaim("role", "admin")));
 ```
 
+### Who may, for this item
+
+A rule about the item is an ordinary resource-based policy. `Authorize` names it, and the loaded item is its resource:
+
+```csharp
+builder.Services.AddAuthorization(o => o.AddPolicy("author", p => p.AddRequirements(new AuthorOnly())));
+builder.Services.AddSingleton<IAuthorizationHandler, AuthorOnlyHandler>(); // AuthorizationHandler<AuthorOnly, Post>
+```
+
+```csharp
+f.Update.Authorize("author").Use((posts, id, post) => posts.Replace(id, post));
+f.Action("publish").Authorize("author").When(post => !post.Published).Use((posts, id) => posts.Publish(id));
+```
+
+Anonymous users are challenged and others get a 403, before `When` or the version is looked at, and the default pages
+do not offer it. It works on `Show`, `Update`, `Delete`, item actions, downloads and uploads, each on its own:
+`Show.Authorize` does not guard the edit page, `Update.Authorize` does. It needs `Show`, which loads the item.
+
 A list is narrowed by the service, from `request.User`. Returning null from `Show` for someone else's item is a 404,
 which does not say that it exists.
 

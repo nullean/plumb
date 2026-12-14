@@ -26,6 +26,7 @@ public class ChallengeTests
 		builder.Services.AddSingleton<MemoStore>();
 		builder.Services.AddSingleton<AssetStore>();
 		builder.Services.AddSingleton<CallerStore>();
+		builder.Services.AddSingleton<DiaryStore>();
 		builder.Services.AddForwarding();
 		builder.Services.AddSingleton(new Upstream());
 		builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie();
