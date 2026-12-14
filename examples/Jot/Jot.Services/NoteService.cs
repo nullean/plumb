@@ -32,18 +32,18 @@ public sealed class NoteService(INoteStore store, IIdSource ids)
 		return Replace(id, note with { Checklist = [.. note.Checklist, .. lines.Select(line => new ChecklistItem { Text = line })] });
 	}
 
-	public Note Add(Note note)
+	public Note Add(Note note, string? owner = null)
 	{
-		var added = note with { Id = ids.NewId() };
+		var added = note with { Id = ids.NewId(), Owner = owner };
 		store.Save(added);
 		return added;
 	}
 
 	public Note? Replace(Guid id, Note note)
 	{
-		if (store.Find(id) is null)
+		if (store.Find(id) is not { } current)
 			return null;
-		var replaced = note with { Id = id };
+		var replaced = note with { Id = id, Owner = current.Owner };
 		store.Save(replaced);
 		return replaced;
 	}
@@ -61,9 +61,10 @@ public sealed class NoteService(INoteStore store, IIdSource ids)
 
 	public Note? Rename(Guid id, string title) => store.Find(id) is { } note ? Replace(id, note with { Title = title }) : null;
 
-	public void RemoveArchived()
+	/// <summary>Removes the archived notes that <paramref name="user"/> may change.</summary>
+	public void RemoveArchived(string? user = null)
 	{
-		foreach (var note in store.All().Where(n => n.Archived))
+		foreach (var note in store.All().Where(n => n.Archived && n.MayBeChangedBy(user)))
 			store.Remove(note.Id);
 	}
 }

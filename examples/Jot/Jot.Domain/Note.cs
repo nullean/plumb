@@ -18,6 +18,13 @@ public sealed partial record Note
 
 	public bool Archived { get; init; }
 
+	/// <summary>The id of who wrote it, when they were signed in. The service's to set: forms leave it out, and a body cannot change it.</summary>
+	[Editable(false)]
+	public string? Owner { get; init; }
+
+	/// <summary>A note nobody owns is everyone's.</summary>
+	public bool MayBeChangedBy(string? user) => Owner is null || Owner == user;
+
 	public IReadOnlyList<ChecklistItem> Checklist { get; init; } = [];
 
 	public static readonly ConstraintSet<Note> Rules = Constraints<Note>

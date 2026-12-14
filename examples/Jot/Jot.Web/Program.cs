@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using Jot.Domain;
 using Jot.Services;
 using Jot.Web;
+using Jot.Web.Common;
 using Nullean.Plumb.Assets;
 using Nullean.Plumb.Auth;
 using Nullean.Plumb.Proxy;
@@ -17,6 +18,8 @@ builder.Services.AddSingleton<IIdSource, RandomIdSource>();
 builder.Services.AddSingleton<INoteStore, InMemoryNoteStore>();
 // every page's head loads what Vite built from frontend/src/main.ts
 var modules = builder.Services.AddModules().AddJson().AddHtml().AddAssets(a => a.Entry("src/main.ts"));
+// who may change a note: its owner, and only a signed-in user's note has one
+builder.Services.AddAuthorization(NoteOwner.Add);
 // signing in with GitHub, when an OAuth app is configured (GitHub:ClientId and GitHub:ClientSecret)
 var github = builder.Configuration["GitHub:ClientId"];
 if (github is not null)
