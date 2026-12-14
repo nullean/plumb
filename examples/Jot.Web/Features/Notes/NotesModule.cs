@@ -9,7 +9,7 @@ public sealed class NotesModule : Module<Note, Guid, NoteService>
 {
 	protected override void Configure(ModuleBuilder<Note, Guid, NoteService> f)
 	{
-		f.List.Use(notes => notes.All());
+		f.List.Query<NoteSearch>().Use((notes, search) => notes.Search(search.Q));
 		f.Show.Use((notes, id) => notes.Find(id));
 		f.Create.Use((notes, note) => notes.Add(note));
 		f.Update.Use((notes, id, note) => notes.Replace(id, note));

@@ -99,6 +99,29 @@ internal static class Discovery
 		return "/" + name + (es ? "es" : "s");
 	}
 
+	/// <summary>The records a module reads its query string into: every <c>Query&lt;T&gt;()</c> in Configure.</summary>
+	public static List<INamedTypeSymbol> Queries(Compilation compilation, ModuleInfo module) =>
+		[
+			.. module
+				.Module
+				.GetMembers("Configure")
+				.OfType<IMethodSymbol>()
+				.SelectMany(m => m.DeclaringSyntaxReferences)
+				.SelectMany(reference =>
+				{
+					var body = reference.GetSyntax();
+					var model = compilation.GetSemanticModel(body.SyntaxTree);
+					return body
+						.DescendantNodes()
+						.OfType<MemberAccessExpressionSyntax>()
+						.Select(a => a.Name)
+						.OfType<GenericNameSyntax>()
+						.Where(n => n.Identifier.Text == "Query" && n.TypeArgumentList.Arguments.Count == 1)
+						.Select(n => model.GetTypeInfo(n.TypeArgumentList.Arguments[0]).Type as INamedTypeSymbol);
+				})
+				.OfType<INamedTypeSymbol>()
+		];
+
 	// what Configure declares, read from its syntax: the operations it mentions and the actions it names
 	public static (List<Act> Actions, HashSet<string> Declared) Declarations(Compilation compilation, ModuleInfo module, System.Action<Location>? badName)
 	{

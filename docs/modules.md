@@ -57,6 +57,34 @@ f.Group(g => g.RequireAuthorization("editors"));                               /
 `app.MapModules().RequireRateLimiting("api")` applies to every module, `AddModules().Group<NotesModule>(...)` adds to one
 from the host, and a slice with no entity implements `IModule.AddRoutes`. Typed URLs are generated: `NoteRoutes.Archive(id)`.
 
+## What a call can see
+
+Any lambda can take a `RequestContext` after its own arguments: the user, the clock and the cancellation token.
+Services stay free of HTTP types.
+
+```csharp
+f.Show.Use((notes, id, request) => notes.FindFor(request.User, id));
+```
+
+## Lists
+
+`Query<T>()` reads the query string into a record, by property name and whatever the casing. It fills strings, numbers,
+booleans, enums, anything `IParsable`, and a repeated key into a list of strings. The record's `[Constraints]` are
+checked before the call. It needs a parameterless constructor (`PLMB008`), and a property a query cannot fill is
+`PLMB009`.
+
+```csharp
+f.List.Query<NoteSearch>().UsePaged((notes, search) => notes.Page(search.Q, search.Cursor));
+```
+
+| Call | JSON | HTML |
+| --- | --- | --- |
+| `Use` | an array | a table |
+| `UsePaged`, returning `Paged<T>(Items, Next)` | `{"items": [...], "next": "..."}` | a table with a Next link (`?cursor=`) |
+| `UseStream`, returning `IAsyncEnumerable<T>` | an array, sent item by item | a table, once all have arrived |
+
+A query record is not yet described in OpenAPI, nor is the shape of a paged answer.
+
 ## Services
 
 `AddModules()` registers each module's service and, where there is exactly one implementation, what it takes, as scoped.

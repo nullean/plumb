@@ -189,6 +189,33 @@ public class GeneratorTests
 	}
 
 	[Test]
+	public async Task A_query_record_that_cannot_be_built_is_PLMB008()
+	{
+		var run = Host.Generate(
+			Module("public sealed record Thing { public int Id { get; init; } }\npublic sealed record Search(string Q);", "f.List.Query<Search>();")
+		);
+
+		run.Ids.Should().Equal("PLMB008");
+		await Task.CompletedTask;
+	}
+
+	[Test]
+	public async Task A_property_a_query_cannot_fill_is_PLMB009_and_the_rest_is_read()
+	{
+		var run = Host.Generate(
+			Module(
+				"public sealed record Thing { public int Id { get; init; } }\npublic sealed record Search { public string? Q { get; init; } public Thing? Other { get; init; } }",
+				"f.List.Query<Search>();"
+			)
+		);
+
+		run.Ids.Should().Equal("PLMB009");
+		run.Errors.Should().BeEmpty();
+		run.Generated.Should().Contain("reader.OptionalText(\"Q\"");
+		await Task.CompletedTask;
+	}
+
+	[Test]
 	public async Task A_record_that_contains_itself_is_left_off_the_form_one_level_down()
 	{
 		var run = Host.Generate(

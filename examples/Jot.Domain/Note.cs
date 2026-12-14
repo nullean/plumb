@@ -40,6 +40,12 @@ public sealed partial record ChecklistItem
 	public bool Done { get; init; }
 }
 
+/// <summary><c>/notes?q=brief</c></summary>
+public sealed record NoteSearch
+{
+	public string? Q { get; init; }
+}
+
 /// <summary>The body of the rename action.</summary>
 [Constraints]
 public sealed partial record Rename

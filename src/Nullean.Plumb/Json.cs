@@ -107,8 +107,12 @@ internal sealed class JsonRepresentation : IRepresentation
 	{
 		switch (reply)
 		{
+			case Reply<T>.Listed { Paged: true } page:
+				return Page(context, page);
 			case Reply<T>.Listed listed:
 				return Value(context, listed.Items, Info<IReadOnlyList<T>>(context), StatusCodes.Status200OK, []);
+			case Reply<T>.Streamed streamed:
+				return Stream(context, streamed.Items, Info<T>(context));
 			case Reply<T>.Shown shown:
 				return Value(context, shown.Item, Info<T>(context), StatusCodes.Status200OK, []);
 			case Reply<T>.Created created:
@@ -127,6 +131,41 @@ internal sealed class JsonRepresentation : IRepresentation
 			default:
 				throw new InvalidOperationException($"JSON has no answer for {reply.GetType().Name}.");
 		}
+	}
+
+	// written by hand, so the app registers its entity and not a wrapper around it
+	private static async Task Page<T>(HttpContext context, Reply<T>.Listed page) where T : class
+	{
+		var items = Info<IReadOnlyList<T>>(context);
+		context.Response.ContentType = "application/json; charset=utf-8";
+		var body = context.Response.BodyWriter;
+		using (var writer = new Utf8JsonWriter(body))
+		{
+			writer.WriteStartObject();
+			writer.WritePropertyName("items");
+			JsonSerializer.Serialize(writer, page.Items, items);
+			writer.WriteString("next", page.Next);
+			writer.WriteEndObject();
+		}
+		_ = await body.FlushAsync(context.RequestAborted).ConfigureAwait(false);
+	}
+
+	// an array, sent item by item
+	private static async Task Stream<T>(HttpContext context, IAsyncEnumerable<T> items, JsonTypeInfo<T> info)
+	{
+		context.Response.ContentType = "application/json; charset=utf-8";
+		var body = context.Response.BodyWriter;
+		using var writer = new Utf8JsonWriter(body);
+		writer.WriteStartArray();
+		await foreach (var item in items.WithCancellation(context.RequestAborted).ConfigureAwait(false))
+		{
+			JsonSerializer.Serialize(writer, item, info);
+			writer.Flush();
+			_ = await body.FlushAsync(context.RequestAborted).ConfigureAwait(false);
+		}
+		writer.WriteEndArray();
+		writer.Flush();
+		_ = await body.FlushAsync(context.RequestAborted).ConfigureAwait(false);
 	}
 
 	// keys follow the serializer's naming, so they match what the client sent; a rule about the whole value keeps its id

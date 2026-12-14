@@ -35,7 +35,20 @@ internal sealed class HtmlRepresentation(HtmlViews views) : IRepresentation
 	// from reading a form to showing it again, within one request
 	private static readonly object RowKeys = new();
 
-	public Task WriteAsync<T>(HttpContext context, Reply<T> reply) where T : class
+	public async Task WriteAsync<T>(HttpContext context, Reply<T> reply) where T : class
+	{
+		// a page shows a whole list, so a streamed one is gathered first
+		if (reply is Reply<T>.Streamed streamed)
+		{
+			var items = new List<T>();
+			await foreach (var item in streamed.Items.WithCancellation(context.RequestAborted).ConfigureAwait(false))
+				items.Add(item);
+			reply = new Reply<T>.Listed(items);
+		}
+		await Write(context, reply).ConfigureAwait(false);
+	}
+
+	private Task Write<T>(HttpContext context, Reply<T> reply) where T : class
 	{
 		var module = context.GetEndpoint()?.Metadata.GetMetadata<ModuleEndpoint>();
 		var path = context.Request.PathBase + (module?.BasePath ?? "");
@@ -54,7 +67,10 @@ internal sealed class HtmlRepresentation(HtmlViews views) : IRepresentation
 				return SeeOther(context, removed.Location);
 			case Reply<T>.Listed listed when view is not null:
 				{
-					var model = new ListModel<T>(listed.Items, CsrfToken.For(context));
+					var model = new ListModel<T>(listed.Items, CsrfToken.For(context))
+					{
+						NextPage = listed.Next is { } next ? NextPage(context.Request, next) : null
+					};
 					var slice = view.ListPage?.Invoke(model) ?? new HtmlSlice(DefaultPages.List(view, model, operations, path));
 					return Render(context, view.Title, slice, StatusCodes.Status200OK);
 				}
@@ -108,6 +124,16 @@ internal sealed class HtmlRepresentation(HtmlViews views) : IRepresentation
 	}
 
 	private static IReadOnlyList<Violation> Warnings(IReadOnlyList<Violation> violations) => [.. violations.Where(v => v.Severity != Severity.Error)];
+
+	// this request again, one page further
+	private static string NextPage(HttpRequest request, string cursor)
+	{
+		var query = request
+			.Query
+			.Where(q => !q.Key.Equals("cursor", StringComparison.OrdinalIgnoreCase))
+			.SelectMany(q => q.Value, (q, value) => new KeyValuePair<string, string?>(q.Key, value));
+		return request.PathBase + request.Path + QueryString.Create(query.Append(new("cursor", cursor))).ToUriComponent();
+	}
 
 	private static Task SeeOther(HttpContext context, string location)
 	{

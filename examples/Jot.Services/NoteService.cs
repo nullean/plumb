@@ -7,6 +7,9 @@ public sealed class NoteService(INoteStore store, IIdSource ids)
 {
 	public IReadOnlyList<Note> All() => store.All();
 
+	public IReadOnlyList<Note> Search(string? text) =>
+		string.IsNullOrEmpty(text) ? All() : [.. All().Where(n => n.Title.Contains(text, StringComparison.OrdinalIgnoreCase))];
+
 	public Note? Find(Guid id) => store.Find(id);
 
 	public Note Add(Note note)
