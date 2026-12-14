@@ -28,7 +28,10 @@ public sealed class ModuleBuilder<T, TId, TService> where T : class where TId : 
 	public void Version<TVersion>(Func<T, TVersion> select) where TVersion : notnull =>
 		VersionOf = item => Convert.ToString(select(item), System.Globalization.CultureInfo.InvariantCulture) ?? "";
 
+	public EventsOperation<T, TService> Events { get; } = new();
+
 	internal List<ActionOperation<TId, TService>> Actions { get; } = [];
+	internal List<DownloadOperation<T, TId, TService>> Downloads { get; } = [];
 	internal List<Action<IEndpointRouteBuilder>> CustomRoutes { get; } = [];
 	internal List<Action<RouteGroupBuilder>> GroupConventions { get; } = [];
 
@@ -54,6 +57,22 @@ public sealed class ModuleBuilder<T, TId, TService> where T : class where TId : 
 		var action = new CollectionAction<TId, TService>(name);
 		Actions.Add(action);
 		return action;
+	}
+
+	/// <summary><c>POST /{route}/{id}/{name}</c>, the body read as it arrives. The name must be a literal.</summary>
+	public UploadAction<T, TId, TService> Upload(string name)
+	{
+		var action = new UploadAction<T, TId, TService>(name);
+		Actions.Add(action);
+		return action;
+	}
+
+	/// <summary><c>GET /{route}/{id}/{name}</c>: a file of the item. The name must be a literal.</summary>
+	public DownloadOperation<T, TId, TService> Download(string name)
+	{
+		var download = new DownloadOperation<T, TId, TService>(name);
+		Downloads.Add(download);
+		return download;
 	}
 
 	/// <summary>Anything else: ordinary minimal API calls under the module's route.</summary>

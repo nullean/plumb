@@ -65,5 +65,27 @@ let run (binary: string) =
         let id = Regex.Match(list, "href=\"/notes/([0-9a-f-]{36})\"").Groups[1].Value
         let status, body = send HttpMethod.Get $"/notes/{id}" "text/html" None
         expect "the replaced page renders" (status = HttpStatusCode.OK && body.Contains "class=\"note-body\"")
+
+        let status, body = send HttpMethod.Get "/notes?q=nothing-is-called-this" "application/json" None
+        expect "a query record is bound" (status = HttpStatusCode.OK && body = "[]")
+
+        let status, body =
+            send HttpMethod.Post "/notes" "text/html" (form [ "__RequestVerificationToken", token; "Title", "rows"; "_row", "add:Checklist" ])
+        expect "a row is added to a nested list" (status = HttpStatusCode.OK && body.Contains "name=\"Checklist[n0].Text\"")
+
+        let status, body = send HttpMethod.Get "/notes/events" "text/event-stream" None
+        expect "notes arrive as events" (status = HttpStatusCode.OK && body.Contains "data: {\"id\":")
+
+        let upload = new MultipartFormDataContent()
+        upload.Add(new StringContent(token), "__RequestVerificationToken")
+        upload.Add(new StringContent("milk\neggs\n"), "file", "list.txt")
+        let status, _ = send HttpMethod.Post $"/notes/{id}/import" "text/html" (Some(upload :> HttpContent))
+        expect "a file is uploaded" (status = HttpStatusCode.SeeOther)
+
+        let _, body = send HttpMethod.Get $"/notes/{id}" "text/html" None
+        expect "and what was in it is on the note" (body.Contains "<li>milk")
+
+        let status, body = send HttpMethod.Get $"/notes/{id}/as-text" "*/*" None
+        expect "a download writes the pipe" (status = HttpStatusCode.OK && body.Length > 0)
     finally
         if not app.HasExited then app.Kill()

@@ -1,11 +1,17 @@
 using System.ComponentModel;
 using System.Reflection;
+using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using Microsoft.Net.Http.Headers;
+using JsonOptions = Microsoft.AspNetCore.Http.Json.JsonOptions;
 
 namespace Nullean.Plumb;
 
@@ -73,7 +79,7 @@ internal sealed class ModuleMapper<T, TId, TService>(
 			(ModuleRequest.Create, _f.Create),
 			(ModuleRequest.Update, _f.Update),
 			(ModuleRequest.Delete, _f.Delete)
-		}.Concat(_f.Actions.Select(a => (a.Name, Declared: (Operation)a)));
+		}.Concat(_f.Actions.Select(a => (a.Name, Declared: (Operation)a))).Concat(_f.Downloads.Select(d => (d.Name, Declared: (Operation)d)));
 		var guards = named.ToDictionary(o => o.Name, o => new OperationGuard { Allows = o.Declared.Allows });
 		var needsItem = guards.Values.Any(g => g.Allows is not null) || _f.VersionOf is not null;
 		if (needsItem && _f.Show.Call is null)
@@ -85,7 +91,7 @@ internal sealed class ModuleMapper<T, TId, TService>(
 			_f.Create.HasCall && _f.Create.Replacement is null,
 			_f.Update.HasCall && _f.Update.Replacement is null,
 			_f.Delete.HasCall && _f.Delete.Replacement is null,
-			[.. _f.Actions.Where(a => !a.OnCollection && a.InputParameter is null).Select(a => a.Name)],
+			[.. _f.Actions.Where(a => !a.OnCollection && a is ItemAction<T, TId, TService>).Select(a => a.Name)],
 			[.. _f.Actions.Where(a => a.OnCollection).Select(a => a.Name)]
 		);
 		((IEndpointConventionBuilder)group).Finally(endpoint =>
@@ -115,6 +121,9 @@ internal sealed class ModuleMapper<T, TId, TService>(
 		MapDelete();
 		foreach (var action in _f.Actions)
 			MapAction(action);
+		foreach (var download in _f.Downloads)
+			MapDownload(download);
+		MapEvents();
 		foreach (var custom in _f.CustomRoutes)
 			custom(group);
 	}
@@ -358,6 +367,11 @@ internal sealed class ModuleMapper<T, TId, TService>(
 			replacement(group);
 			return;
 		}
+		if (action is UploadAction<T, TId, TService> upload)
+		{
+			MapUpload(upload);
+			return;
+		}
 		var onCollection = action.OnCollection;
 		var template = onCollection ? "/" + action.Name : "/{id}/" + action.Name;
 
@@ -436,6 +450,153 @@ internal sealed class ModuleMapper<T, TId, TService>(
 		}
 		var value = outcome.Value is true ? null : outcome.Value;
 		await representation.WriteAsync(context, new Reply<T>.Changed(value, location, outcome.Notices)).ConfigureAwait(false);
+	}
+
+	// ---- streams
+
+	private void MapDownload(DownloadOperation<T, TId, TService> download)
+	{
+		if (Replaced(download) || download.Call is not { } call)
+			return;
+		_ = Add(download, HttpMethods.Get, "/{id}/" + download.Name, async context =>
+		{
+			if (
+				!TryId(context, out var id) || (download.Allows is not null && !await AllowedNow(context, download, id).ConfigureAwait(false)) ||
+				await call(Service(context), id, Request(context)).ConfigureAwait(false) is not { } file
+			)
+			{
+				if (!context.Response.HasStarted && context.Response.StatusCode == StatusCodes.Status200OK)
+					await Problems.WriteAsync(context, Problems.Of(StatusCodes.Status404NotFound, "Not found.")).ConfigureAwait(false);
+				return;
+			}
+			await Streams.Send(context, file).ConfigureAwait(false);
+		}).WithMetadata(new ExcludeFromDescriptionAttribute());
+	}
+
+	// for a file there is no page to say it on: the status does
+	private async Task<bool> AllowedNow(HttpContext context, Operation operation, TId id)
+	{
+		var request = Request(context);
+		if (await _f.Show.Call!(Service(context), id, request).ConfigureAwait(false) is not { } current || operation.Allows!(current, request))
+			return true;
+		await Problems.WriteAsync(context, Problems.Of(StatusCodes.Status409Conflict, "That is not possible now.")).ConfigureAwait(false);
+		return false;
+	}
+
+	private void MapEvents()
+	{
+		var events = _f.Events;
+		if (Replaced(events) || events.Call is not { } call)
+			return;
+		_ = Add(events, HttpMethods.Get, "/events", async context =>
+		{
+			var data = events.Html is { } html ? item => Streams.Render(html(item)) : Json(context);
+			var items = call(Service(context), Request(context));
+			await TypedResults.ServerSentEvents(Streams.Events(items, data, context.RequestAborted)).ExecuteAsync(context).ConfigureAwait(false);
+		}).WithMetadata(new ExcludeFromDescriptionAttribute());
+	}
+
+	private static Func<T, string> Json(HttpContext context)
+	{
+		var options = context.RequestServices.GetRequiredService<IOptions<JsonOptions>>().Value.SerializerOptions;
+		// net10.0 has no GetTypeInfo<T>(), which the analyzer asks for on net11.0
+#pragma warning disable CA2263
+		var info = (JsonTypeInfo<T>)options.GetTypeInfo(typeof(T));
+#pragma warning restore CA2263
+		return item => JsonSerializer.Serialize(item, info);
+	}
+
+	private void MapUpload(UploadAction<T, TId, TService> upload)
+	{
+		var call = upload.Call ??
+			throw new InvalidOperationException($"{module.GetType().Name}: the upload '{upload.Name}' has no call. Give it one with UseAsync.");
+		RequestDelegate handler = async context =>
+		{
+			context.Response.Headers.Append("Vary", "Accept");
+			if (Negotiation.Pick(context.Request, representations) is not { } representation)
+			{
+				await Problems.WriteAsync(context, Problems.Of(StatusCodes.Status406NotAcceptable, "Not acceptable.")).ConfigureAwait(false);
+				return;
+			}
+			try
+			{
+				if (!TryId(context, out var id))
+				{
+					await NotFound(context, representation).ConfigureAwait(false);
+					return;
+				}
+				if (!await PermittedFor(context, representation, upload, id).ConfigureAwait(false))
+					return;
+				Streams.Limit(context, upload.Limit);
+				if (await Receive(context, representation).ConfigureAwait(false) is not { } body)
+					return;
+				await Complete(context, representation, Existing(context, id).Action, () => call(Service(context), id, body, Request(context))).ConfigureAwait(
+					false
+				);
+			}
+			catch (BadHttpRequestException e) when (!context.Response.HasStarted)
+			{
+				var problem = Problems.Of(e.StatusCode, e.StatusCode == StatusCodes.Status413PayloadTooLarge ? "That is too large." : e.Message);
+				await representation.WriteAsync(context, new Reply<T>.Failed(problem)).ConfigureAwait(false);
+			}
+		};
+		var endpoint = Add(upload, HttpMethods.Post, "/{id}/" + upload.Name, handler);
+		if (_describe)
+			_ = endpoint.WithMetadata(
+				handler.Method,
+				new TagsAttribute(_tag),
+				new ResponseDescription(null, StatusCodes.Status204NoContent),
+				new IdDescription(IdParameter())
+			);
+	}
+
+	// The body, once its sender is known to be allowed to send it. The usual antiforgery check reads a whole form to find the
+	// token, so here it has to come in a header, or be the first part of the upload.
+	private async Task<Upload?> Receive(HttpContext context, IRepresentation representation)
+	{
+		var request = context.Request;
+		MultipartReader? multipart = null;
+		MultipartSection? first = null;
+		if (
+			MediaTypeHeaderValue.TryParse(request.ContentType, out var type) && type.MediaType.Equals("multipart/form-data", StringComparison.OrdinalIgnoreCase)
+		)
+		{
+			var boundary = HeaderUtilities.RemoveQuotes(type.Boundary).ToString();
+			if (boundary.Length is 0 or > 200)
+				throw new BadHttpRequestException("The multipart boundary is missing or too long.");
+			multipart = new MultipartReader(boundary, request.Body);
+			first = await multipart.ReadNextSectionAsync(context.RequestAborted).ConfigureAwait(false);
+		}
+
+		// only what a form on another site could send needs the token; anything else is preflighted
+		var fromAForm = multipart is not null || request.HasFormContentType || string.IsNullOrEmpty(request.ContentType) ||
+			(type?.MediaType.Equals("text/plain", StringComparison.OrdinalIgnoreCase) ?? false);
+		if (_forms.Length == 0 || !fromAForm)
+			return new Upload(request, multipart, first);
+
+		var antiforgery = context.RequestServices.GetRequiredService<IAntiforgery>();
+		var options = context.RequestServices.GetRequiredService<IOptions<AntiforgeryOptions>>().Value;
+		if (
+			options.HeaderName is { } header && request.Headers[header].Count == 0 && first is not null && ContentDispositionHeaderValue.TryParse(
+				first.ContentDisposition,
+				out var disposition
+			) && !disposition.FileName.HasValue && HeaderUtilities.RemoveQuotes(disposition.Name).Equals(options.FormFieldName, StringComparison.Ordinal)
+		)
+		{
+			using var reader = new StreamReader(first.Body);
+			var token = new char[4096];
+			var length = await reader.ReadBlockAsync(token, context.RequestAborted).ConfigureAwait(false);
+			request.Headers[header] = new string(token, 0, length);
+			first = await multipart!.ReadNextSectionAsync(context.RequestAborted).ConfigureAwait(false);
+		}
+
+		// without the header the check would go and read the form itself
+		if (options.HeaderName is { } name && request.Headers[name].Count > 0 && await antiforgery.IsRequestValidAsync(context).ConfigureAwait(false))
+			return new Upload(request, multipart, first);
+
+		var problem = Problems.BadRequest("That form was invalid or has expired.", "The token goes in a header, or first in the form.");
+		await representation.WriteAsync(context, new Reply<T>.Failed(problem)).ConfigureAwait(false);
+		return null;
 	}
 
 	// ---- state and versions

@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Jot.Domain;
 
 namespace Jot.Services;
@@ -11,6 +12,25 @@ public sealed class NoteService(INoteStore store, IIdSource ids)
 		string.IsNullOrEmpty(text) ? All() : [.. All().Where(n => n.Title.Contains(text, StringComparison.OrdinalIgnoreCase))];
 
 	public Note? Find(Guid id) => store.Find(id);
+
+	/// <summary>Every note, one at a time. A real app yields changes as they happen.</summary>
+	public async IAsyncEnumerable<Note> Watch([EnumeratorCancellation] CancellationToken cancellation)
+	{
+		foreach (var note in store.All())
+		{
+			cancellation.ThrowIfCancellationRequested();
+			yield return note;
+			await Task.Yield();
+		}
+	}
+
+	/// <summary>A line of an imported file is an item of the checklist.</summary>
+	public Note? Import(Guid id, IReadOnlyList<string> lines)
+	{
+		if (store.Find(id) is not { } note)
+			return null;
+		return Replace(id, note with { Checklist = [.. note.Checklist, .. lines.Select(line => new ChecklistItem { Text = line })] });
+	}
 
 	public Note Add(Note note)
 	{
