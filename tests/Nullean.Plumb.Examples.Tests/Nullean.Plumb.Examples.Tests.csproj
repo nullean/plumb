@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- The example apps from the outside, started by their own Program.cs: the cases skel's Notes tests had, plus the split hosts. -->
+  <!-- The example apps from the outside, started by their own Program.cs: negotiation, forms, antiforgery and problem details, plus the split hosts. -->
   <PropertyGroup>
     <!-- the example hosts are net11.0 only -->
     <TargetFrameworks>net11.0</TargetFrameworks>
