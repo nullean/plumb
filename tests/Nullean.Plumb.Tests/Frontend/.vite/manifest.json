@@ -1,0 +1,5 @@
+{
+  "src/main.ts": { "file": "assets/main-Ab12Cd34.js", "name": "main", "isEntry": true },
+  "src/styles.css": { "file": "assets/styles.css", "name": "styles", "isEntry": true },
+  "src/app-download.ts": { "file": "assets/app-download.js", "name": "app-download", "isEntry": true }
+}

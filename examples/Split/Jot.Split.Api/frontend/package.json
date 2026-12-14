@@ -1,0 +1,13 @@
+{
+  "name": "jot-split-frontend",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "watch": "vite build --watch"
+  },
+  "devDependencies": {
+    "vite": "8.4.0"
+  }
+}

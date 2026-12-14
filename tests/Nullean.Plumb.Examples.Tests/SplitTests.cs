@@ -23,6 +23,23 @@ public class SplitTests
 	}
 
 	[Test]
+	public async Task The_api_host_serves_its_embedded_frontend()
+	{
+		await using var api = new Server<ApiMarker>();
+
+		using var page = await api.Send(HttpMethod.Get, "/new", "text/html");
+		var html = await page.Content.ReadAsStringAsync();
+		var script = html.Split("src=\"")[1].Split('"')[0];
+		using var asset = await api.Send(HttpMethod.Get, script, "*/*");
+		using var unknown = await api.Send(HttpMethod.Get, "/api/nothing", "text/html");
+
+		html.Should().Contain("<main id=\"app\">");
+		asset.Content.Headers.ContentType!.MediaType.Should().Be("text/javascript");
+		asset.Headers.CacheControl!.ToString().Should().Contain("immutable");
+		unknown.StatusCode.Should().Be(HttpStatusCode.NotFound);
+	}
+
+	[Test]
 	public async Task The_web_host_answers_only_html_with_default_pages_and_the_modules_actions()
 	{
 		await using var web = new Server<SplitWebMarker>();

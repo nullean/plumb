@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Frontend builds for Nullean.Plumb apps: the output of Vite or any static build, embedded in the assembly and served from it. Trim and NativeAOT clean.</Description>
+    <PackageTags>aspnetcore vite spa static-files embedded aot</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../Nullean.Plumb/Nullean.Plumb.csproj" PrivateAssets="contentfiles;build" />
+  </ItemGroup>
+  <!-- the targets that build and embed the frontend of whoever references this package -->
+  <ItemGroup>
+    <None Include="build/*.targets" Pack="true" PackagePath="build/" />
+    <None Include="buildMultiTargeting/*.targets" Pack="true" PackagePath="buildMultiTargeting/" />
+  </ItemGroup>
+</Project>

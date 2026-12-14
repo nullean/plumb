@@ -1,0 +1,103 @@
+<Project>
+  <!-- Builds the frontend in $(PlumbFrontendRoot) and embeds what it writes. Without that property nothing here does anything. -->
+  <PropertyGroup Condition="'$(PlumbFrontendRoot)' != ''">
+    <PlumbFrontendOutput Condition="'$(PlumbFrontendOutput)' == ''">dist</PlumbFrontendOutput>
+    <PlumbFrontendInstallCommand Condition="'$(PlumbFrontendInstallCommand)' == ''">npm ci</PlumbFrontendInstallCommand>
+    <PlumbFrontendBuildCommand Condition="'$(PlumbFrontendBuildCommand)' == ''">npm run build</PlumbFrontendBuildCommand>
+    <_PlumbRoot>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(PlumbFrontendRoot)'))</_PlumbRoot>
+    <_PlumbOutput>$([MSBuild]::NormalizeDirectory('$(_PlumbRoot)', '$(PlumbFrontendOutput)'))</_PlumbOutput>
+    <_PlumbStamp>$(_PlumbOutput).plumb-build-stamp</_PlumbStamp>
+    <!-- the SDK's default items stay out of the frontend: node_modules/**/*.json is Content otherwise, and dotnet watch would follow it -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);$(PlumbFrontendRoot.TrimEnd('/').TrimEnd('\'))/**</DefaultItemExcludes>
+  </PropertyGroup>
+
+  <!-- A multi-targeted project builds its frontend once: without a TargetFramework every inner build asks for the same thing. -->
+  <Target Name="_PlumbFrontendOnce" Condition="'$(PlumbFrontendRoot)' != '' And '$(DesignTimeBuild)' != 'true' And '$(PlumbFrontendSkipBuild)' != 'true'">
+    <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="PlumbFrontendBuild" RemoveProperties="TargetFramework;RuntimeIdentifier;SelfContained" />
+  </Target>
+
+  <!-- apart from the install: a target sees the items of the targets before it, and Inputs needs these -->
+  <Target Name="_PlumbFrontendPackageFiles">
+    <Error Condition="!Exists('$(_PlumbRoot)package.json')" Text="PlumbFrontendRoot is '$(PlumbFrontendRoot)', but there is no $(_PlumbRoot)package.json." />
+    <ItemGroup>
+      <_PlumbPackageFile Include="$(_PlumbRoot)package.json;$(_PlumbRoot)package-lock.json;$(_PlumbRoot)pnpm-lock.yaml;$(_PlumbRoot)yarn.lock;$(_PlumbRoot)bun.lock;$(_PlumbRoot)bun.lockb" />
+      <_PlumbExistingPackageFile Include="@(_PlumbPackageFile)" Condition="Exists('%(Identity)')" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="_PlumbFrontendInstall"
+          DependsOnTargets="_PlumbFrontendPackageFiles"
+          Inputs="@(_PlumbExistingPackageFile)"
+          Outputs="$(_PlumbRoot)node_modules/.plumb-install-stamp">
+    <Exec Command="$(PlumbFrontendInstallCommand)" WorkingDirectory="$(_PlumbRoot)" StandardOutputImportance="low" />
+    <MakeDir Directories="$(_PlumbRoot)node_modules" />
+    <Touch Files="$(_PlumbRoot)node_modules/.plumb-install-stamp" AlwaysCreate="true" />
+  </Target>
+
+  <Target Name="_PlumbFrontendInputs">
+    <ItemGroup>
+      <_PlumbInput Include="$(_PlumbRoot)**/*" Exclude="$(_PlumbRoot)node_modules/**;$(_PlumbOutput)**" />
+      <!-- Tailwind and the like read class names out of the pages -->
+      <_PlumbInput Include="$(MSBuildProjectDirectory)/**/*.cshtml" Exclude="$(MSBuildProjectDirectory)/bin/**;$(MSBuildProjectDirectory)/obj/**;$(_PlumbRoot)node_modules/**" />
+      <_PlumbInput Include="@(PlumbFrontendInput)" />
+    </ItemGroup>
+    <!-- what reaches the build besides files: a change here rebuilds too -->
+    <WriteLinesToFile
+      File="$(MSBuildProjectExtensionsPath)plumb-frontend.cache"
+      Lines="$(PlumbFrontendBuildCommand);$(Version)"
+      Overwrite="true"
+      WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <_PlumbInput Include="$(MSBuildProjectExtensionsPath)plumb-frontend.cache" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="PlumbFrontendBuild"
+          DependsOnTargets="$(PlumbFrontendDependsOn);_PlumbFrontendInstall;_PlumbFrontendInputs"
+          Inputs="@(_PlumbInput)"
+          Outputs="$(_PlumbStamp)">
+    <Exec
+      Command="$(PlumbFrontendBuildCommand)"
+      WorkingDirectory="$(_PlumbRoot)"
+      EnvironmentVariables="PLUMB_APP_VERSION=$(Version)"
+      IgnoreStandardErrorWarningFormat="true" />
+    <MakeDir Directories="$(_PlumbOutput)" />
+    <Touch Files="$(_PlumbStamp)" AlwaysCreate="true" />
+  </Target>
+
+  <Target Name="_PlumbEmbedFrontend"
+          DependsOnTargets="_PlumbFrontendOnce"
+          BeforeTargets="BeforeBuild"
+          Condition="'$(PlumbFrontendRoot)' != '' And '$(DesignTimeBuild)' != 'true'">
+    <ItemGroup>
+      <_PlumbAsset Include="$(_PlumbOutput)**/*" Exclude="$(_PlumbStamp)" />
+      <!-- source maps carry the sources; a release does without -->
+      <_PlumbAsset Remove="@(_PlumbAsset)" Condition="'$(Configuration)' != 'Debug' And '%(Extension)' == '.map'" />
+      <!-- the file that changes with every frontend build, for Last-Modified -->
+      <_PlumbAssetIndex Include="$(_PlumbOutput).vite/manifest.json" Condition="Exists('$(_PlumbOutput).vite/manifest.json')" />
+      <_PlumbAssetIndex Include="$(_PlumbOutput)index.html" Condition="Exists('$(_PlumbOutput)index.html')" />
+    </ItemGroup>
+    <Error
+      Condition="'@(_PlumbAssetIndex)' == ''"
+      Text="There is no index.html or .vite/manifest.json in $(_PlumbOutput): the frontend was not built, or it writes somewhere else (PlumbFrontendOutput)." />
+    <PropertyGroup>
+      <_PlumbBuilt>%(_PlumbAssetIndex.ModifiedTime)</_PlumbBuilt>
+    </PropertyGroup>
+    <PropertyGroup>
+      <_PlumbBuilt>$([System.DateTime]::Parse('$(_PlumbBuilt)').ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'))</_PlumbBuilt>
+    </PropertyGroup>
+    <ItemGroup>
+      <!-- LogicalName keeps the path as it is: the default name turns ".vite" into "_vite" and folders into dots.
+           WithCulture: "messages.fr.json" is a file, not a satellite resource. -->
+      <EmbeddedResource
+        Include="@(_PlumbAsset)"
+        LogicalName="plumb-assets/%(RecursiveDir)%(Filename)%(Extension)"
+        WithCulture="false"
+        Watch="false" />
+      <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+        <_Parameter1>Nullean.Plumb.FrontendBuilt</_Parameter1>
+        <_Parameter2>$(_PlumbBuilt)</_Parameter2>
+      </AssemblyAttribute>
+    </ItemGroup>
+  </Target>
+</Project>

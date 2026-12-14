@@ -96,3 +96,48 @@ let run (binary: string) =
         expect "with its body" (status = HttpStatusCode.Created)
     finally
         if not app.HasExited then app.Kill()
+
+/// The published single-page app example: the frontend is in the binary, so its folder is not beside it.
+let runSpa (binary: string) =
+    let url = "http://127.0.0.1:5938"
+    let start = ProcessStartInfo(binary, UseShellExecute = false)
+    start.Environment["ASPNETCORE_URLS"] <- url
+    // started away from the sources, so nothing can be read from them
+    start.WorkingDirectory <- string (IO.Path.GetDirectoryName binary)
+    use app =
+        match Process.Start start with
+        | null -> failwithf "could not start %s" binary
+        | p -> p
+    try
+        use client = new HttpClient(BaseAddress = Uri url, Timeout = TimeSpan.FromSeconds 10.0)
+
+        let get (path: string) (accept: string) =
+            use request = new HttpRequestMessage(HttpMethod.Get, path)
+            request.Headers.Add("Accept", accept)
+            let response = client.Send request
+            response, response.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+
+        let rec ready attempts =
+            try get "/" "text/html"
+            with _ when attempts > 0 && not app.HasExited ->
+                Threading.Thread.Sleep 200
+                ready (attempts - 1)
+
+        let response, body = ready 100
+        expect "the embedded index is served" (response.StatusCode = HttpStatusCode.OK && body.Contains "id=\"app\"")
+
+        let script = Regex.Match(body, "src=\"(/assets/[^\"]+\\.js)\"").Groups[1].Value
+        let response, _ = get script "*/*"
+        expect "the hashed script is served to be kept"
+            (response.StatusCode = HttpStatusCode.OK && string response.Headers.CacheControl |> fun c -> c.Contains "immutable")
+
+        let response, _ = get "/new" "text/html"
+        expect "a route of the browser's gets the index" (response.StatusCode = HttpStatusCode.OK)
+
+        let response, _ = get "/api/nothing" "text/html"
+        expect "an unknown API route stays a 404" (response.StatusCode = HttpStatusCode.NotFound)
+
+        let response, _ = get "/api/notes" "application/json"
+        expect "the API still answers" (response.StatusCode = HttpStatusCode.OK)
+    finally
+        if not app.HasExited then app.Kill()
