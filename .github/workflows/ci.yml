@@ -32,9 +32,6 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
-      - run: git fetch --prune --tags
-        shell: bash
-
       - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
         with:
           cache: false # this workflow publishes what these jobs build; never restore a cache a PR could have written
@@ -102,9 +99,6 @@ jobs:
           ref: ${{ github.event.release.tag_name }}
           persist-credentials: false
           fetch-depth: 0
-
-      - run: git fetch --prune --tags
-        shell: bash
 
       - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
         with:
