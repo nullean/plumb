@@ -187,6 +187,34 @@ internal static class Discovery
 				.Select(m => m.Groups[1].Value)
 		];
 
+	public static string Escape(string name) =>
+		Microsoft.CodeAnalysis.CSharp.SyntaxFacts.GetKeywordKind(name) == Microsoft.CodeAnalysis.CSharp.SyntaxKind.None ? name : "@" + name;
+
+	public static IEnumerable<IPropertySymbol> PublicProperties(INamedTypeSymbol type)
+	{
+		for (var t = type; t is not null; t = t.BaseType)
+		{
+			foreach (var property in t.GetMembers().OfType<IPropertySymbol>())
+			{
+				if (!property.IsStatic && property.DeclaredAccessibility == Accessibility.Public && property.Name != "EqualityContract")
+					yield return property;
+			}
+		}
+	}
+
+	/// <summary>The properties of a query record a query string fills.</summary>
+	public static IEnumerable<IPropertySymbol> QueryProperties(INamedTypeSymbol query) =>
+		PublicProperties(query).Where(p => p.SetMethod is { DeclaredAccessibility: Accessibility.Public });
+
+	/// <summary>The action a state machine's <c>Action(trigger)</c> declares; null for any other call.</summary>
+	public static string? TriggerOf(Compilation compilation, InvocationExpressionSyntax call)
+	{
+		if (call is not { Expression: MemberAccessExpressionSyntax access, ArgumentList.Arguments: { Count: 1 } arguments })
+			return null;
+		var model = compilation.GetSemanticModel(call.SyntaxTree);
+		return model.GetTypeInfo(access.Expression).Type?.Name == "MachineActions" ? TriggerName(model, arguments[0].Expression) : null;
+	}
+
 	/// <summary>The records a module reads its query string into: every <c>Query&lt;T&gt;()</c> in Configure.</summary>
 	public static List<INamedTypeSymbol> Queries(Compilation compilation, ModuleInfo module) =>
 		[

@@ -33,6 +33,7 @@ public sealed class AssetStore
 	}
 }
 
+[GenerateClient]
 public sealed class AssetsModule : Module<Asset, int, AssetStore>
 {
 	protected override void Configure(ModuleBuilder<Asset, int, AssetStore> f)

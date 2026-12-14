@@ -75,6 +75,7 @@ public static class Trace
 		});
 }
 
+[GenerateClient]
 public sealed class WidgetsModule : Module<Widget, int, WidgetService>
 {
 	protected override void Configure(ModuleBuilder<Widget, int, WidgetService> f)

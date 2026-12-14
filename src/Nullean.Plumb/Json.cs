@@ -40,6 +40,8 @@ internal sealed partial class PlumbJsonContext : JsonSerializerContext;
 
 internal sealed class JsonRepresentation : IRepresentation
 {
+	public const string NoticesHeader = "Plumb-Notices";
+
 	public string Type => "application";
 	public string Subtype => "json";
 	public int Preference => 10;
@@ -239,6 +241,8 @@ internal sealed class JsonRepresentation : IRepresentation
 	private static async Task WithNotices(HttpContext context, Action<Utf8JsonWriter> value, IReadOnlyList<Violation> notices)
 	{
 		context.Response.ContentType = "application/json; charset=utf-8";
+		// says the value is wrapped, which a generated client has to know before it reads it
+		context.Response.Headers[NoticesHeader] = notices.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
 		var body = context.Response.BodyWriter;
 		using (var writer = new Utf8JsonWriter(body))
 		{

@@ -42,6 +42,7 @@ public sealed class BasketStore
 	public BasketLine Save(BasketLine line) => Lines[line.Id] = line;
 }
 
+[GenerateClient]
 public sealed class BasketLinesModule : Module<BasketLine, LineKey, BasketStore>
 {
 	protected override string Pattern => "/baskets/{basket}/lines";

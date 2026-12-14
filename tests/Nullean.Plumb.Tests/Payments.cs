@@ -60,6 +60,7 @@ public sealed class MemoryIdempotency : IIdempotencyStore
 	}
 }
 
+[GenerateClient]
 public sealed class PaymentsModule : Module<Payment, int, PaymentStore>
 {
 	protected override void Configure(ModuleBuilder<Payment, int, PaymentStore> f)

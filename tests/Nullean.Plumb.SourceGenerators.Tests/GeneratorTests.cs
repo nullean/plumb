@@ -571,4 +571,19 @@ public class GeneratorTests
 
 		run.Ids.Should().Equal("PLMB010");
 	}
+
+	[Test]
+	public async Task A_client_is_written_only_for_a_module_that_asks()
+	{
+		var marked = Module(Thing, "f.Show.Use((s, id) => null); f.List.Replace(routes => { });").Replace(
+			"public sealed class ThingModule",
+			"[GenerateClient] public sealed class ThingModule",
+			StringComparison.Ordinal
+		);
+		var asked = Host.Generate(marked);
+
+		asked.Errors.Should().BeEmpty();
+		asked.Generated.Should().Contain("class ThingClient").And.Contain("ShowAsync(int id").And.NotContain("ListAsync").And.NotContain("CreateAsync");
+		Host.Generate(Module(Thing, "f.Show.Use((s, id) => null);")).Generated.Should().NotContain("ThingClient");
+	}
 }

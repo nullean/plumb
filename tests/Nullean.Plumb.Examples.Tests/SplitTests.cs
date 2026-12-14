@@ -1,7 +1,9 @@
 using System.Net;
 using System.Text.Json;
 using AwesomeAssertions;
+using Jot.Domain;
 using Jot.Split.Api;
+using Jot.Split.Modules.Notes;
 using Jot.Split.Web;
 
 namespace Nullean.Plumb.Examples.Tests;
@@ -91,5 +93,19 @@ public class SplitTests
 			.GetString()
 			.Should()
 			.Be("#/components/schemas/Note");
+	}
+
+	[Test]
+	public async Task Another_app_calls_the_api_with_the_generated_client()
+	{
+		await using var api = new Server<ApiMarker>();
+		api.Client.BaseAddress = new Uri("http://localhost/api/");
+		var notes = new NoteClient(api.Client, JsonSerializerOptions.Web);
+
+		var created = await notes.CreateAsync(new Note { Title = "From another app" });
+		await notes.RenameAsync(created.Id, new Rename { Title = "Renamed" });
+
+		(await notes.ShowAsync(created.Id))!.Title.Should().Be("Renamed");
+		(await notes.ListAsync()).Should().HaveCount(3);
 	}
 }

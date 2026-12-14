@@ -72,6 +72,7 @@ public sealed class BookStore
 	}
 }
 
+[GenerateClient]
 public sealed class BooksModule : Module<Book, int, BookStore>
 {
 	protected override void Configure(ModuleBuilder<Book, int, BookStore> f)
@@ -81,6 +82,7 @@ public sealed class BooksModule : Module<Book, int, BookStore>
 	}
 }
 
+[GenerateClient]
 public sealed class ReadingsModule : Module<Reading, int, BookStore>
 {
 	protected override void Configure(ModuleBuilder<Reading, int, BookStore> f) => f.List.UseStream((s, cancellation) => s.Readings(cancellation));
