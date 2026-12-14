@@ -6,6 +6,7 @@ using Jot.Web;
 using Jot.Web.Common;
 using Nullean.Plumb.Assets;
 using Nullean.Plumb.Auth;
+using Nullean.Plumb.Html;
 using Nullean.Plumb.Proxy;
 
 var builder = WebApplication.CreateSlimBuilder(args);
@@ -19,7 +20,7 @@ builder.Services.AddSingleton<INoteStore, InMemoryNoteStore>();
 // what the view and layout composers take; the composers themselves are found and registered by AddHtml()
 builder.Services.AddScoped<Chrome>();
 // every page's head loads what Vite built from frontend/src/main.ts
-var modules = builder.Services.AddModules().AddJson().AddHtml().AddAssets(a => a.Entry("src/main.ts"));
+var modules = builder.Services.AddModules().AddJson().AddHtml().EnhanceWithHtmx().AddAssets(a => a.Entry("src/main.ts"));
 // who may change a note: its owner, and only a signed-in user's note has one
 builder.Services.AddAuthorization(NoteOwner.Add);
 // signing in with GitHub, when an OAuth app is configured (GitHub:ClientId and GitHub:ClientSecret)

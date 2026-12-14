@@ -53,12 +53,12 @@ public class FormScope<T> : IDisposable where T : class
 	private readonly string _path;
 	private protected readonly FormContext Context;
 
-	internal FormScope(Form<T> form, Action<IHtmlContent> write, Action close) : this(
+	internal FormScope(Form<T> form, Action<IHtmlContent> write, Action close, FormEnhancement? htmx = null) : this(
 			form.Value,
 			form.Fields,
 			"",
 			"",
-			new FormContext(form.IsNew, new Rendering(form.Errors, form.Rows, []) { Existing = !form.IsNew }),
+			new FormContext(form.IsNew, new Rendering(form.Errors, form.Rows, []) { Existing = !form.IsNew, Htmx = htmx }),
 			write,
 			close
 		)
@@ -76,17 +76,33 @@ public class FormScope<T> : IDisposable where T : class
 
 	// the lambda is never called: its text names the property (CallerArgumentExpression), and its type makes a rename a compile error
 #pragma warning disable IDE0060
-	public IHtmlContent Input<TValue>(Func<T, TValue> select, string? label = null, [CallerArgumentExpression(nameof(select))] string? expression = null) =>
-		Field(expression, label, null);
+	public IHtmlContent Input<TValue>(
+		Func<T, TValue> select,
+		string? label = null,
+		Attributes? attributes = null,
+		[CallerArgumentExpression(nameof(select))] string? expression = null
+	) => Field(expression, label, null, attributes);
 
-	public IHtmlContent TextArea<TValue>(Func<T, TValue> select, string? label = null, [CallerArgumentExpression(nameof(select))] string? expression = null) =>
-		Field(expression, label, InputKind.TextArea);
+	public IHtmlContent TextArea<TValue>(
+		Func<T, TValue> select,
+		string? label = null,
+		Attributes? attributes = null,
+		[CallerArgumentExpression(nameof(select))] string? expression = null
+	) => Field(expression, label, InputKind.TextArea, attributes);
 
-	public IHtmlContent Select<TValue>(Func<T, TValue> select, string? label = null, [CallerArgumentExpression(nameof(select))] string? expression = null) =>
-		Field(expression, label, InputKind.Select);
+	public IHtmlContent Select<TValue>(
+		Func<T, TValue> select,
+		string? label = null,
+		Attributes? attributes = null,
+		[CallerArgumentExpression(nameof(select))] string? expression = null
+	) => Field(expression, label, InputKind.Select, attributes);
 
-	public IHtmlContent Checkbox<TValue>(Func<T, TValue> select, string? label = null, [CallerArgumentExpression(nameof(select))] string? expression = null) =>
-		Field(expression, label, InputKind.Checkbox);
+	public IHtmlContent Checkbox<TValue>(
+		Func<T, TValue> select,
+		string? label = null,
+		Attributes? attributes = null,
+		[CallerArgumentExpression(nameof(select))] string? expression = null
+	) => Field(expression, label, InputKind.Checkbox, attributes);
 
 	/// <summary>
 	/// The rows of a collection, to lay out yourself: <c>@foreach (var row in f.Rows(n =&gt; n.Lines)) { @row.Input(l =&gt; l.Sku) @row.Remove() }</c>,
@@ -141,18 +157,20 @@ public class FormScope<T> : IDisposable where T : class
 		Func<T, IEnumerable<TItem>?> select,
 		string type,
 		string? text = null,
+		Attributes? attributes = null,
 		[CallerArgumentExpression(nameof(select))] string? expression = null
 	)
 	{
 		var (list, name, _) = VariantList<TItem>(expression);
 		var variant = list.Variants.FirstOrDefault(v => v.Key == type) ?? throw new ArgumentException($"'{type}' is not a type of '{name}'.");
-		return Markup.AddVariant(name, variant.Key, text ?? $"Add {variant.Label.ToLowerInvariant()}");
+		return Markup.AddVariant(name, variant.Key, text ?? $"Add {variant.Label.ToLowerInvariant()}", Context.Rendering.Htmx, attributes);
 	}
 
 	/// <summary>The button that adds a row to a collection written with <see cref="Rows{TItem}"/>.</summary>
 	public IHtmlContent AddRow<TItem>(
 		Func<T, IEnumerable<TItem>?> select,
 		string? text = null,
+		Attributes? attributes = null,
 		[CallerArgumentExpression(nameof(select))] string? expression = null
 	)
 	{
@@ -161,11 +179,13 @@ public class FormScope<T> : IDisposable where T : class
 		{
 			var all = new HtmlContentBuilder();
 			foreach (var variant in variants.Variants)
-				_ = all.AppendHtml(Markup.AddVariant(_name + member, variant.Key, $"Add {variant.Label.ToLowerInvariant()}"));
+				_ = all.AppendHtml(
+					Markup.AddVariant(_name + member, variant.Key, $"Add {variant.Label.ToLowerInvariant()}", Context.Rendering.Htmx, attributes)
+				);
 			return all;
 		}
 		var (_, name, _) = List<TItem>(expression);
-		return Markup.AddRow(name, text ?? Markup.Humanize(name));
+		return Markup.AddRow(name, text ?? Markup.Humanize(name), Context.Rendering.Htmx, attributes);
 	}
 #pragma warning restore IDE0060
 
@@ -181,7 +201,7 @@ public class FormScope<T> : IDisposable where T : class
 	/// <summary>The messages no field claimed: rules about the whole value. Call it after the fields, or it claims them all.</summary>
 	public IHtmlContent Errors() => Markup.Messages(Context.Rendering.Errors.Where(e => !Context.Rendering.Placed.Contains(e.Key)).SelectMany(e => e.Value));
 
-	public IHtmlContent Submit(string text, string css = "btn") => Markup.Submit(text, css);
+	public IHtmlContent Submit(string text, string css = "btn", Attributes? attributes = null) => Markup.Submit(text, css, attributes);
 
 	public void Dispose()
 	{
@@ -189,8 +209,8 @@ public class FormScope<T> : IDisposable where T : class
 		GC.SuppressFinalize(this);
 	}
 
-	private IHtmlContent Field(string? expression, string? label, InputKind? kind) =>
-		FieldRendering.Find(_fields, _value, _name, _path, MemberPath.Of(expression), label, kind, Context.Rendering);
+	private IHtmlContent Field(string? expression, string? label, InputKind? kind, Attributes? attributes) =>
+		FieldRendering.Find(_fields, _value, _name, _path, MemberPath.Of(expression), label, kind, Context.Rendering, attributes);
 
 	private (VariantField<T, TItem> List, string Name, string Path) VariantList<TItem>(string? expression)
 	{
@@ -233,7 +253,8 @@ public sealed class RowScope<TItem> : FormScope<TItem> where TItem : class
 		{ }) => (_list, _key) = (list, key);
 
 	/// <summary>The button that removes this row.</summary>
-	public IHtmlContent Remove(string text = "Remove") => Markup.RemoveRow(_list, _key, text);
+	public IHtmlContent Remove(string text = "Remove", Attributes? attributes = null) =>
+		Markup.RemoveRow(_list, _key, Context.Rendering.Htmx, text, attributes);
 }
 
 /// <summary>One row of a collection of different types. <see cref="As{TCase}"/> gives the field helpers of the type it is.</summary>
@@ -274,9 +295,10 @@ public sealed class VariantScope<TItem>
 		_variant is null
 			? HtmlString.Empty
 			: new HtmlContentBuilder().AppendHtml(Markup.TypeSelect($"{_list}[{_key}]", _variants.Select(v => (v.Key, v.Label)), _variant.Key)).AppendHtml(
-				Markup.ChangeType(_list, _key)
+				Markup.ChangeType(_list, _key, _context.Rendering.Htmx)
 			);
 
 	/// <summary>The button that removes this row.</summary>
-	public IHtmlContent Remove(string text = "Remove") => Markup.RemoveRow(_list, _key, text);
+	public IHtmlContent Remove(string text = "Remove", Attributes? attributes = null) =>
+		Markup.RemoveRow(_list, _key, _context.Rendering.Htmx, text, attributes);
 }

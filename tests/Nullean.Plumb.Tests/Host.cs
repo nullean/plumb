@@ -136,7 +136,8 @@ public sealed partial class Host(WebApplication app) : IAsyncDisposable
 		string? also = null,
 		IHeadContent? head = null,
 		bool idempotency = true,
-		bool validate = false
+		bool validate = false,
+		bool htmx = false
 	)
 	{
 		var builder = WebApplication.CreateBuilder();
@@ -150,6 +151,8 @@ public sealed partial class Host(WebApplication app) : IAsyncDisposable
 			_ = modules.AddHtml();
 		if (validate)
 			_ = modules.AddValidateRoutes();
+		if (htmx)
+			_ = modules.EnhanceWithHtmx();
 		if (head is not null)
 			builder.Services.AddSingleton(head);
 		var app = builder.Build();

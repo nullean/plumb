@@ -12,6 +12,9 @@ internal sealed record Rendering(IReadOnlyDictionary<string, string[]> Errors, I
 	/// <summary>The form edits something there already is, so a blank password keeps it.</summary>
 	public bool Existing { get; init; }
 
+	/// <summary>Set when the form's buttons are to work without a reload.</summary>
+	public FormEnhancement? Htmx { get; init; }
+
 	public IReadOnlyList<string>? Claim(string path)
 	{
 		_ = Placed.Add(path);
@@ -32,14 +35,32 @@ public abstract class NestedField<T>
 	internal abstract IHtmlContent Render(T owner, string name, string path, string label, Rendering context);
 
 	/// <summary>One field further down, for a page that names <c>n =&gt; n.Address.Street</c>.</summary>
-	internal abstract IHtmlContent Descend(T owner, string name, string path, string rest, string? label, InputKind? kind, Rendering context);
+	internal abstract IHtmlContent Descend(
+		T owner,
+		string name,
+		string path,
+		string rest,
+		string? label,
+		InputKind? kind,
+		Rendering context,
+		Attributes? attributes
+	);
 
 	internal abstract string? Display(T owner);
 }
 
 internal static class FieldRendering
 {
-	public static IHtmlContent Render<T>(FieldInfo<T> field, T owner, string namePrefix, string pathPrefix, Rendering context, string? label, InputKind? kind)
+	public static IHtmlContent Render<T>(
+		FieldInfo<T> field,
+		T owner,
+		string namePrefix,
+		string pathPrefix,
+		Rendering context,
+		string? label,
+		InputKind? kind,
+		Attributes? attributes = null
+	)
 	{
 		var name = namePrefix + field.Name;
 		var path = pathPrefix + field.Name;
@@ -54,7 +75,8 @@ internal static class FieldRendering
 				field.Options,
 				context.Claim(path),
 				field.Rules,
-				context.MayBeBlank || (field.Kind == InputKind.Password && context.Existing)
+				context.MayBeBlank || (field.Kind == InputKind.Password && context.Existing),
+				attributes
 			);
 	}
 
@@ -66,16 +88,19 @@ internal static class FieldRendering
 		string member,
 		string? label,
 		InputKind? kind,
-		Rendering context
+		Rendering context,
+		Attributes? attributes = null
 	)
 	{
 		var dot = member.IndexOf('.', StringComparison.Ordinal);
 		var first = dot < 0 ? member : member[..dot];
 		var field = fields.FirstOrDefault(f => f.Name == first) ?? throw new ArgumentException($"'{first}' is not a property a form can edit.");
 		if (dot < 0)
-			return Render(field, owner, namePrefix, pathPrefix, context, label, kind);
+			return attributes is null || field.Nested is null
+				? Render(field, owner, namePrefix, pathPrefix, context, label, kind, attributes)
+				: throw new ArgumentException($"Attributes go on one input, and '{first}' is several.");
 		var nested = field.Nested ?? throw new ArgumentException($"'{first}' has no fields of its own.");
-		return nested.Descend(owner, namePrefix + first, pathPrefix + first, member[(dot + 1)..], label, kind, context);
+		return nested.Descend(owner, namePrefix + first, pathPrefix + first, member[(dot + 1)..], label, kind, context, attributes);
 	}
 
 	public static string? Display<T>(FieldInfo<T> field, T owner) => field.Nested is { } nested ? nested.Display(owner) : field.Value(owner);
@@ -101,8 +126,16 @@ public sealed class ObjectField<T, TChild>(
 		return group.AppendHtml(Markup.Messages(context.Claim(path) ?? [])).AppendHtml("</fieldset>");
 	}
 
-	internal override IHtmlContent Descend(T owner, string name, string path, string rest, string? label, InputKind? kind, Rendering context) =>
-		FieldRendering.Find(fields, get(owner) ?? empty(), name + ".", path + ".", rest, label, kind, Inside(context));
+	internal override IHtmlContent Descend(
+		T owner,
+		string name,
+		string path,
+		string rest,
+		string? label,
+		InputKind? kind,
+		Rendering context,
+		Attributes? attributes
+	) => FieldRendering.Find(fields, get(owner) ?? empty(), name + ".", path + ".", rest, label, kind, Inside(context), attributes);
 
 	internal override string? Display(T owner) =>
 		get(owner) is { } value ? string.Join(", ", fields.Select(f => FieldRendering.Display(f, value)).Where(text => !string.IsNullOrEmpty(text))) : null;
@@ -137,13 +170,21 @@ public sealed class ListField<T, TItem>(Func<T, IEnumerable<TItem>?> get, IReadO
 			// a rule about the whole row; a scalar row's own input has already claimed its errors
 			if (!scalar)
 				_ = group.AppendHtml(Markup.Messages(context.Claim(rowPath) ?? []));
-			_ = group.AppendHtml(Markup.RemoveRow(name, keys[i])).AppendHtml("</div>");
+			_ = group.AppendHtml(Markup.RemoveRow(name, keys[i], context.Htmx)).AppendHtml("</div>");
 		}
-		return group.AppendHtml(Markup.Messages(context.Claim(path) ?? [])).AppendHtml(Markup.AddRow(name, label)).AppendHtml("</fieldset>");
+		return group.AppendHtml(Markup.Messages(context.Claim(path) ?? [])).AppendHtml(Markup.AddRow(name, label, context.Htmx)).AppendHtml("</fieldset>");
 	}
 
-	internal override IHtmlContent Descend(T owner, string name, string path, string rest, string? label, InputKind? kind, Rendering context) =>
-		throw new ArgumentException($"'{name}' is a collection: write its rows with f.Rows(n => n.{name}).");
+	internal override IHtmlContent Descend(
+		T owner,
+		string name,
+		string path,
+		string rest,
+		string? label,
+		InputKind? kind,
+		Rendering context,
+		Attributes? attributes
+	) => throw new ArgumentException($"'{name}' is a collection: write its rows with f.Rows(n => n.{name}).");
 
 	internal override string? Display(T owner) =>
 		string.Join(

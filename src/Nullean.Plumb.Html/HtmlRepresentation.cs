@@ -2,7 +2,7 @@ using Microsoft.AspNetCore.Http;
 
 namespace Nullean.Plumb.Html;
 
-internal sealed class HtmlRepresentation(HtmlViews views, IEnumerable<IHeadContent> head) : IRepresentation
+internal sealed class HtmlRepresentation(HtmlViews views, IEnumerable<IHeadContent> head, HtmxOptions? htmx = null) : IRepresentation
 {
 	public string Type => "text";
 	public string Subtype => "html";
@@ -162,7 +162,9 @@ internal sealed class HtmlRepresentation(HtmlViews views, IEnumerable<IHeadConte
 		if (context.Items[RowKeys] is IReadOnlyDictionary<string, IReadOnlyList<string>> rows)
 			shape = shape with { Rows = rows };
 		var model = new FormModel<T>(shape, csrf);
-		var page = view.FormPage is { } own ? await own(model, context).ConfigureAwait(false) : new PageView(new HtmlSlice(DefaultPages.Form(model)), model);
+		var page = view.FormPage is { } own
+			? await own(model, context).ConfigureAwait(false)
+			: new PageView(new HtmlSlice(DefaultPages.Form(model, htmx is null ? null : new FormEnhancement(target.Action))), model);
 		await Render(context, view.Title, page, status, [.. Warnings(violations).Select(w => w.Message)]).ConfigureAwait(false);
 	}
 
