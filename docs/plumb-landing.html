@@ -335,6 +335,9 @@
     border: 1px solid var(--line); border-radius: 4px; padding: 0.3rem 0.7rem; }
   .step-code span { color: var(--dim); }
   .cta h2 { line-height: 1.1; }
+  .hero .inner { grid-template-columns: 1.25fr 1fr; }
+  .hero h1 { font-size: clamp(2rem, 3.2vw, 2.9rem); text-wrap: balance; }
+  .hero-code .terminal-body, .hero-code .code-panel pre { font-size: 0.72rem; }
 </style>
 </head>
 <body>
@@ -385,11 +388,10 @@
 <section class="hero">
   <div class="inner">
     <div>
-      <span class="badge" style="margin-bottom:1.5rem"><span class="badge-dot"></span> .NET · vertical slices · NativeAOT</span>
-      <h1>One record.<br/><em>Every slice.</em></h1>
+      <span class="badge" style="margin-bottom:1.5rem"><span class="badge-dot"></span> .NET · thin framework · NativeAOT</span>
+      <h1>Build ASP.NET Core apps<br/><em>fast, typed and AOT safe.</em></h1>
       <p class="hero-sub">
-        A <code>.Domain</code> of records and rules, a <code>.Services</code> of plain services, and a web project that says
-        <strong>which method does what</strong>. plumb supplies the routes, content negotiation, validation,
+        A module says <strong>which method does what</strong>, and plumb supplies the routes, validation,
         problem details, forms and pages.
       </p>
       <div class="pkg-commands">
