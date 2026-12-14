@@ -7,6 +7,7 @@
     <PackageReference Include="Microsoft.AspNetCore.TestHost" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
     <ProjectReference Include="../../src/Nullean.Plumb.Html/Nullean.Plumb.Html.csproj" />
+    <ProjectReference Include="../Nullean.Plumb.Tests.Views/Nullean.Plumb.Tests.Views.csproj" />
     <ProjectReference Include="../../src/Nullean.Plumb.Proxy/Nullean.Plumb.Proxy.csproj" />
     <ProjectReference Include="../../src/Nullean.Plumb.Assets/Nullean.Plumb.Assets.csproj" />
     <ProjectReference Include="../../src/Nullean.Plumb.Auth/Nullean.Plumb.Auth.csproj" />

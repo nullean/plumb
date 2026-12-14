@@ -1,0 +1,6 @@
+@inherits RazorLayoutSlice<ChromeModel>
+<!DOCTYPE html>
+<html lang="en">
+<head>@this.PlumbHead()<title>@Model.Title</title>@await RenderSectionAsync("head")</head>
+<body data-layout="chrome">@this.PlumbNotices()@await RenderBodyAsync()</body>
+</html>

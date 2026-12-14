@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+  <!-- Real .cshtml for the tests, in an assembly of its own: a layout chain has to work across assemblies, and these files must not be
+       picked up by folder convention for every module of the test project. -->
+  <PropertyGroup>
+    <!-- tests/Directory.Build.props makes everything under it a test executable -->
+    <OutputType>Library</OutputType>
+    <IsTestProject>false</IsTestProject>
+    <AddRazorSupportForMvc>true</AddRazorSupportForMvc>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="RazorSlices" />
+    <ProjectReference Include="../../src/Nullean.Plumb.Html/Nullean.Plumb.Html.csproj" />
+  </ItemGroup>
+</Project>

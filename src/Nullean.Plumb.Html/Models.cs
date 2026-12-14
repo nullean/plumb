@@ -23,7 +23,9 @@ public sealed record Page(string Title, RazorSlice Body)
 	/// What a layout puts in its <c>&lt;head&gt;</c>. htmx does not swap a 4xx answer by default, which would hide a form with its errors; this tells
 	/// it to swap a 422. It does nothing in a page without htmx. Followed by what every registered <see cref="IHeadContent"/> adds.
 	/// </summary>
-	public IHtmlContent Head { get; init; } = new HtmlString(
+	public IHtmlContent Head { get; init; } = Htmx;
+
+	internal static IHtmlContent Htmx { get; } = new HtmlString(
 		"<meta name=\"htmx-config\" content='{\"responseHandling\":[{\"code\":\"204\",\"swap\":false},{\"code\":\"[23]..\",\"swap\":true}," +
 			"{\"code\":\"422\",\"swap\":true},{\"code\":\"409\",\"swap\":true},{\"code\":\"412\",\"swap\":true},{\"code\":\"[45]..\",\"swap\":false,\"error\":true}]}'>"
 	);

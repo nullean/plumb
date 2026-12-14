@@ -1,0 +1,6 @@
+@inherits RazorSlice<Page>
+@implements IUsesLayout<_Chrome, ChromeModel>
+@functions {
+	public ChromeModel LayoutModel => new(Model.Title);
+}
+<div data-layout="shell">@await RenderPartialAsync(Model.Body)</div>

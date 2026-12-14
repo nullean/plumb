@@ -1,0 +1,15 @@
+@inherits RazorSlice<string>
+@implements IUsesLayout<_Section, SectionModel>
+@functions {
+	public SectionModel LayoutModel => new(Model, "api");
+
+	protected override Task ExecuteSectionAsync(string name)
+	{
+		if (name == "head")
+		{
+			<meta name="page" content="@Model">
+		}
+		return Task.CompletedTask;
+	}
+}
+<main>@Model</main>
