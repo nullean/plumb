@@ -6,8 +6,9 @@ navigation_title: One file
 
 [`examples/SingleFile/notes.cs`](https://github.com/nullean/plumb/blob/main/examples/SingleFile/notes.cs) is a notes app
 in one .NET [file-based app](https://learn.microsoft.com/dotnet/core/sdk/file-based-apps). It answers HTML and JSON on
-the same routes, with the default pages and no `.cshtml`. It takes {{product}} from nuget.org, so the file is all you
-need. With the .NET 11 SDK:
+the same routes, with the default pages and no `.cshtml`. It takes {{product}} from nuget.org, so that file and its
+stylesheet, [`notes.css`](https://github.com/nullean/plumb/blob/main/examples/SingleFile/notes.css), are all you need.
+With the .NET 11 SDK:
 
 ```sh
 dotnet run notes.cs -- --urls http://localhost:5080
@@ -63,8 +64,18 @@ A file-based app publishes NativeAOT, so JSON needs a source-generated `JsonSeri
 
 ## Style the pages
 
-The default pages come unstyled. An `IHeadContent` adds to the `<head>` of every page, so `Styles` returns a `<style>`
-element: no `.cshtml` and no static files.
+The default pages come unstyled. `notes.css` sits next to `notes.cs` and is built into the app:
+
+```csharp
+#:property FileBasedProgramsItemMapping=.css=EmbeddedResource
+#:include notes.css
+```
+
+`#:include` does not know `.css` on its own, so the property says what kind of item it is. The mapping replaces the
+built-in one: to `#:include` other files too, list their extensions in it, separated by `;`.
+
+An `IHeadContent` adds to the `<head>` of every page, so `Styles` reads the resource and returns it as a `<style>`
+element: no `.cshtml` and no static files. The published binary carries the stylesheet inside it.
 
 ## Ask for JSON
 
