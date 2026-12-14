@@ -196,9 +196,10 @@ builder.Services.AddSingleton<INoteStore, InMemoryNoteStore>(); // takes an IIdS
 Plumb describes each JSON route to ASP.NET. Add `Microsoft.AspNetCore.OpenApi` and `MapOpenApi()` for the document;
 a browsable page over it is not included.
 
-- **Operation ids** are endpoint names: `listNotes`, `getNote`, `createNote`, `updateNote`, `deleteNote`,
-  `archiveNote`, `removeArchivedNotes`. A module mapped twice is numbered (`getNote2`). Endpoint names are unique in an
-  app, so give your own routes other names. Set one with `.Endpoint(e => e.WithName("..."))`.
+- **Operation ids** are the module and what it does: `Notes.List`, `Notes.Get`, `Notes.Create`, `Notes.Update`,
+  `Notes.Delete`, `Notes.Archive`, `Notes.RemoveArchived`. `Module` is dropped from the class name. They are also the
+  routes' endpoint names, so a second one of a kind (a module mapped twice) is numbered: `Notes.Get2`. Set your own with
+  `.Endpoint(e => e.WithName("..."))`.
 - **Errors** are problem details, per route. 401, 403 and 406 are not listed.
 - **Actions** are described by what the call returns: nothing or `bool` is a 204, a value or a `Result<T>` is a 200.
 - **Lists** have the fields of their query record and, when paged, the `items` and `next` shape.

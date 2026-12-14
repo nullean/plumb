@@ -48,7 +48,7 @@ let run (binary: string) =
 
         let status, body = send HttpMethod.Get "/openapi/v1.json" "application/json" None
         expect "the routes are described, with ids and the shape of warnings"
-            (status = HttpStatusCode.OK && body.Contains "\"listNotes\"" && body.Contains "NoticedOfNote" && body.Contains "HttpValidationProblemDetails")
+            (status = HttpStatusCode.OK && body.Contains "\"Notes.List\"" && body.Contains "NoticedOfNote" && body.Contains "HttpValidationProblemDetails")
 
         let status, _ = send HttpMethod.Post "/notes/remove-archived" "application/json" None
         expect "a client posts without a body or a token" (status = HttpStatusCode.NoContent)

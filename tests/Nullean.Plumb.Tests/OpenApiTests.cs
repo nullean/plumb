@@ -41,8 +41,12 @@ public class OpenApiTests
 		// with HTML, where the same operation also answers a form's POST: the name may not be copied onto that
 		var ids = Ids(await Document());
 
-		ids.Should().OnlyHaveUniqueItems().And.Contain(["listWidgets", "getWidget", "createWidget", "replaceWidget", "takeWidget", "getTag", "deleteTag"]);
-		ids.Should().NotContain("updateWidget");
+		ids
+			.Should()
+			.OnlyHaveUniqueItems()
+			.And
+			.Contain(["Widgets.List", "Widgets.Get", "Widgets.Create", "replaceWidget", "Widgets.Take", "Tags.Get", "Tags.Delete"]);
+		ids.Should().NotContain("Widgets.Update");
 	}
 
 	[Test]
@@ -138,7 +142,7 @@ public class OpenApiTests
 
 		using var document = JsonDocument.Parse(await host.Client.GetStringAsync("/openapi/v1.json"));
 
-		Ids(document.RootElement).Should().OnlyHaveUniqueItems().And.Contain(["getTag", "getTag2"]);
+		Ids(document.RootElement).Should().OnlyHaveUniqueItems().And.Contain(["Tags.Get", "Tags.Get2"]);
 	}
 
 	[Test]

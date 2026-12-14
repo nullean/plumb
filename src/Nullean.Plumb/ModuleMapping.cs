@@ -991,21 +991,23 @@ internal sealed class ModuleMapper<T, TId, TService>(
 		});
 	}
 
-	// listNotes, getNote, archiveNote, removeArchivedNotes
+	// Notes.List, Notes.Get, Notes.Archive: the module and what it does, which a generator can group by and an app's own
+	// endpoint names are unlikely to be
 	private string OperationId(Operation operation)
 	{
-		var one = typeof(T).Name;
-		var many = Pascal(ModuleNames.Pattern(one).TrimStart('/'));
-		return operation switch
+		var type = module.GetType().Name.Split('`')[0];
+		var name = type.EndsWith("Module", StringComparison.Ordinal) && type.Length > "Module".Length ? type[..^"Module".Length] : type;
+		var action = operation switch
 		{
-			_ when ReferenceEquals(operation, _f.List) => "list" + many,
-			_ when ReferenceEquals(operation, _f.Show) => "get" + one,
-			_ when ReferenceEquals(operation, _f.Create) => "create" + one,
-			_ when ReferenceEquals(operation, _f.Update) => "update" + one,
-			_ when ReferenceEquals(operation, _f.Delete) => "delete" + one,
-			ActionOperation<TId, TService> action => JsonNamingPolicy.CamelCase.ConvertName(Pascal(action.Name)) + (action.OnCollection ? many : one),
+			_ when ReferenceEquals(operation, _f.List) => "List",
+			_ when ReferenceEquals(operation, _f.Show) => "Get",
+			_ when ReferenceEquals(operation, _f.Create) => "Create",
+			_ when ReferenceEquals(operation, _f.Update) => "Update",
+			_ when ReferenceEquals(operation, _f.Delete) => "Delete",
+			ActionOperation<TId, TService> named => Pascal(named.Name),
 			_ => throw new InvalidOperationException($"No operation id for {operation.GetType().Name}.")
 		};
+		return $"{name}.{action}";
 	}
 
 	private static string Pascal(string name) =>
