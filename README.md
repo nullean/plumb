@@ -43,8 +43,9 @@ dotnet run --project Acme.Notes/Acme.Notes.Web
 | [Nullean.Plumb.Auth](src/Nullean.Plumb.Auth/README.md) | sign-in with OpenID Connect and GitHub, the login and logout routes |
 | [Nullean.Plumb.Templates](src/Nullean.Plumb.Templates/README.md) | the `dotnet new plumb` template |
 
-[`examples/`](examples) has one app that answers HTML and JSON, and the same domain split into an API host and an HTML
-host. See [AGENTS.md](AGENTS.md) to build it.
+[`examples/`](examples) has one app that answers HTML and JSON, the same domain split into an API host and an HTML
+host, and [`Club`](examples/Club/Club.Web/README.md), a members' directory that shows what the pages do in the browser:
+validation, htmx, search and infinite scroll. See [AGENTS.md](AGENTS.md) to build them.
 
 For a whole app in one file, run [`examples/SingleFile/notes.cs`](examples/SingleFile/notes.cs) with the .NET 11 SDK. It
 uses the packages from nuget.org, so the file is all you need:

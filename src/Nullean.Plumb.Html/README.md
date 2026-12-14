@@ -50,6 +50,21 @@ htmx asked for a part of the page.
 `@Model.Head` carries what htmx needs and whatever is registered as `IHeadContent`.
 [Nullean.Plumb.Assets](https://www.nuget.org/packages/Nullean.Plumb.Assets) registers the tags of a Vite build.
 
+## Validation and htmx
+
+The annotations become `required`, `maxlength`, `pattern` and the like, so the browser checks them with no script. With
+htmx 2 loaded, one call does more:
+
+```csharp
+builder.Services.AddModules().AddHtml().EnhanceWithHtmx(o => o.InfiniteScroll = true);
+```
+
+The server's rules are then asked as a form is filled in, rows are added and buttons act without a reload, and lists
+search and load their next page in place. Without the script, everything posts and links as before. See
+[the docs](https://github.com/nullean/plumb/blob/main/docs/html.md#htmx).
+
+An app with no layout and no stylesheet gets a small default one; `WithoutDefaultStyles()` turns it off.
+
 ## Layouts
 
 `Notes/Layout.cshtml` is the layout of everything `NotesModule` renders, its default, error and confirm pages included,

@@ -1,0 +1,44 @@
+@inherits Slice<ListModel<Member>>
+<main id="main">
+	<h1>Members</h1>
+	<p><a class="btn" href="@MemberRoutes.New()">Join the club</a></p>
+	@Model.Search()
+	<div id="plumb-results">
+		@if (Model.Items.Count == 0)
+		{
+			<p class="empty">No one matches.</p>
+		}
+		else
+		{
+			<table>
+				<thead>
+					<tr><th scope="col">Name</th><th scope="col">Joined</th><th scope="col">Status</th><th scope="col">Actions</th></tr>
+				</thead>
+				<tbody>
+					@foreach (var member in Model.Items)
+					{
+						var row = $"member-{member.Id}";
+						<tr id="@row">
+							<td><a href="@MemberRoutes.Show(member.Id)">@member.Name</a></td>
+							<td>@member.Joined.ToString("yyyy-MM-dd")</td>
+							<td>@(member.Suspended ? "Suspended" : "Active")</td>
+							<td>
+								@* the button acts in place: only this row is replaced, and a removed one goes away *@
+								@if (member.Suspended)
+								{
+									@Model.Button(MemberRoutes.Restore(member.Id), "Restore", region: row)
+								}
+								else
+								{
+									@Model.Button(MemberRoutes.Suspend(member.Id), "Suspend", region: row)
+								}
+								@Model.Button($"{MemberRoutes.Show(member.Id)}/delete", "Remove", "btn btn-danger", new() { ["hx-confirm"] = $"Remove {member.Name}?" }, row)
+							</td>
+						</tr>
+					}
+					@Model.More(columns: 4)
+				</tbody>
+			</table>
+		}
+	</div>
+</main>
