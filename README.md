@@ -43,5 +43,5 @@ For a whole app in one file, run [`examples/SingleFile/notes.cs`](examples/Singl
 uses the packages from nuget.org, so the file is all you need:
 
 ```sh
-dotnet run examples/SingleFile/notes.cs -- --urls http://localhost:5080   # then open /notes
+dotnet run examples/SingleFile/notes.cs -- --urls http://localhost:5080   # then open http://localhost:5080
 ```
