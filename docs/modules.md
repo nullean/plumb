@@ -59,12 +59,35 @@ from the host, and a slice with no entity implements `IModule.AddRoutes`. Typed 
 
 ## What a call can see
 
-Any lambda can take a `RequestContext` after its own arguments: the user, the clock and the cancellation token.
-Services stay free of HTTP types.
+Any lambda can take a `RequestContext` after its own arguments. It is one argument however much it holds, and services
+stay free of HTTP types: pass them the values they need.
 
 ```csharp
-f.Show.Use((notes, id, request) => notes.FindFor(request.User, id));
+f.Show.Use((notes, id, request) => notes.Find(id, request.Headers["X-Tenant"]));
 ```
+
+| `RequestContext` | |
+| --- | --- |
+| `User` | the signed-in user and their claims |
+| `Headers`, `Cookies` | what the request sent |
+| `ResponseHeaders`, `ResponseCookies` | what to answer with |
+| `Time`, `Cancellation` | the clock and the request's cancellation token |
+| `ExpectedVersion` | the version a change says it started from |
+
+```csharp
+f.Show.Use((notes, id, request) =>
+{
+	request.ResponseCookies.Append("last-note", $"{id}", new CookieOptions { HttpOnly = true, Secure = true });
+	return notes.Find(id);
+});
+```
+
+A stream (`UseStream`, `Events`, `Download.Write`) sends its headers before its first item, so set them before
+returning the stream, not inside it. A call that grows long can be a method: `f.Show.Use(NoteCalls.Find)`.
+
+A service that would rather read the request itself can take `IHttpContextAccessor`, after
+`builder.Services.AddHttpContextAccessor()`. It then depends on HTTP: there is no request outside one, and a test has to
+make one up.
 
 ## Not now, not you
 

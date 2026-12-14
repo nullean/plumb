@@ -78,6 +78,9 @@ public sealed class ListOperation<T, TService> : Operation where T : class where
 	public ListOperation<T, TService> UseStream(Func<TService, CancellationToken, IAsyncEnumerable<T>> call) =>
 		Streams((s, _, request) => call(s, request.Cancellation));
 
+	public ListOperation<T, TService> UseStream(Func<TService, RequestContext, CancellationToken, IAsyncEnumerable<T>> call) =>
+		Streams((s, _, request) => call(s, request, request.Cancellation));
+
 	internal ListOperation<T, TService> All(Func<TService, object?, RequestContext, ValueTask<IReadOnlyList<T>>> call)
 	{
 		(Call, Stream, IsPaged) = (async (s, q, request) => new Paged<T>(await call(s, q, request).ConfigureAwait(false)), null, false);
@@ -112,13 +115,25 @@ public sealed class ListQueryOperation<T, TQuery, TService> where T : class wher
 	public ListOperation<T, TService> UseAsync(Func<TService, TQuery, CancellationToken, ValueTask<IReadOnlyList<T>>> call) =>
 		_list.All((s, q, request) => call(s, (TQuery)q!, request.Cancellation));
 
+	public ListOperation<T, TService> UseAsync(Func<TService, TQuery, RequestContext, CancellationToken, ValueTask<IReadOnlyList<T>>> call) =>
+		_list.All((s, q, request) => call(s, (TQuery)q!, request, request.Cancellation));
+
 	public ListOperation<T, TService> UsePaged(Func<TService, TQuery, Paged<T>> call) => _list.Pages((s, q, _) => new(call(s, (TQuery)q!)));
+
+	public ListOperation<T, TService> UsePaged(Func<TService, TQuery, RequestContext, Paged<T>> call) =>
+		_list.Pages((s, q, request) => new(call(s, (TQuery)q!, request)));
 
 	public ListOperation<T, TService> UsePagedAsync(Func<TService, TQuery, CancellationToken, ValueTask<Paged<T>>> call) =>
 		_list.Pages((s, q, request) => call(s, (TQuery)q!, request.Cancellation));
 
+	public ListOperation<T, TService> UsePagedAsync(Func<TService, TQuery, RequestContext, CancellationToken, ValueTask<Paged<T>>> call) =>
+		_list.Pages((s, q, request) => call(s, (TQuery)q!, request, request.Cancellation));
+
 	public ListOperation<T, TService> UseStream(Func<TService, TQuery, CancellationToken, IAsyncEnumerable<T>> call) =>
 		_list.Streams((s, q, request) => call(s, (TQuery)q!, request.Cancellation));
+
+	public ListOperation<T, TService> UseStream(Func<TService, TQuery, RequestContext, CancellationToken, IAsyncEnumerable<T>> call) =>
+		_list.Streams((s, q, request) => call(s, (TQuery)q!, request, request.Cancellation));
 }
 
 public sealed class ShowOperation<T, TId, TService> : Operation where T : class where TService : class

@@ -114,9 +114,11 @@ public sealed class UploadAction<T, TId, TService>(string name) : ActionOperatio
 	}
 
 	/// <inheritdoc cref="UpdateOperation{T,TId,TService}.When(Func{T,bool})"/>
-	public UploadAction<T, TId, TService> When(Func<T, bool> allows)
+	public UploadAction<T, TId, TService> When(Func<T, bool> allows) => When((item, _) => allows(item));
+
+	public UploadAction<T, TId, TService> When(Func<T, RequestContext, bool> allows)
 	{
-		Allows = (item, _) => allows((T)item);
+		Allows = (item, request) => allows((T)item, request);
 		return this;
 	}
 
@@ -142,9 +144,11 @@ public sealed class DownloadOperation<T, TId, TService>(string name) : Operation
 	public string Name { get; } = name;
 
 	/// <inheritdoc cref="UpdateOperation{T,TId,TService}.When(Func{T,bool})"/>
-	public DownloadOperation<T, TId, TService> When(Func<T, bool> allows)
+	public DownloadOperation<T, TId, TService> When(Func<T, bool> allows) => When((item, _) => allows(item));
+
+	public DownloadOperation<T, TId, TService> When(Func<T, RequestContext, bool> allows)
 	{
-		Allows = (item, _) => allows((T)item);
+		Allows = (item, request) => allows((T)item, request);
 		return this;
 	}
 
@@ -155,9 +159,21 @@ public sealed class DownloadOperation<T, TId, TService>(string name) : Operation
 		return this;
 	}
 
+	public DownloadOperation<T, TId, TService> Use(Func<TService, TId, RequestContext, Download?> call)
+	{
+		Call = (s, id, request) => new(call(s, id, request));
+		return this;
+	}
+
 	public DownloadOperation<T, TId, TService> UseAsync(Func<TService, TId, CancellationToken, ValueTask<Download?>> call)
 	{
 		Call = (s, id, request) => call(s, id, request.Cancellation);
+		return this;
+	}
+
+	public DownloadOperation<T, TId, TService> UseAsync(Func<TService, TId, RequestContext, CancellationToken, ValueTask<Download?>> call)
+	{
+		Call = (s, id, request) => call(s, id, request, request.Cancellation);
 		return this;
 	}
 }

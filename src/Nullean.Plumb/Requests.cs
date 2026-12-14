@@ -8,6 +8,27 @@ namespace Nullean.Plumb;
 /// <summary>What a call can know about the request it answers, without a service ever seeing HTTP.</summary>
 public sealed record RequestContext(ClaimsPrincipal User, TimeProvider Time, CancellationToken Cancellation)
 {
+	// what a context made by hand (in a test) reads from and writes to: nothing was sent, and what is written can be read back
+	private HttpContext? _detached;
+	private readonly IHeaderDictionary? _headers;
+	private readonly IRequestCookieCollection? _cookies;
+	private readonly IHeaderDictionary? _responseHeaders;
+	private readonly IResponseCookies? _responseCookies;
+
+	private HttpContext Detached => _detached ??= new DefaultHttpContext();
+
+	/// <summary>The request's headers, whatever the casing of the name.</summary>
+	public IHeaderDictionary Headers { get => _headers ?? Detached.Request.Headers; init => _headers = value; }
+
+	/// <summary>The request's cookies.</summary>
+	public IRequestCookieCollection Cookies { get => _cookies ?? Detached.Request.Cookies; init => _cookies = value; }
+
+	/// <summary>Headers to answer with. They cannot be changed once a stream has started.</summary>
+	public IHeaderDictionary ResponseHeaders { get => _responseHeaders ?? Detached.Response.Headers; init => _responseHeaders = value; }
+
+	/// <summary>Cookies to set or delete with the answer. They cannot be changed once a stream has started.</summary>
+	public IResponseCookies ResponseCookies { get => _responseCookies ?? Detached.Response.Cookies; init => _responseCookies = value; }
+
 	/// <summary>The version the client changed or deleted, when the module declares one.</summary>
 	public string? ExpectedVersion { get; init; }
 }
