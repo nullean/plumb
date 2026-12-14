@@ -8,6 +8,7 @@ namespace Nullean.Plumb;
 internal sealed class OperationGuard
 {
 	public Func<object, RequestContext, bool>? Allows;
+	public string? Policy;
 	public IReadOnlyList<IAuthorizeData> Authorize = [];
 	public IReadOnlyList<AuthorizationPolicy> Policies = [];
 }
@@ -17,7 +18,7 @@ public static class Permissions
 {
 	/// <summary>
 	/// The module's operations narrowed to what is allowed: by each endpoint's authorization and, for <paramref name="item"/>, its When.
-	/// Policies are evaluated without a resource.
+	/// An endpoint's policies are evaluated without a resource; an operation's <c>Authorize</c> policy with the item.
 	/// </summary>
 	public static async ValueTask<ModuleOperations> For(HttpContext context, object? item)
 	{
@@ -30,6 +31,15 @@ public static class Permissions
 		{
 			if (!endpoint.Guards.TryGetValue(name, out var guard))
 				return true;
+			if (
+				item is not null && guard.Policy is { } resourcePolicy &&
+				!(await context
+					.RequestServices
+					.GetRequiredService<IAuthorizationService>()
+					.AuthorizeAsync(context.User, item, resourcePolicy)
+					.ConfigureAwait(false)).Succeeded
+			)
+				return false;
 			if (item is not null && guard.Allows is { } allows && !allows(item, ModuleRequest.Of(context)))
 				return false;
 			if (guard.Authorize.Count == 0 && guard.Policies.Count == 0)

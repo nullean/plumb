@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization.Policy;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -80,10 +81,10 @@ internal sealed class ModuleMapper<T, TId, TService>(
 			(ModuleRequest.Update, _f.Update),
 			(ModuleRequest.Delete, _f.Delete)
 		}.Concat(_f.Actions.Select(a => (a.Name, Declared: (Operation)a))).Concat(_f.Downloads.Select(d => (d.Name, Declared: (Operation)d)));
-		var guards = named.ToDictionary(o => o.Name, o => new OperationGuard { Allows = o.Declared.Allows });
-		var needsItem = guards.Values.Any(g => g.Allows is not null) || _f.VersionOf is not null;
+		var guards = named.ToDictionary(o => o.Name, o => new OperationGuard { Allows = o.Declared.Allows, Policy = o.Declared.Policy });
+		var needsItem = guards.Values.Any(g => g.Allows is not null || g.Policy is not null) || _f.VersionOf is not null;
 		if (needsItem && _f.Show.Call is null)
-			throw new InvalidOperationException($"{module.GetType().Name} declares When or Version without Show, which is what loads the item.");
+			throw new InvalidOperationException($"{module.GetType().Name} declares When, Authorize or Version without Show, which is what loads the item.");
 
 		var moduleType = module.GetType();
 		var pattern = module.Pattern;
@@ -182,6 +183,8 @@ internal sealed class ModuleMapper<T, TId, TService>(
 					await NotFound(context, representation).ConfigureAwait(false);
 					return;
 				}
+				if (!await Permitted(context, representation, _f.Show, item).ConfigureAwait(false))
+					return;
 				Tag(context, item);
 				await representation.WriteAsync(context, new Reply<T>.Shown(item)).ConfigureAwait(false);
 			}),
@@ -314,7 +317,7 @@ internal sealed class ModuleMapper<T, TId, TService>(
 				return;
 			}
 			var request = Request(context);
-			if (_f.Delete.Allows is not null || _f.VersionOf is not null)
+			if (_f.Delete.Allows is not null || _f.Delete.Policy is not null || _f.VersionOf is not null)
 			{
 				if (await _f.Show.Call!(Service(context), id, request).ConfigureAwait(false) is not { } current)
 				{
@@ -461,7 +464,8 @@ internal sealed class ModuleMapper<T, TId, TService>(
 		_ = Add(download, HttpMethods.Get, "/{id}/" + download.Name, async context =>
 		{
 			if (
-				!TryId(context, out var id) || (download.Allows is not null && !await AllowedNow(context, download, id).ConfigureAwait(false)) ||
+				!TryId(context, out var id) ||
+				((download.Allows is not null || download.Policy is not null) && !await AllowedNow(context, download, id).ConfigureAwait(false)) ||
 				await call(Service(context), id, Request(context)).ConfigureAwait(false) is not { } file
 			)
 			{
@@ -477,7 +481,12 @@ internal sealed class ModuleMapper<T, TId, TService>(
 	private async Task<bool> AllowedNow(HttpContext context, Operation operation, TId id)
 	{
 		var request = Request(context);
-		if (await _f.Show.Call!(Service(context), id, request).ConfigureAwait(false) is not { } current || operation.Allows!(current, request))
+		if (await _f.Show.Call!(Service(context), id, request).ConfigureAwait(false) is not { } current)
+			// with a policy, an item there is nothing to ask it about is not let through
+			return operation.Policy is null;
+		if (operation.Policy is { } policy && !await Authorized(context, policy, current).ConfigureAwait(false))
+			return false;
+		if (operation.Allows is not { } allows || allows(current, request))
 			return true;
 		await Problems.WriteAsync(context, Problems.Of(StatusCodes.Status409Conflict, "That is not possible now.")).ConfigureAwait(false);
 		return false;
@@ -601,8 +610,11 @@ internal sealed class ModuleMapper<T, TId, TService>(
 
 	// ---- state and versions
 
+	// who may comes first, so the state of an item is not given away to someone who may not touch it
 	private static async Task<bool> Permitted(HttpContext context, IRepresentation representation, Operation operation, T current)
 	{
+		if (operation.Policy is { } policy && !await Authorized(context, policy, current).ConfigureAwait(false))
+			return false;
 		if (operation.Allows is not { } allows || allows(current, Request(context)))
 			return true;
 		var problem = Problems.Of(StatusCodes.Status409Conflict, $"That is not possible for this {typeof(T).Name.ToLowerInvariant()} now.");
@@ -610,10 +622,27 @@ internal sealed class ModuleMapper<T, TId, TService>(
 		return false;
 	}
 
+	// what the authorization middleware does for an endpoint, with the item as the resource: a refusal is answered here
+	private static async Task<bool> Authorized(HttpContext context, string name, T item)
+	{
+		var services = context.RequestServices;
+		var policy = await services.GetRequiredService<IAuthorizationPolicyProvider>().GetPolicyAsync(name).ConfigureAwait(false) ??
+			throw new InvalidOperationException($"No authorization policy is called '{name}'.");
+		var evaluator = services.GetRequiredService<IPolicyEvaluator>();
+		var authentication = await evaluator.AuthenticateAsync(policy, context).ConfigureAwait(false);
+		var result = await evaluator.AuthorizeAsync(policy, authentication, context, item).ConfigureAwait(false);
+		if (result.Succeeded)
+			return true;
+		await services.GetRequiredService<IAuthorizationMiddlewareResultHandler>().HandleAsync(Nothing, context, policy, result).ConfigureAwait(false);
+		return false;
+	}
+
+	private static readonly RequestDelegate Nothing = static _ => Task.CompletedTask;
+
 	// an action has no other reason to load the item
 	private async Task<bool> PermittedFor(HttpContext context, IRepresentation representation, Operation action, TId id)
 	{
-		if (action.Allows is null)
+		if (action.Allows is null && action.Policy is null)
 			return true;
 		if (await _f.Show.Call!(Service(context), id, Request(context)).ConfigureAwait(false) is { } current)
 			return await Permitted(context, representation, action, current).ConfigureAwait(false);

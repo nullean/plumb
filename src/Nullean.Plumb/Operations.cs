@@ -12,6 +12,8 @@ public abstract class Operation
 	internal Action<IEndpointRouteBuilder>? Replacement;
 	internal List<Action<IEndpointConventionBuilder>> Conventions { get; } = [];
 	internal Func<object, RequestContext, bool>? Allows;
+	// the authorization policy the loaded item has to satisfy
+	internal string? Policy;
 	internal abstract bool HasCall { get; }
 
 	/// <summary>Adds conventions (authorization, filters, rate limits) to the endpoints this operation maps.</summary>
@@ -141,6 +143,16 @@ public sealed class ShowOperation<T, TId, TService> : Operation where T : class 
 	internal Func<TService, TId, RequestContext, ValueTask<T?>>? Call;
 	internal override bool HasCall => Call is not null;
 
+	/// <summary>
+	/// Only for a user the authorization policy allows, with the loaded item as its resource: otherwise a challenge or a 403. It guards Show
+	/// alone: give update, delete and actions their own.
+	/// </summary>
+	public ShowOperation<T, TId, TService> Authorize(string policy)
+	{
+		Policy = policy;
+		return this;
+	}
+
 	/// <summary>Null is a 404.</summary>
 	public ShowOperation<T, TId, TService> Use(Func<TService, TId, T?> call) => Set((s, id, _) => new(call(s, id)));
 
@@ -202,6 +214,16 @@ public sealed class UpdateOperation<T, TId, TService> : Operation where T : clas
 		return this;
 	}
 
+	/// <summary>
+	/// Only for a user the authorization policy allows, with the loaded item as its resource: otherwise a challenge or a 403, and the default pages
+	/// do not offer it. Needs Show, which loads the item.
+	/// </summary>
+	public UpdateOperation<T, TId, TService> Authorize(string policy)
+	{
+		Policy = policy;
+		return this;
+	}
+
 	/// <summary>Null is a 404.</summary>
 	public UpdateOperation<T, TId, TService> Use(Func<TService, TId, T, T?> call) => Set((s, id, v, _) => new(call(s, id, v)));
 
@@ -235,6 +257,13 @@ public sealed class DeleteOperation<T, TId, TService> : Operation where T : clas
 	public DeleteOperation<T, TId, TService> When(Func<T, RequestContext, bool> allows)
 	{
 		Allows = (item, request) => allows((T)item, request);
+		return this;
+	}
+
+	/// <inheritdoc cref="ShowOperation{T,TId,TService}.Authorize(string)"/>
+	public DeleteOperation<T, TId, TService> Authorize(string policy)
+	{
+		Policy = policy;
 		return this;
 	}
 
@@ -286,6 +315,13 @@ public sealed class ItemAction<T, TId, TService>(string name) : ActionOperation<
 
 	internal Func<TService, TId, RequestContext, ValueTask<object?>>? Call;
 
+	/// <inheritdoc cref="ShowOperation{T,TId,TService}.Authorize(string)"/>
+	public ItemAction<T, TId, TService> Authorize(string policy)
+	{
+		Policy = policy;
+		return this;
+	}
+
 	public ItemAction<T, TId, TService> Use(Action<TService, TId> call) =>
 		Set((s, id, _) =>
 		{
@@ -327,6 +363,13 @@ public sealed class InputAction<T, TInput, TId, TService>(string name) : ActionO
 	public InputAction<T, TInput, TId, TService> When(Func<T, RequestContext, bool> allows)
 	{
 		Allows = (item, request) => allows((T)item, request);
+		return this;
+	}
+
+	/// <inheritdoc cref="ShowOperation{T,TId,TService}.Authorize(string)"/>
+	public InputAction<T, TInput, TId, TService> Authorize(string policy)
+	{
+		Policy = policy;
 		return this;
 	}
 

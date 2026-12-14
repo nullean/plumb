@@ -122,6 +122,13 @@ public sealed class UploadAction<T, TId, TService>(string name) : ActionOperatio
 		return this;
 	}
 
+	/// <inheritdoc cref="ShowOperation{T,TId,TService}.Authorize(string)"/>
+	public UploadAction<T, TId, TService> Authorize(string policy)
+	{
+		Policy = policy;
+		return this;
+	}
+
 	public UploadAction<T, TId, TService> UseAsync<TResult>(Func<TService, TId, Upload, CancellationToken, ValueTask<TResult>> call)
 	{
 		Call = async (s, id, upload, request) => await call(s, id, upload, request.Cancellation).ConfigureAwait(false);
@@ -149,6 +156,13 @@ public sealed class DownloadOperation<T, TId, TService>(string name) : Operation
 	public DownloadOperation<T, TId, TService> When(Func<T, RequestContext, bool> allows)
 	{
 		Allows = (item, request) => allows((T)item, request);
+		return this;
+	}
+
+	/// <inheritdoc cref="ShowOperation{T,TId,TService}.Authorize(string)"/>
+	public DownloadOperation<T, TId, TService> Authorize(string policy)
+	{
+		Policy = policy;
 		return this;
 	}
 

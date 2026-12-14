@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
@@ -20,6 +21,9 @@ namespace Nullean.Plumb.Tests;
 [JsonSerializable(typeof(Memo))]
 [JsonSerializable(typeof(Asset))]
 [JsonSerializable(typeof(IReadOnlyList<Widget>))]
+[JsonSerializable(typeof(Diary))]
+[JsonSerializable(typeof(Blog))]
+[JsonSerializable(typeof(Note))]
 [JsonSerializable(typeof(Caller))]
 [JsonSerializable(typeof(Buffered))]
 [JsonSerializable(typeof(Waited))]
@@ -43,6 +47,8 @@ public sealed partial class Host(WebApplication app) : IAsyncDisposable
 
 	public MemoStore Memos => app.Services.GetRequiredService<MemoStore>();
 
+	public DiaryStore Diaries => app.Services.GetRequiredService<DiaryStore>();
+
 	public AssetStore Assets => app.Services.GetRequiredService<AssetStore>();
 
 	/// <summary>Everything the modules of this assembly take, for a test that builds its own app.</summary>
@@ -55,10 +61,12 @@ public sealed partial class Host(WebApplication app) : IAsyncDisposable
 		builder.Services.AddSingleton<MemoStore>();
 		builder.Services.AddSingleton<AssetStore>();
 		builder.Services.AddSingleton<CallerStore>();
+		builder.Services.AddSingleton<DiaryStore>();
+		builder.Services.AddSingleton<IAuthorizationHandler, AuthorOnlyHandler>();
 		builder.Services.AddForwarding();
 		builder.Services.AddSingleton(new Upstream { Url = upstream });
 		builder.Services.AddAuthentication("header").AddScheme<AuthenticationSchemeOptions, HeaderSignIn>("header", null);
-		builder.Services.AddAuthorization();
+		builder.Services.AddAuthorization(o => o.AddPolicy(DiariesModule.Policy, p => p.AddRequirements(new AuthorOnly())));
 	}
 
 	public static async Task<Host> Start(bool json = true, bool html = true, string prefix = "", string upstream = "http://127.0.0.1:1")
