@@ -41,6 +41,11 @@ public sealed class FormReader(IFormCollection form)
 
 	public string? OptionalText(string name, string? current) => !TryGet(name, out var values) ? current : Lines(values) is { Length: > 0 } text ? text : null;
 
+	/// <summary>A password: its input is never filled in, so one left blank keeps what there was.</summary>
+	public string Secret(string name, string current) => TryGet(name, out var values) && Lines(values) is { Length: > 0 } text ? text : current;
+
+	public string? OptionalSecret(string name, string? current) => TryGet(name, out var values) && Lines(values) is { Length: > 0 } text ? text : current;
+
 	public TValue Value<TValue>(string name, TValue current) where TValue : IParsable<TValue>
 	{
 		if (!TryGet(name, out var values))
@@ -84,6 +89,15 @@ public sealed class FormReader(IFormCollection form)
 			}
 			value = current;
 			return false;
+		}
+		// a date input has no time: the one the value had stays
+		if (
+			current is DateTime had && DateOnly.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) &&
+			day.ToDateTime(TimeOnly.FromDateTime(had), had.Kind) is TValue kept
+		)
+		{
+			value = kept;
+			return true;
 		}
 		var parsed = TValue.TryParse(text, CultureInfo.InvariantCulture, out var result);
 		value = parsed ? result! : current;

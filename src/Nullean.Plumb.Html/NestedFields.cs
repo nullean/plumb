@@ -9,6 +9,9 @@ internal sealed record Rendering(IReadOnlyDictionary<string, string[]> Errors, I
 	/// <summary>Inside a row or an optional record: left blank it is nothing, so the browser does not insist on it.</summary>
 	public bool MayBeBlank { get; init; }
 
+	/// <summary>The form edits something there already is, so a blank password keeps it.</summary>
+	public bool Existing { get; init; }
+
 	public IReadOnlyList<string>? Claim(string path)
 	{
 		_ = Placed.Add(path);
@@ -51,7 +54,7 @@ internal static class FieldRendering
 				field.Options,
 				context.Claim(path),
 				field.Rules,
-				context.MayBeBlank
+				context.MayBeBlank || (field.Kind == InputKind.Password && context.Existing)
 			);
 	}
 

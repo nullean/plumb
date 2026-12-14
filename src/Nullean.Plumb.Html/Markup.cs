@@ -81,7 +81,10 @@ internal static class Markup
 		var common = $"id=\"{id}\" name=\"{Encode(name)}\" aria-invalid=\"{(invalid ? "true" : "false")}\" aria-describedby=\"{id}-error\"" +
 			(required ? " aria-required=\"true\"" : "");
 		// a box that must be checked is not what [Required] says, and a row or group left blank is dropped rather than refused
-		var enforced = common + (required && !mayBeBlank && kind != InputKind.Checkbox && rules?.AllowsEmpty != true ? " required" : "") + Attributes(rules);
+		var enforced = common +
+			(required && !mayBeBlank && kind is not (InputKind.Checkbox or InputKind.Range) && rules?.AllowsEmpty != true ? " required" : "") + Attributes(
+			rules
+		);
 		var control = kind switch
 		{
 			InputKind.TextArea => $"<textarea {enforced} rows=\"5\">{Encode(value)}</textarea>",
@@ -93,6 +96,8 @@ internal static class Markup
 			InputKind.Checkbox =>
 				$"<input type=\"hidden\" name=\"{Encode(name)}\" value=\"false\">" +
 					$"<input type=\"checkbox\" {common} value=\"true\"{(value == "true" ? " checked" : "")}>",
+			// neither what was typed nor what is stored is written back into a page
+			InputKind.Password => $"<input type=\"password\" {enforced} autocomplete=\"new-password\">",
 			_ => $"<input type=\"{Type(kind, rules)}\" {enforced} value=\"{Encode(value)}\" autocomplete=\"off\">"
 		};
 		return new HtmlString(
@@ -111,6 +116,7 @@ internal static class Markup
 	private static string Type(InputKind kind, FieldRules? rules) => kind switch
 	{
 		InputKind.Number => rules?.Whole == true ? "number\" step=\"1" : "number\" step=\"any",
+		InputKind.Range => rules?.Whole == true ? "range\" step=\"1" : "range\" step=\"any",
 		InputKind.Date => "date",
 		InputKind.DateTime => "datetime-local",
 		InputKind.Time => "time",

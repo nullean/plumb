@@ -16,7 +16,7 @@ internal static class DefaultPages
 		if (model.Items.Count == 0)
 			return page.AppendHtml("<p class=\"empty\">Nothing here yet.</p>").AppendHtml(NextPage(model.NextPage)).AppendHtml("</main>");
 
-		var columns = view.Fields.Where(f => f.Nested is null).Take(4).ToArray();
+		var columns = view.Fields.Where(f => f.Nested is null && f.Kind != InputKind.Password).Take(4).ToArray();
 		_ = page.AppendHtml("<table><thead><tr>");
 		foreach (var column in columns)
 			_ = page.AppendHtml($"<th scope=\"col\">{Markup.Encode(column.Label)}</th>");
@@ -42,9 +42,9 @@ internal static class DefaultPages
 	{
 		var item = link(model.Item) ?? path;
 		var page = new HtmlContentBuilder().AppendHtml(
-			$"<main id=\"main\"><h1>{Markup.Encode(view.Fields.FirstOrDefault(f => f.Nested is null)?.Value(model.Item) ?? view.Title)}</h1><dl>"
+			$"<main id=\"main\"><h1>{Markup.Encode(view.Fields.FirstOrDefault(f => f.Nested is null && f.Kind != InputKind.Password)?.Value(model.Item) ?? view.Title)}</h1><dl>"
 		);
-		foreach (var field in view.Fields)
+		foreach (var field in view.Fields.Where(f => f.Kind != InputKind.Password))
 			_ = page.AppendHtml($"<dt>{Markup.Encode(field.Label)}</dt><dd>{Markup.Encode(FieldRendering.Display(field, model.Item))}</dd>");
 		_ = page.AppendHtml("</dl><div class=\"actions\">");
 		if (operations.Update)
