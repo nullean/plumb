@@ -38,10 +38,10 @@ public static class Host
 		);
 
 	/// <summary>A library of modules, as a split app has one.</summary>
-	public static MetadataReference Library(string source)
+	public static MetadataReference Library(string source, string name = "Lib")
 	{
 		using var stream = new MemoryStream();
-		var emitted = Run(Compile("Lib", source), [], out var output).Errors.Count == 0 ? output.Emit(stream) : null;
+		var emitted = Run(Compile(name, source), [], out var output).Errors.Count == 0 ? output.Emit(stream) : null;
 		return emitted is { Success: true }
 			? MetadataReference.CreateFromImage(stream.ToArray())
 			: throw new InvalidOperationException(string.Join("\n", output.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error)));

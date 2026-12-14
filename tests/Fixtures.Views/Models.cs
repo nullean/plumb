@@ -1,4 +1,4 @@
-namespace Nullean.Plumb.Tests.Views;
+namespace Fixtures.Views;
 
 public record ChromeModel(string Title);
 

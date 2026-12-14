@@ -1,0 +1,6 @@
+@inherits RazorSlice<LeafletShow>
+@implements IUsesLayout<_Section, SectionModel>
+@functions {
+	public SectionModel LayoutModel => Model.Layout;
+}
+<main>@Model.Name</main>

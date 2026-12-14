@@ -17,6 +17,8 @@ namespace Nullean.Plumb.Tests;
 [JsonSerializable(typeof(Ticket))]
 [JsonSerializable(typeof(IReadOnlyList<Ticket>))]
 [JsonSerializable(typeof(Comment))]
+[JsonSerializable(typeof(Fixtures.Views.Leaflets.Leaflet))]
+[JsonSerializable(typeof(IReadOnlyList<Fixtures.Views.Leaflets.Leaflet>))]
 [JsonSerializable(typeof(Tag))]
 [JsonSerializable(typeof(Order))]
 [JsonSerializable(typeof(Book))]

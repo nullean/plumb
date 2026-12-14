@@ -64,6 +64,27 @@ public sealed class HtmlViews
 	internal Func<Page, HttpContext, ValueTask<RazorSlice>>? LayoutOf(Type? module) =>
 		module is not null ? _layouts.GetValueOrDefault(module) ?? Layout : Layout;
 
+	// what a library's registration calls: its page, where the app and the libraries before it have none
+	public void TryAddListPage<T>(Func<ListModel<T>, HttpContext, ValueTask<PageView>> page) where T : class
+	{
+		if (Find<T>() is { ListPage: null } view)
+			Add(view with { ListPage = page });
+	}
+
+	public void TryAddShowPage<T>(Func<ShowModel<T>, HttpContext, ValueTask<PageView>> page) where T : class
+	{
+		if (Find<T>() is { ShowPage: null } view)
+			Add(view with { ShowPage = page });
+	}
+
+	public void TryAddFormPage<T>(Func<FormModel<T>, HttpContext, ValueTask<PageView>> page) where T : class
+	{
+		if (Find<T>() is { FormPage: null } view)
+			Add(view with { FormPage = page });
+	}
+
+	public void TryAddLayout(Type module, Func<Page, HttpContext, ValueTask<RazorSlice>> layout) => _layouts.TryAdd(module, layout);
+
 	public void Add<T>(EntityView<T> view) where T : class => _views[typeof(T)] = view;
 
 	public EntityView<T>? Find<T>() where T : class => _views.GetValueOrDefault(typeof(T)) as EntityView<T>;
