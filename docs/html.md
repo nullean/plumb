@@ -169,6 +169,22 @@ One replaces what Plumb writes under the same name, and a `null` one takes it aw
 posted form is read, so they cannot be set. On `Model.Button`, the `hx-` ones go on the form, which is what posts, and the
 rest on the button. Values are encoded.
 
+## Default styles
+
+An app with no styles of its own still looks reasonable: the pages carry a small stylesheet, light and dark. It is written
+only when the app has no `Common/Layout.cshtml` and no `IHeadContent` puts a stylesheet or a `<style>` in the head.
+
+A layout of your own can ask for it with `@this.PlumbStyles()` in its `<head>`. All its rules are in `@layer plumb`, so any
+rule of yours outside a layer wins, whatever its selector.
+
+To have none:
+
+```csharp
+builder.Services.AddModules().AddHtml().WithoutDefaultStyles();
+```
+
+It is an inline `<style>`, so a content security policy without `'unsafe-inline'` for styles blocks it.
+
 ## Layouts
 
 `Notes/Layout.cshtml` is the layout of everything `NotesModule` renders, its default, error and confirm pages included,

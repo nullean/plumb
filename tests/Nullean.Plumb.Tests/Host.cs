@@ -138,7 +138,8 @@ public sealed partial class Host(WebApplication app) : IAsyncDisposable
 		bool idempotency = true,
 		bool validate = false,
 		bool htmx = false,
-		bool infinite = false
+		bool infinite = false,
+		bool styles = true
 	)
 	{
 		var builder = WebApplication.CreateBuilder();
@@ -154,6 +155,8 @@ public sealed partial class Host(WebApplication app) : IAsyncDisposable
 			_ = modules.AddValidateRoutes();
 		if (htmx)
 			_ = modules.EnhanceWithHtmx(o => o.InfiniteScroll = infinite);
+		if (!styles)
+			_ = modules.WithoutDefaultStyles();
 		if (head is not null)
 			builder.Services.AddSingleton(head);
 		var app = builder.Build();

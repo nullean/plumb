@@ -27,4 +27,14 @@ public static class HtmlRegistration
 		_ = builder.Services.AddSingleton(options);
 		return builder.AddValidateRoutes();
 	}
+
+	/// <summary>
+	/// Writes none of Plumb's styles. Without this they are in the page only where there is nothing else: no <c>Common/Layout.cshtml</c>
+	/// and no stylesheet from an <see cref="IHeadContent"/>, or a layout that asks with <c>@this.PlumbStyles()</c>.
+	/// </summary>
+	public static PlumbBuilder WithoutDefaultStyles(this PlumbBuilder builder)
+	{
+		_ = builder.Services.AddSingleton<NoDefaultStyles>();
+		return builder;
+	}
 }
