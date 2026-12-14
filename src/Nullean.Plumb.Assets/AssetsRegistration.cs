@@ -1,9 +1,9 @@
-using System.Reflection;
+using System.Text;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
-using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Net.Http.Headers;
@@ -21,6 +21,8 @@ public static class AssetsRegistration
 		configure?.Invoke(options);
 		_ = builder.Services.AddSingleton(options);
 		_ = builder.Services.AddSingleton<FrontendFiles>();
+		_ = builder.Services.AddSingleton<AssetTags>();
+		builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IHeadContent, AssetTags>(s => s.GetRequiredService<AssetTags>()));
 		return builder;
 	}
 
@@ -28,6 +30,12 @@ public static class AssetsRegistration
 	public static IApplicationBuilder UseAssets(this IApplicationBuilder app)
 	{
 		var files = Files(app.ApplicationServices);
+		// a wrong entry name should stop the app, not the first page someone asks for
+		if (files.DevServer is null)
+		{
+			foreach (var entry in files.Options.Entries)
+				_ = AssetTags.Find(files.Manifest.Chunks, entry);
+		}
 		// static file middleware stands aside once routing has matched, and /assets/{id} of a module over an "Asset" matches every file
 		// in Vite's assets folder. A file of the build beats a route with parameters; a literal route keeps its path.
 		_ = app.Use((context, next) =>
@@ -36,11 +44,13 @@ public static class AssetsRegistration
 				context.SetEndpoint(null);
 			return next(context);
 		});
+		if (files.Refreshes)
+			_ = app.Map(files.Options.RequestPath.Add(AssetTags.Changes), changes => changes.Run(context => Changes(context, files)));
 		return app.UseStaticFiles(new StaticFileOptions
 		{
 			FileProvider = files.Public,
 			RequestPath = files.Options.RequestPath,
-			OnPrepareResponse = context => context.Context.Response.Headers.CacheControl = files.CacheControl(context.Context.Request.Path, context.File.Name)
+			OnPrepareResponse = context => context.Context.Response.Headers.CacheControl = files.CacheControl(context.Context.Request.Path, context.File)
 		});
 	}
 
@@ -51,21 +61,26 @@ public static class AssetsRegistration
 	public static IEndpointConventionBuilder MapSpa(this IEndpointRouteBuilder endpoints)
 	{
 		var files = Files(endpoints.ServiceProvider);
-		var index = files.Public.GetFileInfo(Index);
-		if (!index.Exists)
+		var tags = endpoints.ServiceProvider.GetRequiredService<AssetTags>();
+		if (!files.Public.GetFileInfo(Index).Exists)
 			throw new InvalidOperationException($"MapSpa needs an {Index}, and the frontend embedded in {files.Assembly.GetName().Name} has none.");
-
-		var prefix = files.Options.RequestPath.Value?.TrimEnd('/') ?? "";
-		var tag = new EntityTagHeaderValue($"\"{index.LastModified.UtcTicks:x}-{index.Length:x}\"");
 
 		async Task Answer(HttpContext context)
 		{
-			if (!IsNavigation(context.Request, files.Options))
+			// read per request: a build into the output folder replaces it
+			var index = files.Public.GetFileInfo(Index);
+			if (!index.Exists || !IsNavigation(context.Request, files.Options))
 			{
 				context.Response.StatusCode = StatusCodes.Status404NotFound;
 				return;
 			}
 			context.Response.Headers.CacheControl = "no-cache";
+			if (files.Refreshes)
+			{
+				await context.Response.WriteAsync(await WithRefresh(index, tags.Refresh(context)).ConfigureAwait(false)).ConfigureAwait(false);
+				return;
+			}
+			var tag = new EntityTagHeaderValue($"\"{index.LastModified.UtcTicks:x}-{index.Length:x}\"");
 			await using var content = index.CreateReadStream();
 			await Results
 				.Stream(content, "text/html; charset=utf-8", lastModified: index.LastModified, entityTag: tag)
@@ -73,7 +88,47 @@ public static class AssetsRegistration
 				.ConfigureAwait(false);
 		}
 
-		return endpoints.MapFallback(prefix + "/{*path:nonfile}", Answer);
+		return endpoints.MapFallback(files.Prefix + "/{*path:nonfile}", Answer);
+
+		static async Task<string> WithRefresh(IFileInfo index, string script)
+		{
+			using var reader = new StreamReader(index.CreateReadStream(), Encoding.UTF8);
+			var html = await reader.ReadToEndAsync().ConfigureAwait(false);
+			var at = html.IndexOf("</head>", StringComparison.OrdinalIgnoreCase);
+			return at < 0 ? html + script : html.Insert(at, script);
+		}
+	}
+
+	// server-sent events: the stamp of the output folder, on connecting and whenever it changes
+	private static async Task Changes(HttpContext context, FrontendFiles files)
+	{
+		context.Response.ContentType = "text/event-stream";
+		context.Response.Headers.CacheControl = "no-store";
+		// an open connection would hold up a shutdown, and with it dotnet watch's restart
+		using var stop = CancellationTokenSource.CreateLinkedTokenSource(
+			context.RequestAborted,
+			context.RequestServices.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping
+		);
+		string? sent = null;
+		string? seen = null;
+		try
+		{
+			using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(250));
+			do
+			{
+				var stamp = files.DiskStamp();
+				// unchanged for one tick: the build has finished writing
+				if (stamp is not null && stamp != sent && (sent is null || stamp == seen))
+				{
+					await context.Response.WriteAsync($"data: {stamp}\n\n", stop.Token).ConfigureAwait(false);
+					await context.Response.Body.FlushAsync(stop.Token).ConfigureAwait(false);
+					sent = stamp;
+				}
+				seen = stamp;
+			}
+			while (await timer.WaitForNextTickAsync(stop.Token).ConfigureAwait(false));
+		}
+		catch (OperationCanceledException) { }
 	}
 
 	private static bool IsNavigation(HttpRequest request, AssetOptions options) =>
@@ -83,44 +138,4 @@ public static class AssetsRegistration
 
 	private static FrontendFiles Files(IServiceProvider services) =>
 		services.GetService<FrontendFiles>() ?? throw new InvalidOperationException("Call AddModules().AddAssets() before using the frontend's files.");
-}
-
-internal sealed class FrontendFiles
-{
-	private readonly HashedNames _hashed;
-	private readonly FileExtensionContentTypeProvider _types = new();
-
-	public FrontendFiles(AssetOptions options, IHostEnvironment environment)
-	{
-		Options = options;
-		// by name rather than the entry assembly, which in a test is the test runner
-		Assembly = options.Assembly ?? Assembly.Load(new AssemblyName(environment.ApplicationName));
-		var embedded = new EmbeddedAssets(Assembly);
-		if (embedded.IsEmpty)
-			throw new InvalidOperationException(
-				$"No frontend is embedded in {Assembly.GetName().Name}. Set PlumbFrontendRoot in its project, or AssetOptions.Assembly to the one that does."
-			);
-		Public = new PublicAssets(embedded);
-		_hashed = new HashedNames(embedded);
-	}
-
-	public AssetOptions Options { get; }
-
-	public Assembly Assembly { get; }
-
-	public IFileProvider Public { get; }
-
-	// whether the request is for a file that the static file middleware will serve
-	public bool Has(HttpRequest request) =>
-		(HttpMethods.IsGet(request.Method) || HttpMethods.IsHead(request.Method)) && request.Path.StartsWithSegments(
-			Options.RequestPath,
-			out var rest
-		) && rest.HasValue && _types.TryGetContentType(rest.Value, out _) && Public.GetFileInfo(rest.Value).Exists;
-
-	public string CacheControl(PathString request, string name)
-	{
-		_ = request.StartsWithSegments(Options.RequestPath, out var rest);
-		var path = rest.Value?.TrimStart('/') ?? name;
-		return (Options.Immutable ?? _hashed.Contains)(path) ? "public, max-age=31536000, immutable" : "no-cache";
-	}
 }

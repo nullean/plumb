@@ -1,5 +1,13 @@
 {
-  "src/main.ts": { "file": "assets/main-Ab12Cd34.js", "name": "main", "isEntry": true },
+  "_shared-Cd34Ef56.js": { "file": "assets/shared-Cd34Ef56.js", "name": "shared", "css": ["assets/shared-Cd34Ef56.css"], "imports": ["_deep-Gh78Ij90.js"] },
+  "_deep-Gh78Ij90.js": { "file": "assets/deep-Gh78Ij90.js", "name": "deep", "css": ["assets/deep-Gh78Ij90.css"] },
+  "src/main.ts": {
+    "file": "assets/main-Ab12Cd34.js",
+    "name": "main",
+    "isEntry": true,
+    "css": ["assets/main-Ef56Gh78.css"],
+    "imports": ["_shared-Cd34Ef56.js"]
+  },
   "src/styles.css": { "file": "assets/styles.css", "name": "styles", "isEntry": true },
   "src/app-download.ts": { "file": "assets/app-download.js", "name": "app-download", "isEntry": true }
 }
