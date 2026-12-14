@@ -72,6 +72,9 @@ internal static class Markup
 	)
 	{
 		var id = Id(name);
+		// datetime-local takes a clock time and nothing else
+		if (kind == InputKind.DateTime && value is { Length: > 19 } && value[19] is '+' or '-')
+			value = value[..19];
 		var invalid = messages is { Count: > 0 };
 		var common = $"id=\"{id}\" name=\"{Encode(name)}\" aria-invalid=\"{(invalid ? "true" : "false")}\" aria-describedby=\"{id}-error\"" +
 			(required ? " aria-required=\"true\"" : "");

@@ -45,7 +45,7 @@ public sealed class FormReader(IFormCollection form)
 	{
 		if (!TryGet(name, out var values))
 			return current;
-		if (TValue.TryParse(values.ToString(), CultureInfo.InvariantCulture, out var value))
+		if (TryParse(values.ToString(), current, out var value))
 			return value;
 		Invalid(name);
 		return current;
@@ -57,10 +57,37 @@ public sealed class FormReader(IFormCollection form)
 			return current;
 		if (values.ToString().Length == 0)
 			return null;
-		if (TValue.TryParse(values.ToString(), CultureInfo.InvariantCulture, out var value))
+		if (TryParse(values.ToString(), current ?? default, out var value))
 			return value;
 		Invalid(name);
 		return current;
+	}
+
+	// an input for a date and time has no offset, so what it sends back is a clock time in the offset the value already had
+	private static bool TryParse<TValue>(string text, TValue current, out TValue value) where TValue : IParsable<TValue>
+	{
+		if (
+			current is DateTimeOffset stored && DateTime.TryParse(
+				text,
+				CultureInfo.InvariantCulture,
+				DateTimeStyles.RoundtripKind,
+				out var clock
+			) && clock.Kind == DateTimeKind.Unspecified
+		)
+		{
+			// a value nobody has set has the offset of UTC; the first and last days of the calendar do not fit every offset
+			var ticks = clock.Ticks - stored.Offset.Ticks;
+			if (ticks >= DateTime.MinValue.Ticks && ticks <= DateTime.MaxValue.Ticks && new DateTimeOffset(clock, stored.Offset) is TValue moment)
+			{
+				value = moment;
+				return true;
+			}
+			value = current;
+			return false;
+		}
+		var parsed = TValue.TryParse(text, CultureInfo.InvariantCulture, out var result);
+		value = parsed ? result! : current;
+		return parsed;
 	}
 
 	public bool Flag(string name, bool current) => TryGet(name, out var values) ? values.Contains("true") || values.Contains("on") : current;
@@ -221,6 +248,8 @@ public sealed class FormReader(IFormCollection form)
 		DateOnly date => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
 		TimeOnly time => time.ToString("HH:mm:ss", CultureInfo.InvariantCulture),
 		DateTime moment => moment.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture),
+		// with its offset, which a page shows and an input leaves out
+		DateTimeOffset moment => moment.ToString("yyyy-MM-ddTHH:mm:sszzz", CultureInfo.InvariantCulture),
 		IFormattable formattable => formattable.ToString(null, CultureInfo.InvariantCulture),
 		_ => value.ToString()
 	};
