@@ -72,6 +72,8 @@ internal sealed class ModuleMapper<T, TId, TService>(
 	private readonly bool _hasStore = services.GetService<IServiceProviderIsService>()?.IsService(typeof(IIdempotencyStore)) ?? true;
 	private readonly IRepresentation[] _forms = [.. representations.Where(r => r.HandlesForms)];
 	private readonly bool _describe = representations.Any(r => r is JsonRepresentation);
+	private readonly bool _validates = services.GetService<PlumbOptions>()?.ValidateRoutes == true;
+	private const string Validate = "/_validate";
 	private readonly string _tag = typeof(T).Name;
 	private readonly ModulePaths _paths = services.GetRequiredService<ModulePaths>();
 	private readonly DescribedTypes _described = services.GetRequiredService<DescribedTypes>();
@@ -227,6 +229,18 @@ internal sealed class ModuleMapper<T, TId, TService>(
 			Page(_f.Create, "/new", Handler(true, (context, representation) => representation.WriteAsync(context, new Reply<T>.Editing(null, New(context)))));
 		}
 
+		if (_validates)
+		{
+			Alias(_f.Create, Validate, Handler(false, async (context, representation) =>
+			{
+				if (await Read<T>(context, representation, null).ConfigureAwait(false) is not { } bound)
+					return;
+				bound = Placed(context, bound);
+				var violations = Check(context, bound, set => set.Validate(bound.Value!, TimeProviderOf(context)));
+				await representation.WriteAsync(context, new Reply<T>.Checked(bound.Value!, violations)).ConfigureAwait(false);
+			}));
+		}
+
 		Described(
 			_f.Create,
 			"POST",
@@ -237,12 +251,7 @@ internal sealed class ModuleMapper<T, TId, TService>(
 				{
 					if (await Read<T>(context, representation, null).ConfigureAwait(false) is not { } bound)
 						return;
-					if (_key.Parents)
-					{
-						// parsed before this ran, so it can be placed
-						_ = _key.TryPlace(context, shape.Id(bound.Value!), out var placed);
-						bound = bound with { Value = shape.WithId(bound.Value!, placed) };
-					}
+					bound = Placed(context, bound);
 					var target = New(context);
 					if (await Redisplayed(context, representation, bound, bound.Value!, target).ConfigureAwait(false))
 						return;
@@ -277,6 +286,16 @@ internal sealed class ModuleMapper<T, TId, TService>(
 			answer: new Answer(StatusCodes.Status201Created, typeof(T), Noticed: true),
 			errors: [StatusCodes.Status400BadRequest, StatusCodes.Status409Conflict, StatusCodes.Status415UnsupportedMediaType]
 		);
+	}
+
+	// what is created under another record takes its part of the key from the path
+	private Bound<T> Placed(HttpContext context, Bound<T> bound)
+	{
+		if (!_key.Parents)
+			return bound;
+		// parsed before this ran, so it can be placed
+		_ = _key.TryPlace(context, shape.Id(bound.Value!), out var placed);
+		return bound with { Value = shape.WithId(bound.Value!, placed) };
 	}
 
 	private void MapUpdate()
@@ -339,6 +358,26 @@ internal sealed class ModuleMapper<T, TId, TService>(
 				.. Preconditions
 			]
 		);
+
+		if (_validates)
+		{
+			// no version: nothing is overwritten by asking
+			Alias(_f.Update, _key.ItemTemplate + Validate, Handler(false, async (context, representation) =>
+			{
+				if (!_key.TryRead(context, out var id) || await find(Service(context), id, Request(context)).ConfigureAwait(false) is not { } current)
+				{
+					await NotFound(context, representation).ConfigureAwait(false);
+					return;
+				}
+				if (!await Permitted(context, representation, _f.Update, current).ConfigureAwait(false))
+					return;
+				if (await Read(context, representation, current).ConfigureAwait(false) is not { } bound)
+					return;
+				var next = shape.WithId(bound.Value!, id);
+				var violations = Check(context, bound, set => set.Check(current, next, TimeProviderOf(context)));
+				await representation.WriteAsync(context, new Reply<T>.Checked(next, violations)).ConfigureAwait(false);
+			}));
+		}
 
 		if (_forms.Length == 0)
 			return;
@@ -487,13 +526,23 @@ internal sealed class ModuleMapper<T, TId, TService>(
 		if (action.InputParameter is not null)
 			errors.Add(StatusCodes.Status415UnsupportedMediaType);
 		Described(action, "POST", template, handler, id: !onCollection, accepts: action.InputParameter, answer, [.. errors]);
+
+		if (_validates && action is IInputAction<TId, TService> checkedInput)
+		{
+			Alias(
+				action,
+				template + Validate,
+				Handler(false, (context, representation) => checkedInput.RunAsync(new InputRunner(this, context, representation, action, validateOnly: true)))
+			);
+		}
 	}
 
 	private sealed class InputRunner(
 		ModuleMapper<T, TId, TService> mapper,
 		HttpContext context,
 		IRepresentation representation,
-		ActionOperation<TId, TService> action
+		ActionOperation<TId, TService> action,
+		bool validateOnly = false
 	) : IInputRunner<TId, TService>
 	{
 		public async Task RunAsync<TInput>(Func<TService, TId, TInput, RequestContext, ValueTask<object?>> call) where TInput : class
@@ -509,6 +558,12 @@ internal sealed class ModuleMapper<T, TId, TService>(
 				return;
 			var item = mapper.Existing(context, id).Action;
 			var target = new FormTarget($"{item}/{action.Name}", item, false);
+			if (validateOnly)
+			{
+				var found = Check(context, bound, set => set.Validate(bound.Value!, TimeProviderOf(context)));
+				await representation.WriteAsync(context, new Reply<TInput>.Checked(bound.Value!, found)).ConfigureAwait(false);
+				return;
+			}
 			if (await Redisplayed(context, representation, bound, bound.Value!, target).ConfigureAwait(false))
 				return;
 			var violations = Check(context, bound, set => set.Validate(bound.Value!, TimeProviderOf(context)));

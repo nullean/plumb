@@ -150,15 +150,26 @@ internal sealed class JsonRepresentation : IRepresentation
 				return Task.CompletedTask;
 			case Reply<T>.Changed changed:
 				return Value(context, changed.Value, Options(context).GetTypeInfo(changed.Value.GetType()), StatusCodes.Status200OK, changed.Notices);
+			// a validate route answers a refusal as the write would, and says nothing more when there is none
+			case Reply<T>.Checked check when !check.Violations.Any(v => v.Severity == Severity.Error):
+				context.Response.StatusCode = StatusCodes.Status204NoContent;
+				return Task.CompletedTask;
+			case Reply<T>.Checked check:
+				return Refused(context, check.Violations);
 			case Reply<T>.Rejected rejected:
-				var problem = Problems.Validation(Keys(context, rejected.Violations));
-				problem.Status = Problems.Status(rejected.Violations, StatusCodes.Status400BadRequest);
-				return Problems.WriteAsync(context, problem);
+				return Refused(context, rejected.Violations);
 			case Reply<T>.Failed failed:
 				return Problems.WriteAsync(context, failed.Problem);
 			default:
 				throw new InvalidOperationException($"JSON has no answer for {reply.GetType().Name}.");
 		}
+	}
+
+	private static Task Refused(HttpContext context, IReadOnlyList<Violation> violations)
+	{
+		var problem = Problems.Validation(Keys(context, violations));
+		problem.Status = Problems.Status(violations, StatusCodes.Status400BadRequest);
+		return Problems.WriteAsync(context, problem);
 	}
 
 	// written by hand, so the app registers its entity and not a wrapper around it

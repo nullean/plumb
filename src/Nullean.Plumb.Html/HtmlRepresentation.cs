@@ -118,6 +118,19 @@ internal sealed class HtmlRepresentation(HtmlViews views, IEnumerable<IHeadConte
 					await Render(context, "Not done", new PageView(new HtmlSlice(page), null), refused).ConfigureAwait(false);
 					return;
 				}
+			case Reply<T>.Checked check:
+				{
+					var messages = check.Violations.Where(v => v.Severity == Severity.Error).Select(v => v.Message).ToArray();
+					if (messages.Length == 0)
+					{
+						context.Response.StatusCode = StatusCodes.Status204NoContent;
+						return;
+					}
+					var page = DefaultPages.Problem("That would not be accepted.", messages, path);
+					var refused = Problems.Status(check.Violations, StatusCodes.Status422UnprocessableEntity);
+					await Render(context, "Not accepted", new PageView(new HtmlSlice(page), null), refused).ConfigureAwait(false);
+					return;
+				}
 			case Reply<T>.Failed failed:
 				{
 					var title = failed.Problem.Title ?? "Something went wrong.";
