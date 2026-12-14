@@ -49,6 +49,31 @@ htmx asked for a part of the page.
 @removeTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
 ```
 
+## Scripts and styles
+
+`@Model.Head` in your layout carries what htmx needs, followed by whatever is registered as `IHeadContent`.
+[Frontend assets](assets.md) registers the tags of a Vite build, so naming its entry points is all a page needs:
+
+```csharp
+builder.Services.AddModules().AddHtml().AddAssets(a => a.Entry("src/main.ts"));
+app.UseAssets();
+```
+
+For something of your own, register an `IHeadContent`. It is asked on every whole page, with the request at hand. An
+htmx fragment has no head, so it is not asked for one.
+
+```csharp
+internal sealed class Canonical : IHeadContent
+{
+	public IHtmlContent Render(HttpContext context) =>
+		new HtmlString($"<link rel=\"canonical\" href=\"{HtmlEncoder.Default.Encode(context.Request.Path)}\">");
+}
+```
+
+```csharp
+builder.Services.AddSingleton<IHeadContent, Canonical>();
+```
+
 ## Forms
 
 A rejected post comes back as the form with a 422, each message beside its field. A successful one redirects with a 303.
