@@ -1,4 +1,5 @@
 @inherits RazorSlice<Page>
+@using Nullean.Plumb.Auth
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -9,7 +10,16 @@
 </head>
 <!-- htmx, when it loads, swaps pages in without a reload; the links and forms are plain ones without it -->
 <body hx-boost="true">
-	<nav><a href="/notes">Notes</a></nav>
+	<nav>
+		<div class="actions">
+			<a href="/notes">Notes</a>
+			@if (HttpContext?.User.Identity is { IsAuthenticated: true } user)
+			{
+				<span>@user.Name</span>
+				@HttpContext.SignOutButton()
+			}
+		</div>
+	</nav>
 	@await RenderPartialAsync(Model.Body)
 </body>
 </html>

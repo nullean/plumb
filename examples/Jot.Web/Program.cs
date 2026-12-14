@@ -4,6 +4,7 @@ using Jot.Domain;
 using Jot.Services;
 using Jot.Web;
 using Nullean.Plumb.Assets;
+using Nullean.Plumb.Auth;
 using Nullean.Plumb.Proxy;
 
 var builder = WebApplication.CreateSlimBuilder(args);
@@ -15,13 +16,25 @@ builder.Services.AddOpenApi();
 builder.Services.AddSingleton<IIdSource, RandomIdSource>();
 builder.Services.AddSingleton<INoteStore, InMemoryNoteStore>();
 // every page's head loads what Vite built from frontend/src/main.ts
-builder.Services.AddModules().AddJson().AddHtml().AddAssets(a => a.Entry("src/main.ts"));
+var modules = builder.Services.AddModules().AddJson().AddHtml().AddAssets(a => a.Entry("src/main.ts"));
+// signing in with GitHub, when an OAuth app is configured (GitHub:ClientId and GitHub:ClientSecret)
+var github = builder.Configuration["GitHub:ClientId"];
+if (github is not null)
+{
+	_ = modules.AddAuth(auth => auth.GitHub(o =>
+	{
+		o.ClientId = github;
+		o.ClientSecret = builder.Configuration["GitHub:ClientSecret"]!;
+	}));
+}
 builder.Services.AddForwarding();
 
 var app = builder.Build();
 
 app.UseAssets();
 app.MapModules();
+if (github is not null)
+	app.MapSignIn();
 app.MapOpenApi();
 // another Jot, under /remote, when one is configured: its cookies and ours stay apart
 if (app.Configuration["Remote"] is { } remote)

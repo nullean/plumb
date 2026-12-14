@@ -26,7 +26,7 @@ mise run release   # show the release draft; `mise run release publish` releases
 
 | Path | What |
 |---|---|
-| `src/Nullean.Plumb`, `.Html`, `.Proxy` | the packages (`.Proxy` forwards over YARP), `net10.0;net11.0`, trim/AOT clean |
+| `src/Nullean.Plumb`, `.Html`, `.Proxy`, `.Auth` | the packages (`.Proxy` forwards over YARP, `.Auth` signs users in), `net10.0;net11.0`, trim/AOT clean |
 | `src/Nullean.Plumb.Assets` | the package and the MSBuild targets (`build/`) that build and embed a frontend |
 | `src/*.SourceGenerators` | `netstandard2.0`, each packed into its package; `Discovery.cs` is compiled into both |
 | `examples/Jot.{Domain,Services,Web}` | one app answering HTML and JSON, its pages enhanced by a Vite build |

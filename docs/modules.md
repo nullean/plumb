@@ -132,6 +132,8 @@ do not offer it. It works on `Show`, `Update`, `Delete`, item actions, downloads
 A list is narrowed by the service, from `request.User`. Returning null from `Show` for someone else's item is a 404,
 which does not say that it exists.
 
+[Nullean.Plumb.Auth](auth.md) sets up OpenID Connect and GitHub sign-in for you.
+
 A scheme that signs in by redirecting (cookies, OpenID Connect, OAuth) suits a browser only, so on a module's routes:
 
 | Client | Not signed in | Not allowed |

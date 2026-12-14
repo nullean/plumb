@@ -10,3 +10,4 @@ toc:
   - file: html.md
   - file: proxy.md
   - file: assets.md
+  - file: auth.md

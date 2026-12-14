@@ -1,0 +1,111 @@
+using System.Net.Http.Headers;
+using System.Security.Claims;
+using System.Text.Json;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authentication.OAuth;
+using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Nullean.Plumb.Auth;
+
+/// <summary>What <c>AddAuth</c> configures.</summary>
+public sealed class AuthBuilder
+{
+	internal AuthBuilder(AuthenticationBuilder authentication) => Authentication = authentication;
+
+	/// <summary>
+	/// For any other handler (<c>AddGoogle</c>, <c>AddJwtBearer</c>). A scheme with a display name is offered on the sign-in page.
+	/// </summary>
+	public AuthenticationBuilder Authentication { get; }
+
+	internal List<Func<ClaimsIdentity, HttpContext, ValueTask>> Transforms { get; } = [];
+
+	/// <summary>The session cookie: its name, how long it lasts.</summary>
+	public AuthBuilder Cookie(Action<CookieAuthenticationOptions> configure)
+	{
+		_ = Authentication.Services.Configure(CookieAuthenticationDefaults.AuthenticationScheme, configure);
+		return this;
+	}
+
+	/// <summary>Adds to or changes the user's claims as they sign in; what is here then is what every later request sees.</summary>
+	public AuthBuilder Claims(Func<ClaimsIdentity, HttpContext, ValueTask> transform)
+	{
+		Transforms.Add(transform);
+		return this;
+	}
+
+	/// <summary>
+	/// Any OpenID Connect provider (Entra, Auth0, Okta, Keycloak): give it an <c>Authority</c>, a <c>ClientId</c> and a <c>ClientSecret</c>, and
+	/// register <c>/signin-{scheme}</c> there as the redirect URI.
+	/// </summary>
+	public AuthBuilder OpenIdConnect(string scheme, string displayName, Action<OpenIdConnectOptions> configure)
+	{
+		_ = Authentication.AddOpenIdConnect(scheme, displayName, o =>
+		{
+			o.SignInScheme = CookieAuthenticationDefaults.AuthenticationScheme;
+			// each provider needs paths of its own, or the first one answers for all of them
+			o.CallbackPath = $"/signin-{scheme}";
+			o.SignedOutCallbackPath = $"/signout-callback-{scheme}";
+			o.RemoteSignOutPath = $"/signout-{scheme}";
+			o.ResponseType = "code";
+			o.GetClaimsFromUserInfoEndpoint = true;
+			o.MapInboundClaims = false;
+			o.TokenValidationParameters.NameClaimType = SignInClaims.Name;
+			o.TokenValidationParameters.RoleClaimType = SignInClaims.Role;
+			o.Scope.Add("email");
+			o.Events.OnRemoteFailure = Failed;
+			configure(o);
+		});
+		return this;
+	}
+
+	/// <summary>
+	/// Signs in with GitHub: give it the <c>ClientId</c> and <c>ClientSecret</c> of an OAuth app whose callback URL is <c>/signin-github</c>.
+	/// The login is <c>preferred_username</c>; an email comes only when the user has made one public.
+	/// </summary>
+	public AuthBuilder GitHub(Action<OAuthOptions> configure)
+	{
+		_ = Authentication.AddOAuth("github", "GitHub", o =>
+		{
+			o.SignInScheme = CookieAuthenticationDefaults.AuthenticationScheme;
+			o.CallbackPath = "/signin-github";
+			o.AuthorizationEndpoint = "https://github.com/login/oauth/authorize";
+			o.TokenEndpoint = "https://github.com/login/oauth/access_token";
+			o.UserInformationEndpoint = "https://api.github.com/user";
+			o.UsePkce = true;
+			o.Scope.Add("read:user");
+			o.ClaimActions.MapJsonKey(SignInClaims.Subject, "id");
+			o.ClaimActions.MapJsonKey("preferred_username", "login");
+			o.ClaimActions.MapJsonKey(SignInClaims.Name, "name");
+			o.ClaimActions.MapJsonKey(SignInClaims.Email, "email");
+			o.Events.OnCreatingTicket = ReadUser;
+			o.Events.OnRemoteFailure = Failed;
+			configure(o);
+		});
+		return this;
+	}
+
+	private static async Task ReadUser(OAuthCreatingTicketContext context)
+	{
+		using var request = new HttpRequestMessage(HttpMethod.Get, context.Options.UserInformationEndpoint);
+		request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", context.AccessToken);
+		request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+		// GitHub refuses a request without one
+		request.Headers.UserAgent.Add(new ProductInfoHeaderValue("Nullean.Plumb.Auth", null));
+		using var response = await context.Backchannel.SendAsync(request, context.HttpContext.RequestAborted).ConfigureAwait(false);
+		_ = response.EnsureSuccessStatusCode();
+		var body = await response.Content.ReadAsStreamAsync(context.HttpContext.RequestAborted).ConfigureAwait(false);
+		using var user = await JsonDocument.ParseAsync(body, default, context.HttpContext.RequestAborted).ConfigureAwait(false);
+		context.RunClaimActions(user.RootElement);
+	}
+
+	// the user said no at the provider, or the round trip went stale: a page rather than a 500
+	private static Task Failed(RemoteFailureContext context)
+	{
+		context.Response.Redirect(context.Request.PathBase + SignInRoutes.Failed);
+		context.HandleResponse();
+		return Task.CompletedTask;
+	}
+}

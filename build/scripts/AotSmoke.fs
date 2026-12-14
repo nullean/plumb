@@ -18,6 +18,8 @@ let run (binary: string) =
     let start = ProcessStartInfo(binary, UseShellExecute = false)
     start.Environment["ASPNETCORE_URLS"] <- url
     start.Environment["Remote"] <- url
+    start.Environment["GitHub__ClientId"] <- "smoke"
+    start.Environment["GitHub__ClientSecret"] <- "smoke"
     use app =
         match Process.Start start with
         | null -> failwithf "could not start %s" binary
@@ -99,6 +101,13 @@ let run (binary: string) =
 
         let status, body = send HttpMethod.Get $"/notes/{id}/as-text" "*/*" None
         expect "a download writes the pipe" (status = HttpStatusCode.OK && body.Length > 0)
+
+        use login = client.Send(new HttpRequestMessage(HttpMethod.Get, "/login"))
+        let provider =
+            match login.Headers.Location with
+            | null -> ""
+            | location -> location.ToString()
+        expect "signing in goes to the provider" (login.StatusCode = HttpStatusCode.Redirect && provider.StartsWith "https://github.com/login/oauth/authorize")
 
         let status, body = send HttpMethod.Get "/remote/notes" "application/json" None
         expect "a request is forwarded" (status = HttpStatusCode.OK && body.Contains "from a form")
