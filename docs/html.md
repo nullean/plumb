@@ -74,6 +74,35 @@ internal sealed class Canonical : IHeadContent
 builder.Services.AddSingleton<IHeadContent, Canonical>();
 ```
 
+## htmx
+
+Plumb's pages work without JavaScript. Load htmx 2 (see above) and ask for it, and they do more:
+
+```csharp
+using Nullean.Plumb.Html;
+
+builder.Services.AddModules().AddHtml().EnhanceWithHtmx();
+```
+
+- A button that adds, removes or changes the type of a row posts the form and replaces only the form, without a reload.
+- It adds the [validate routes](modules.md#validate-routes).
+
+Without the script, or without `EnhanceWithHtmx()`, the same buttons post the form and show the whole page again.
+
+## Attributes of your own
+
+Every helper that writes an element takes `attributes`: `Input`, `TextArea`, `Select`, `Checkbox`, `Submit`, `Remove`,
+`AddRow`, `AddVariant`, `BeginForm` and `Model.Button`.
+
+```html
+@f.Input(n => n.Title, attributes: new() { ["placeholder"] = "A title", ["autocomplete"] = "on" })
+@Model.Button(url, "Delete", attributes: new() { ["hx-confirm"] = "Delete this note?" })
+```
+
+One replaces what Plumb writes under the same name, and a `null` one takes it away. `name`, `id` and `value` are how a
+posted form is read, so they cannot be set. On `Model.Button`, the `hx-` ones go on the form, which is what posts, and the
+rest on the button. Values are encoded.
+
 ## Layouts
 
 `Notes/Layout.cshtml` is the layout of everything `NotesModule` renders, its default, error and confirm pages included,

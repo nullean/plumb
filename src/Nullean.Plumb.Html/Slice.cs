@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Html;
+using Microsoft.Extensions.DependencyInjection;
 using RazorSlices;
 
 namespace Nullean.Plumb.Html;
@@ -6,12 +7,13 @@ namespace Nullean.Plumb.Html;
 /// <summary>A slice that can write a form: <c>@using (var f = BeginForm(Model.Form)) { @f.Input(n =&gt; n.Title) }</c>.</summary>
 public abstract class Slice<TModel> : RazorSlice<TModel>
 {
-	protected FormScope<T> BeginForm<T>(Form<T> form, string css = "form") where T : class
+	protected FormScope<T> BeginForm<T>(Form<T> form, string css = "form", Attributes? attributes = null) where T : class
 	{
-		WriteHtml(Markup.OpenForm(form.Csrf, form.Action, css));
+		var htmx = HttpContext?.RequestServices.GetService<HtmxOptions>() is null ? null : new FormEnhancement(form.Action);
+		WriteHtml(Markup.OpenForm(form.Csrf, form.Action, css, attributes, htmx?.FormId));
 		WriteHtml(Markup.DefaultSubmit);
 		WriteHtml(Markup.Version(form.Target.Version));
-		return new FormScope<T>(form, content => WriteHtml(content), () => WriteLiteral("</form>"));
+		return new FormScope<T>(form, content => WriteHtml(content), () => WriteLiteral("</form>"), htmx);
 	}
 }
 

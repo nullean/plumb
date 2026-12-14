@@ -15,4 +15,16 @@ public static class HtmlRegistration
 		_ = builder.Services.AddSingleton(views);
 		return builder.AddRepresentation<HtmlRepresentation>();
 	}
+
+	/// <summary>
+	/// Makes the forms and buttons Plumb writes use htmx, where the page loads it. Without htmx they work as they did. It also
+	/// adds the validate routes.
+	/// </summary>
+	public static PlumbBuilder EnhanceWithHtmx(this PlumbBuilder builder, Action<HtmxOptions>? configure = null)
+	{
+		var options = new HtmxOptions();
+		configure?.Invoke(options);
+		_ = builder.Services.AddSingleton(options);
+		return builder.AddValidateRoutes();
+	}
 }

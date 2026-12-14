@@ -56,15 +56,20 @@ internal static class DefaultPages
 		return page.AppendHtml($"<a href=\"{Markup.Encode(path)}\">All</a></div></main>");
 	}
 
-	public static IHtmlContent Form<T>(FormModel<T> model) where T : class
+	public static IHtmlContent Form<T>(FormModel<T> model, FormEnhancement? htmx) where T : class
 	{
 		var heading = model.Form.IsNew ? $"New {typeof(T).Name.ToLowerInvariant()}" : $"Edit {typeof(T).Name.ToLowerInvariant()}";
 		var page = new HtmlContentBuilder().AppendHtml($"<main id=\"main\"><h1>{Markup.Encode(heading)}</h1>").AppendHtml(
-			Markup.OpenForm(model.Csrf, model.Form.Action, "form")
+			Markup.OpenForm(model.Csrf, model.Form.Action, "form", id: htmx?.FormId)
 		);
-		using var scope = new FormScope<T>(model.Form, static _ =>
-		{ }, static () =>
-		{ });
+		using var scope = new FormScope<T>(
+			model.Form,
+			static _ =>
+			{ },
+			static () =>
+			{ },
+			htmx
+		);
 		return page
 			.AppendHtml(Markup.DefaultSubmit)
 			.AppendHtml(Markup.Version(model.Form.Target.Version))

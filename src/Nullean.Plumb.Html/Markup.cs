@@ -8,9 +8,9 @@ internal static class Markup
 {
 	public static string Encode(string? value) => HtmlEncoder.Default.Encode(value ?? "");
 
-	public static IHtmlContent OpenForm(CsrfToken csrf, string action, string css) =>
+	public static IHtmlContent OpenForm(CsrfToken csrf, string action, string css, Attributes? own = null, string? id = null) =>
 		new HtmlString(
-			$"<form class=\"{Encode(css)}\" method=\"post\" action=\"{Encode(action)}\">" +
+			$"<form{Attributes.Write(own, ("class", css), ("id", id), ("method", "post"), ("action", action))}>" +
 				$"<input type=\"hidden\" name=\"{Encode(csrf.FieldName)}\" value=\"{Encode(csrf.Value)}\">"
 		);
 
@@ -18,10 +18,15 @@ internal static class Markup
 	public static IHtmlContent Version(string? version) =>
 		new HtmlString(version is null ? "" : $"<input type=\"hidden\" name=\"_version\" value=\"{Encode(version)}\">");
 
-	public static IHtmlContent Submit(string text, string css) => new HtmlString($"<button class=\"{Encode(css)}\" type=\"submit\">{Encode(text)}</button>");
+	public static IHtmlContent Submit(string text, string css, Attributes? own = null) =>
+		new HtmlString($"<button{Attributes.Write(own, ("class", css), ("type", "submit"))}>{Encode(text)}</button>");
 
-	public static IHtmlContent Button(CsrfToken csrf, string action, string text, string css) =>
-		new HtmlContentBuilder().AppendHtml(OpenForm(csrf, action, "inline")).AppendHtml(Submit(text, css)).AppendHtml("</form>");
+	// what htmx reads goes on the form, which is what posts; the rest on the button
+	public static IHtmlContent Button(CsrfToken csrf, string action, string text, string css, Attributes? own = null) =>
+		new HtmlContentBuilder()
+			.AppendHtml(OpenForm(csrf, action, "inline", own?.Where(htmx: true)))
+			.AppendHtml(Submit(text, css, own?.Where(htmx: false)))
+			.AppendHtml("</form>");
 
 	public static IHtmlContent Messages(IEnumerable<string> messages) =>
 		new HtmlString(string.Concat(messages.Select(m => $"<p class=\"field-error\" role=\"alert\">{Encode(m)}</p>")));
@@ -39,9 +44,11 @@ internal static class Markup
 	public static IHtmlContent RowIndex(string list, string key) =>
 		new HtmlString($"<input type=\"hidden\" name=\"{Encode(list)}.Index\" value=\"{Encode(key)}\">");
 
-	public static IHtmlContent RemoveRow(string list, string key, string text = "Remove") => Row($"remove:{list}:{key}", text);
+	public static IHtmlContent RemoveRow(string list, string key, FormEnhancement? htmx, string text = "Remove", Attributes? own = null) =>
+		Row($"remove:{list}:{key}", text, htmx, own);
 
-	public static IHtmlContent AddRow(string list, string label) => Row($"add:{list}", $"Add to {label.ToLowerInvariant()}");
+	public static IHtmlContent AddRow(string list, string label, FormEnhancement? htmx, Attributes? own = null) =>
+		Row($"add:{list}", $"Add to {label.ToLowerInvariant()}", htmx, own);
 
 	// a row of a variant list: what it was shown as, and what it is to be
 	public static IHtmlContent RowKind(string row, string variant) =>
@@ -54,12 +61,24 @@ internal static class Markup
 			) + "</select>"
 		);
 
-	public static IHtmlContent ChangeType(string list, string key) => Row($"type:{list}:{key}", "Change type");
+	public static IHtmlContent ChangeType(string list, string key, FormEnhancement? htmx) => Row($"type:{list}:{key}", "Change type", htmx, null);
 
-	public static IHtmlContent AddVariant(string list, string variant, string text) => Row($"add:{list}:{variant}", text);
+	public static IHtmlContent AddVariant(string list, string variant, string text, FormEnhancement? htmx, Attributes? own = null) =>
+		Row($"add:{list}:{variant}", text, htmx, own);
 
-	private static HtmlString Row(string value, string text) =>
-		new($"<button class=\"btn\" type=\"submit\" name=\"{FormReader.RowField}\" value=\"{Encode(value)}\" formnovalidate>{Encode(text)}</button>");
+	private static HtmlString Row(string value, string text, FormEnhancement? htmx, Attributes? own)
+	{
+		(string, string?)[] attributes =
+		[
+			("class", "btn"),
+			("type", "submit"),
+			("name", FormReader.RowField),
+			("value", value),
+			("formnovalidate", Attributes.Bare),
+			.. htmx?.Rows ?? []
+		];
+		return new($"<button{Attributes.Write(own, attributes)}>{Encode(text)}</button>");
+	}
 
 	public static IHtmlContent Field(
 		string name,
@@ -70,7 +89,9 @@ internal static class Markup
 		IReadOnlyList<string>? options,
 		IReadOnlyList<string>? messages,
 		FieldRules? rules,
-		bool mayBeBlank
+		bool mayBeBlank,
+		Attributes? own = null,
+		FormEnhancement? htmx = null
 	)
 	{
 		var id = Id(name);
@@ -78,27 +99,43 @@ internal static class Markup
 		if (kind == InputKind.DateTime && value is { Length: > 19 } && value[19] is '+' or '-')
 			value = value[..19];
 		var invalid = messages is { Count: > 0 };
-		var common = $"id=\"{id}\" name=\"{Encode(name)}\" aria-invalid=\"{(invalid ? "true" : "false")}\" aria-describedby=\"{id}-error\"" +
-			(required ? " aria-required=\"true\"" : "");
+		(string, string?)[] common =
+		[
+			("id", id),
+			("name", name),
+			("aria-invalid", invalid ? "true" : "false"),
+			("aria-describedby", $"{id}-error"),
+			("aria-required", required ? "true" : null)
+		];
 		// a box that must be checked is not what [Required] says, and a row or group left blank is dropped rather than refused
-		var enforced = common +
-			(required && !mayBeBlank && kind is not (InputKind.Checkbox or InputKind.Range) && rules?.AllowsEmpty != true ? " required" : "") + Attributes(
-			rules
-		);
+		var insists = required && !mayBeBlank && kind is not (InputKind.Checkbox or InputKind.Range) && rules?.AllowsEmpty != true;
+		(string, string?)[] enforced =
+		[
+			.. common,
+			("required", insists ? Attributes.Bare : null),
+			("minlength", Number(rules?.MinLength)),
+			("maxlength", Number(rules?.MaxLength)),
+			("min", rules?.Min),
+			("max", rules?.Max),
+			("pattern", rules?.Pattern)
+		];
 		var control = kind switch
 		{
-			InputKind.TextArea => $"<textarea {enforced} rows=\"5\">{Encode(value)}</textarea>",
+			InputKind.TextArea => $"<textarea{Attributes.Write(own, [.. enforced, ("rows", "5")])}>{Encode(value)}</textarea>",
 			InputKind.Select =>
-				$"<select {enforced}>" + string.Concat(
+				$"<select{Attributes.Write(own, enforced)}>" + string.Concat(
 					(options ?? []).Select(o => $"<option value=\"{Encode(o)}\"{(o == value ? " selected" : "")}>{Encode(o)}</option>")
 				) + "</select>",
 			// the hidden "false" says the box was on the form, so an unchecked box is not mistaken for a field that was never sent
 			InputKind.Checkbox =>
 				$"<input type=\"hidden\" name=\"{Encode(name)}\" value=\"false\">" +
-					$"<input type=\"checkbox\" {common} value=\"true\"{(value == "true" ? " checked" : "")}>",
+					$"<input{Attributes.Write(own, [("type", "checkbox"), .. common, ("value", "true"), ("checked", value == "true" ? Attributes.Bare : null)])}>",
 			// neither what was typed nor what is stored is written back into a page
-			InputKind.Password => $"<input type=\"password\" {enforced} autocomplete=\"new-password\">",
-			_ => $"<input type=\"{Type(kind, rules)}\" {enforced} value=\"{Encode(value)}\" autocomplete=\"off\">"
+			// nothing writes it back, so a swap of the form leaves the element as it is
+			InputKind.Password =>
+				$"<input{Attributes.Write(own, [("type", "password"), .. enforced, ("autocomplete", "new-password"), ("hx-preserve", htmx is null ? null : "true")])}>",
+			_ =>
+				$"<input{Attributes.Write(own, [("type", Type(kind)), ("step", Step(kind, rules)), .. enforced, ("value", value ?? ""), ("autocomplete", "off")])}>"
 		};
 		return new HtmlString(
 			$"<p><label for=\"{id}\">{Encode(label)}</label>{control}" +
@@ -106,17 +143,14 @@ internal static class Markup
 		);
 	}
 
-	private static string Attributes(FieldRules? rules) =>
-		rules is null
-			? ""
-			: (rules.MinLength is { } shortest ? $" minlength=\"{shortest}\"" : "") + (rules.MaxLength is { } longest ? $" maxlength=\"{longest}\"" : "") +
-				(rules.Min is { } min ? $" min=\"{Encode(min)}\"" : "") + (rules.Max is { } max ? $" max=\"{Encode(max)}\"" : "") +
-				(rules.Pattern is { } pattern ? $" pattern=\"{Encode(pattern)}\"" : "");
+	private static string? Number(int? value) => value?.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
-	private static string Type(InputKind kind, FieldRules? rules) => kind switch
+	private static string? Step(InputKind kind, FieldRules? rules) => kind is InputKind.Number or InputKind.Range ? rules?.Whole == true ? "1" : "any" : null;
+
+	private static string Type(InputKind kind) => kind switch
 	{
-		InputKind.Number => rules?.Whole == true ? "number\" step=\"1" : "number\" step=\"any",
-		InputKind.Range => rules?.Whole == true ? "range\" step=\"1" : "range\" step=\"any",
+		InputKind.Number => "number",
+		InputKind.Range => "range",
 		InputKind.Date => "date",
 		InputKind.DateTime => "datetime-local",
 		InputKind.Time => "time",

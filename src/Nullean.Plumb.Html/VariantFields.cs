@@ -92,19 +92,27 @@ public sealed class VariantField<T, TItem>(Func<T, IEnumerable<TItem>?> get, IRe
 				_ = group
 					.AppendHtml(Markup.RowKind(rowName, variant.Key))
 					.AppendHtml(Markup.TypeSelect(rowName, variants.Select(v => (v.Key, v.Label)), variant.Key))
-					.AppendHtml(Markup.ChangeType(name, keys[i]))
+					.AppendHtml(Markup.ChangeType(name, keys[i], context.Htmx))
 					.AppendHtml(variant.Render(items[i], rowName + ".", rowPath + ".", context with { MayBeBlank = true }));
 			}
-			_ = group.AppendHtml(Markup.Messages(context.Claim(rowPath) ?? [])).AppendHtml(Markup.RemoveRow(name, keys[i])).AppendHtml("</div>");
+			_ = group.AppendHtml(Markup.Messages(context.Claim(rowPath) ?? [])).AppendHtml(Markup.RemoveRow(name, keys[i], context.Htmx)).AppendHtml("</div>");
 		}
 		_ = group.AppendHtml(Markup.Messages(context.Claim(path) ?? []));
 		foreach (var variant in variants)
-			_ = group.AppendHtml(Markup.AddVariant(name, variant.Key, $"Add {variant.Label.ToLowerInvariant()}"));
+			_ = group.AppendHtml(Markup.AddVariant(name, variant.Key, $"Add {variant.Label.ToLowerInvariant()}", context.Htmx));
 		return group.AppendHtml("</fieldset>");
 	}
 
-	internal override IHtmlContent Descend(T owner, string name, string path, string rest, string? label, InputKind? kind, Rendering context) =>
-		throw new ArgumentException($"'{name}' is a collection: write its rows with f.Variants(n => n.{name}).");
+	internal override IHtmlContent Descend(
+		T owner,
+		string name,
+		string path,
+		string rest,
+		string? label,
+		InputKind? kind,
+		Rendering context,
+		Attributes? attributes
+	) => throw new ArgumentException($"'{name}' is a collection: write its rows with f.Variants(n => n.{name}).");
 
 	internal override string? Display(T owner) => string.Join("; ", Items(owner).Select(item => Of(item)?.Display(item) ?? item?.ToString()));
 }
