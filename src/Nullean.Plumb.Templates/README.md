@@ -9,3 +9,12 @@ dotnet new plumb -n Acme.Notes
 cd Acme.Notes
 dotnet run --project Acme.Notes.Web     # http://localhost:5080
 ```
+
+| Project | What is in it |
+|---|---|
+| `Acme.Notes.Domain` | the `Note` record and its rules, with no web reference |
+| `Acme.Notes.Services` | `NoteService` and an in-memory `INoteStore` to replace with your database |
+| `Acme.Notes.Web` | `NotesModule`, one page of its own (`ShowPage.cshtml`), a layout and the OpenAPI document |
+
+`/notes` answers a browser with pages and anything that asks for JSON with JSON. The document is at `/openapi/v1.json`.
+The web project publishes NativeAOT, so a JSON type you add goes on the `AppJson` context in `Program.cs`.
