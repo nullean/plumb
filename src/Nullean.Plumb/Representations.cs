@@ -12,7 +12,16 @@ public abstract record Reply<T> where T : class
 	private Reply()
 	{ }
 
-	public sealed record Listed(IReadOnlyList<T> Items) : Reply<T>;
+	public sealed record Listed(IReadOnlyList<T> Items) : Reply<T>
+	{
+		/// <summary>The call returns a page at a time, so a client is told what comes next.</summary>
+		public bool Paged { get; init; }
+
+		public string? Next { get; init; }
+	}
+
+	/// <summary>A list whose items arrive one at a time.</summary>
+	public sealed record Streamed(IAsyncEnumerable<T> Items) : Reply<T>;
 
 	public sealed record Shown(T Item) : Reply<T>;
 

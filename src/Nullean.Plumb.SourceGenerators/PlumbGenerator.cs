@@ -38,6 +38,18 @@ public sealed class PlumbGenerator : IIncrementalGenerator
 		"'{0}' and '{1}' are both modules over an entity named '{2}': their typed routes would have the same name"
 	);
 
+	public static readonly DiagnosticDescriptor QueryShape = Error(
+		"PLMB008",
+		"A query record must be constructible",
+		"'{0}' cannot be read from a query string: it must be a record with a public parameterless constructor and no 'required' members"
+	);
+
+	public static readonly DiagnosticDescriptor QueryProperty = Warning(
+		"PLMB009",
+		"A property a query string cannot fill",
+		"'{0}.{1}' is a '{2}', which a query string cannot fill: it keeps its default"
+	);
+
 	private static DiagnosticDescriptor Error(string id, string title, string message) =>
 		new(id, title, message, "Nullean.Plumb", DiagnosticSeverity.Error, isEnabledByDefault: true);
 
@@ -74,6 +86,11 @@ public sealed class PlumbGenerator : IIncrementalGenerator
 					$"[assembly: global::Nullean.Plumb.ActionInputAttribute(typeof({Discovery.Full(module.Module)}), typeof({Discovery.Full(input!)}))]"
 				);
 
+			foreach (var query in Discovery.Queries(compilation, module))
+				attributes.AppendLine(
+					$"[assembly: global::Nullean.Plumb.QueryInputAttribute(typeof({Discovery.Full(module.Module)}), typeof({Discovery.Full(query)}))]"
+				);
+
 			if (named.TryGetValue(module.Entity.Name, out var other))
 			{
 				spc.ReportDiagnostic(Diagnostic.Create(DuplicateRoutes, Where(module.Module), other.Module.Name, module.Module.Name, module.Entity.Name));
@@ -100,7 +117,28 @@ public sealed class PlumbGenerator : IIncrementalGenerator
 		foreach (var module in modules.Where(m => SymbolEqualityComparer.Default.Equals(m.Module.ContainingAssembly, compilation.Assembly)))
 			inputs.AddRange(Discovery.Declarations(compilation, module, null).Actions.Select(a => a.Input).Where(i => i is not null)!);
 
-		Registrations(spc, compilation, modules, inputs);
+		var queries = new List<INamedTypeSymbol>();
+		foreach (var assembly in Discovery.PlumbAssemblies(compilation))
+		{
+			queries.AddRange(
+				assembly
+					.GetAttributes()
+					.Where(a => a.AttributeClass?.Name == "QueryInputAttribute")
+					.Select(a => a.ConstructorArguments[1].Value)
+					.OfType<INamedTypeSymbol>()
+			);
+		}
+		foreach (var module in modules.Where(m => SymbolEqualityComparer.Default.Equals(m.Module.ContainingAssembly, compilation.Assembly)))
+			queries.AddRange(Discovery.Queries(compilation, module));
+		var binders = new List<string>();
+		foreach (var query in queries.Distinct<INamedTypeSymbol>(SymbolEqualityComparer.Default))
+		{
+			if (Binder(spc, query) is { } binder)
+				binders.Add(binder);
+		}
+
+		inputs.AddRange(queries);
+		Registrations(spc, compilation, modules, inputs, binders);
 		JsonTypes(spc, compilation, modules);
 	}
 
@@ -171,7 +209,69 @@ public sealed class PlumbGenerator : IIncrementalGenerator
 			m => m.GetAttributes().Any(a => a.AttributeClass?.Name == "ConstraintAttribute")
 		);
 
-	private static void Registrations(SourceProductionContext spc, Compilation compilation, List<ModuleInfo> modules, List<ITypeSymbol> inputs)
+	// the registration of the code that reads one query record
+	private static string? Binder(SourceProductionContext spc, INamedTypeSymbol query)
+	{
+		var properties = Properties(query).Where(p => !p.IsStatic && p.DeclaredAccessibility == Accessibility.Public && p.Name != "EqualityContract").ToList();
+		var constructible = query.IsRecord && !query.IsValueType && !query.IsAbstract && query.InstanceConstructors.Any(
+			c => c.Parameters.Length == 0 && c.DeclaredAccessibility == Accessibility.Public
+		) && !properties.Any(p => p.IsRequired);
+		if (!constructible)
+		{
+			spc.ReportDiagnostic(Diagnostic.Create(QueryShape, Where(query), query.Name));
+			return null;
+		}
+		var full = Discovery.Full(query);
+		var assignments = new List<string>();
+		foreach (var property in properties.Where(p => p.SetMethod is { DeclaredAccessibility: Accessibility.Public }))
+		{
+			if (QueryRead(property) is { } read)
+				assignments.Add($"{Escape(property.Name)} = {read}");
+			else
+				spc.ReportDiagnostic(Diagnostic.Create(QueryProperty, Where(property), query.Name, property.Name, property.Type.ToDisplayString()));
+		}
+		var next = assignments.Count == 0 ? "current" : $"current with {{ {string.Join(", ", assignments)} }}";
+		return $"global::Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddSingleton(services, " +
+			$"new global::Nullean.Plumb.QueryBinder<{full}>(static reader => {{ var current = new {full}(); return {next}; }}));";
+	}
+
+	private static string Escape(string name) =>
+		Microsoft.CodeAnalysis.CSharp.SyntaxFacts.GetKeywordKind(name) == Microsoft.CodeAnalysis.CSharp.SyntaxKind.None ? name : "@" + name;
+
+	private static string? QueryRead(IPropertySymbol property)
+	{
+		var type = property.Type;
+		var current = $"current.{Escape(property.Name)}";
+		var name = $"\"{property.Name}\"";
+		if (type.SpecialType == SpecialType.System_String)
+			return type.NullableAnnotation == NullableAnnotation.Annotated ? $"reader.OptionalText({name}, {current})" : $"reader.Text({name}, {current})";
+
+		// a repeated key fills a list of strings
+		var item = type is IArrayTypeSymbol array
+			? array.ElementType
+			: type is INamedTypeSymbol { Name: "IReadOnlyList" or "List" or "IList" or "IEnumerable", TypeArguments.Length: 1 } list
+				? list.TypeArguments[0]
+				: null;
+		if (item?.SpecialType == SpecialType.System_String)
+			return $"reader.Texts({name}) is {{ }} all{property.Name} ? [.. all{property.Name}] : {current}";
+
+		var value = type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } n ? n.TypeArguments[0] : type;
+		var optional = !SymbolEqualityComparer.Default.Equals(value, type);
+		if (value.SpecialType == SpecialType.System_Boolean)
+			return optional ? null : $"reader.Flag({name}, {current})";
+		if (value.TypeKind == TypeKind.Enum)
+			return $"reader.{(optional ? "OptionalChoice" : "Choice")}<{Discovery.Full(value)}>({name}, {current})";
+		var parsable = value.AllInterfaces.Any(i => i.Name == "IParsable" && i.ContainingNamespace.ToDisplayString() == "System");
+		return parsable ? $"reader.{(optional ? "Optional" : "Value")}<{Discovery.Full(value)}>({name}, {current})" : null;
+	}
+
+	private static void Registrations(
+		SourceProductionContext spc,
+		Compilation compilation,
+		List<ModuleInfo> modules,
+		List<ITypeSymbol> inputs,
+		List<string> binders
+	)
 	{
 		var own = SymbolEqualityComparer.Default;
 		var services = new List<string>();
@@ -182,6 +282,8 @@ public sealed class PlumbGenerator : IIncrementalGenerator
 			services.Add(
 				$"global::Nullean.Entities.Extensions.DependencyInjection.ConstraintServiceCollectionExtensions.AddConstraints<{Discovery.Full(type)}>(services);"
 			);
+
+		services.AddRange(binders);
 
 		var slices = Discovery
 			.PlumbAssemblies(compilation)

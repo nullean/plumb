@@ -12,6 +12,9 @@ namespace Nullean.Plumb.Tests;
 [JsonSerializable(typeof(Widget))]
 [JsonSerializable(typeof(Tag))]
 [JsonSerializable(typeof(Order))]
+[JsonSerializable(typeof(Book))]
+[JsonSerializable(typeof(IReadOnlyList<Book>))]
+[JsonSerializable(typeof(Reading))]
 [JsonSerializable(typeof(IReadOnlyList<Widget>))]
 internal sealed partial class TestJson : JsonSerializerContext;
 
@@ -24,6 +27,8 @@ public sealed partial class Host(WebApplication app) : IAsyncDisposable
 
 	public OrderStore Orders => app.Services.GetRequiredService<OrderStore>();
 
+	public BookStore Books => app.Services.GetRequiredService<BookStore>();
+
 	public static async Task<Host> Start(bool json = true, bool html = true, string prefix = "")
 	{
 		var builder = WebApplication.CreateBuilder();
@@ -31,6 +36,7 @@ public sealed partial class Host(WebApplication app) : IAsyncDisposable
 		builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.TypeInfoResolver = TestJson.Default);
 		builder.Services.AddSingleton<WidgetService>();
 		builder.Services.AddSingleton<OrderStore>();
+		builder.Services.AddSingleton<BookStore>();
 		var modules = builder.Services.AddModules();
 		if (json)
 			_ = modules.AddJson();

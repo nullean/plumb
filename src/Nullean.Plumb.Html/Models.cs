@@ -35,7 +35,11 @@ public abstract record PageModel(CsrfToken Csrf)
 	public IHtmlContent Button(string action, string text, string css = "btn") => Markup.Button(Csrf, action, text, css);
 }
 
-public sealed record ListModel<T>(IReadOnlyList<T> Items, CsrfToken Csrf) : PageModel(Csrf);
+public sealed record ListModel<T>(IReadOnlyList<T> Items, CsrfToken Csrf) : PageModel(Csrf)
+{
+	/// <summary>The link to the next page of a paged list; null on the last.</summary>
+	public string? NextPage { get; init; }
+}
 
 public sealed record ShowModel<T>(T Item, CsrfToken Csrf) : PageModel(Csrf);
 

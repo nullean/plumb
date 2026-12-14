@@ -38,6 +38,14 @@ public sealed class ActionInputAttribute(Type module, Type input) : Attribute
 	public Type Input { get; } = input;
 }
 
+/// <summary>Emitted by the generator, so a host can find the query records of a module declared in another project.</summary>
+[AttributeUsage(AttributeTargets.Assembly, AllowMultiple = true)]
+public sealed class QueryInputAttribute(Type module, Type query) : Attribute
+{
+	public Type Module { get; } = module;
+	public Type Query { get; } = query;
+}
+
 internal static class ModuleNames
 {
 	// kept in step with the generator, which computes the same name for the typed routes

@@ -105,20 +105,40 @@ internal sealed class ModuleMapper<T, TId, TService>(
 
 	private void MapList()
 	{
-		if (Replaced(_f.List) || _f.List.Call is not { } call)
+		var list = _f.List;
+		if (Replaced(list) || !list.HasCall)
 			return;
 		Described(
-			_f.List,
+			list,
 			"GET",
 			"",
 			Handler(false, async (context, representation) =>
 			{
-				var items = await call(Service(context), context.RequestAborted).ConfigureAwait(false);
-				await representation.WriteAsync(context, new Reply<T>.Listed(items)).ConfigureAwait(false);
+				object? query = null;
+				if (list.Reader is { } read)
+				{
+					(query, var violations) = read(context);
+					if (violations.Any(v => v.Severity == Severity.Error))
+					{
+						await representation.WriteAsync(context, new Reply<T>.Rejected(violations, null, null)).ConfigureAwait(false);
+						return;
+					}
+				}
+				if (list.Stream is { } stream)
+				{
+					var items = stream(Service(context), query, Request(context));
+					await representation.WriteAsync(context, new Reply<T>.Streamed(items)).ConfigureAwait(false);
+					return;
+				}
+				var page = await list.Call!(Service(context), query, Request(context)).ConfigureAwait(false);
+				await representation.WriteAsync(context, new Reply<T>.Listed(page.Items) { Paged = list.IsPaged, Next = page.Next }).ConfigureAwait(false);
 			}),
-			produces: typeof(IReadOnlyList<T>)
+			// a page is an object around the items, which the app's JSON context does not name
+			produces: list.IsPaged ? null : typeof(IReadOnlyList<T>)
 		);
 	}
+
+	private static RequestContext Request(HttpContext context) => new(context.User, TimeProviderOf(context) ?? TimeProvider.System, context.RequestAborted);
 
 	private void MapShow()
 	{
@@ -130,7 +150,7 @@ internal sealed class ModuleMapper<T, TId, TService>(
 			"/{id}",
 			Handler(false, async (context, representation) =>
 			{
-				if (!TryId(context, out var id) || await call(Service(context), id, context.RequestAborted).ConfigureAwait(false) is not { } item)
+				if (!TryId(context, out var id) || await call(Service(context), id, Request(context)).ConfigureAwait(false) is not { } item)
 				{
 					await NotFound(context, representation).ConfigureAwait(false);
 					return;
@@ -163,7 +183,7 @@ internal sealed class ModuleMapper<T, TId, TService>(
 				var target = New(context);
 				if (await Redisplayed(context, representation, bound, bound.Value!, target).ConfigureAwait(false))
 					return;
-				var violations = Check(context, bound, set => set.Validate(bound.Value!, Time(context)));
+				var violations = Check(context, bound, set => set.Validate(bound.Value!, TimeProviderOf(context)));
 				if (await Rejected(context, representation, violations, bound.Value, target).ConfigureAwait(false))
 					return;
 
@@ -172,7 +192,7 @@ internal sealed class ModuleMapper<T, TId, TService>(
 					representation,
 					bound.Value,
 					target,
-					() => call(Service(context), bound.Value!, context.RequestAborted)
+					() => call(Service(context), bound.Value!, Request(context))
 				).ConfigureAwait(false);
 				if (result is not { } outcome)
 					return;
@@ -197,7 +217,7 @@ internal sealed class ModuleMapper<T, TId, TService>(
 
 		var handler = Handler(false, async (context, representation) =>
 		{
-			if (!TryId(context, out var id) || await find(Service(context), id, context.RequestAborted).ConfigureAwait(false) is not { } current)
+			if (!TryId(context, out var id) || await find(Service(context), id, Request(context)).ConfigureAwait(false) is not { } current)
 			{
 				await NotFound(context, representation).ConfigureAwait(false);
 				return;
@@ -209,13 +229,11 @@ internal sealed class ModuleMapper<T, TId, TService>(
 			if (await Redisplayed(context, representation, bound, next, target).ConfigureAwait(false))
 				return;
 			// Check rather than Validate: the rules about a change see what it was before
-			var violations = Check(context, bound, set => set.Check(current, next, Time(context)));
+			var violations = Check(context, bound, set => set.Check(current, next, TimeProviderOf(context)));
 			if (await Rejected(context, representation, violations, next, target).ConfigureAwait(false))
 				return;
 
-			var result = await Guard(context, representation, next, target, () => call(Service(context), id, next, context.RequestAborted)).ConfigureAwait(
-				false
-			);
+			var result = await Guard(context, representation, next, target, () => call(Service(context), id, next, Request(context))).ConfigureAwait(false);
 			if (result is not { } outcome)
 				return;
 			if (outcome.Value is null)
@@ -235,7 +253,7 @@ internal sealed class ModuleMapper<T, TId, TService>(
 		Alias(_f.Update, "/{id}", handler);
 		Page(_f.Update, "/{id}/edit", Handler(true, async (context, representation) =>
 		{
-			if (!TryId(context, out var id) || await find(Service(context), id, context.RequestAborted).ConfigureAwait(false) is not { } current)
+			if (!TryId(context, out var id) || await find(Service(context), id, Request(context)).ConfigureAwait(false) is not { } current)
 			{
 				await NotFound(context, representation).ConfigureAwait(false);
 				return;
@@ -250,7 +268,7 @@ internal sealed class ModuleMapper<T, TId, TService>(
 			return;
 		var handler = Handler(false, async (context, representation) =>
 		{
-			if (!TryId(context, out var id) || !await call(Service(context), id, context.RequestAborted).ConfigureAwait(false))
+			if (!TryId(context, out var id) || !await call(Service(context), id, Request(context)).ConfigureAwait(false))
 			{
 				await NotFound(context, representation).ConfigureAwait(false);
 				return;
@@ -266,7 +284,7 @@ internal sealed class ModuleMapper<T, TId, TService>(
 			return;
 		Page(_f.Delete, "/{id}/delete", Handler(true, async (context, representation) =>
 		{
-			if (!TryId(context, out var id) || await find(Service(context), id, context.RequestAborted).ConfigureAwait(false) is not { } current)
+			if (!TryId(context, out var id) || await find(Service(context), id, Request(context)).ConfigureAwait(false) is not { } current)
 			{
 				await NotFound(context, representation).ConfigureAwait(false);
 				return;
@@ -295,7 +313,7 @@ internal sealed class ModuleMapper<T, TId, TService>(
 						context,
 						representation,
 						ModulePath(context),
-						() => call(Service(context), context.RequestAborted)
+						() => call(Service(context), Request(context))
 					).ConfigureAwait(false)
 				),
 			ItemAction<TId, TService> { Call: { } call } =>
@@ -306,12 +324,9 @@ internal sealed class ModuleMapper<T, TId, TService>(
 						await NotFound(context, representation).ConfigureAwait(false);
 						return;
 					}
-					await Complete(
-						context,
-						representation,
-						Existing(context, id).Action,
-						() => call(Service(context), id, context.RequestAborted)
-					).ConfigureAwait(false);
+					await Complete(context, representation, Existing(context, id).Action, () => call(Service(context), id, Request(context))).ConfigureAwait(
+						false
+					);
 				}),
 			IInputAction<TId, TService> input =>
 				Handler(false, (context, representation) => input.RunAsync(new InputRunner(this, context, representation, action.Name))),
@@ -328,7 +343,7 @@ internal sealed class ModuleMapper<T, TId, TService>(
 		string name
 	) : IInputRunner<TId, TService>
 	{
-		public async Task RunAsync<TInput>(Func<TService, TId, TInput, CancellationToken, ValueTask<object?>> call) where TInput : class
+		public async Task RunAsync<TInput>(Func<TService, TId, TInput, RequestContext, ValueTask<object?>> call) where TInput : class
 		{
 			if (!TryId(context, out var id))
 			{
@@ -341,10 +356,10 @@ internal sealed class ModuleMapper<T, TId, TService>(
 			var target = new FormTarget($"{item}/{name}", item, false);
 			if (await Redisplayed(context, representation, bound, bound.Value!, target).ConfigureAwait(false))
 				return;
-			var violations = Check(context, bound, set => set.Validate(bound.Value!, Time(context)));
+			var violations = Check(context, bound, set => set.Validate(bound.Value!, TimeProviderOf(context)));
 			if (await Rejected(context, representation, violations, bound.Value, target).ConfigureAwait(false))
 				return;
-			await Complete(context, representation, item, () => call(Service(context), id, bound.Value!, context.RequestAborted)).ConfigureAwait(false);
+			await Complete(context, representation, item, () => call(Service(context), id, bound.Value!, Request(context))).ConfigureAwait(false);
 		}
 	}
 
@@ -452,7 +467,7 @@ internal sealed class ModuleMapper<T, TId, TService>(
 		Func<ConstraintSet<TValue>, IReadOnlyList<Violation>> check
 	) where TValue : class => context.RequestServices.GetService<ConstraintSet<TValue>>() is { } set ? [.. bound.Violations, .. check(set)] : bound.Violations;
 
-	private static TimeProvider? Time(HttpContext context) => context.RequestServices.GetService<TimeProvider>();
+	private static TimeProvider? TimeProviderOf(HttpContext context) => context.RequestServices.GetService<TimeProvider>();
 
 	private static async Task<bool> Rejected<TValue>(
 		HttpContext context,

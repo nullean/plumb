@@ -1,6 +1,8 @@
 using System.Reflection;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Nullean.Plumb;
 
@@ -22,29 +24,119 @@ public abstract class Operation
 	public void Replace(Action<IEndpointRouteBuilder> map) => Replacement = map;
 }
 
+// what a list call is given once the query is read, and what it returns
+internal delegate (object? Query, IReadOnlyList<Violation> Violations) ReadQuery(HttpContext context);
+
 public sealed class ListOperation<T, TService> : Operation where T : class where TService : class
 {
-	internal Func<TService, CancellationToken, ValueTask<IReadOnlyList<T>>>? Call;
-	internal override bool HasCall => Call is not null;
+	internal Func<TService, object?, RequestContext, ValueTask<Paged<T>>>? Call;
+	internal Func<TService, object?, RequestContext, IAsyncEnumerable<T>>? Stream;
+	internal ReadQuery? Reader;
+	internal bool IsPaged;
+	internal override bool HasCall => Call is not null || Stream is not null;
 
-	public ListOperation<T, TService> Use(Func<TService, IReadOnlyList<T>> call) => UseAsync((s, _) => new(call(s)));
-
-	public ListOperation<T, TService> UseAsync(Func<TService, CancellationToken, ValueTask<IReadOnlyList<T>>> call)
+	/// <summary>
+	/// The query string as a record: <c>?q=x&amp;page=2</c> fills its properties and its constraints are checked before the call. The record needs a
+	/// parameterless constructor, as a form's does.
+	/// </summary>
+	public ListQueryOperation<T, TQuery, TService> Query<TQuery>() where TQuery : class
 	{
-		Call = call;
+		Reader = static context =>
+		{
+			var reader = new QueryReader(context.Request.Query);
+			var query = context.RequestServices.GetRequiredService<QueryBinder<TQuery>>().Bind(reader);
+			var rules = context.RequestServices.GetService<ConstraintSet<TQuery>>();
+			return (query, Checked(rules, query, reader, context.RequestServices.GetService<TimeProvider>()));
+		};
+		return new ListQueryOperation<T, TQuery, TService>(this);
+	}
+
+	private static IReadOnlyList<Violation> Checked<TQuery>(
+		ConstraintSet<TQuery>? rules,
+		TQuery query,
+		QueryReader reader,
+		TimeProvider? time
+	) where TQuery : class => rules is null ? reader.Errors : [.. reader.Errors, .. rules.Validate(query, time)];
+	public ListOperation<T, TService> Use(Func<TService, IReadOnlyList<T>> call) => All((s, _, _) => new(call(s)));
+
+	public ListOperation<T, TService> Use(Func<TService, RequestContext, IReadOnlyList<T>> call) => All((s, _, request) => new(call(s, request)));
+
+	public ListOperation<T, TService> UseAsync(Func<TService, CancellationToken, ValueTask<IReadOnlyList<T>>> call) =>
+		All((s, _, request) => call(s, request.Cancellation));
+
+	public ListOperation<T, TService> UseAsync(Func<TService, RequestContext, CancellationToken, ValueTask<IReadOnlyList<T>>> call) =>
+		All((s, _, request) => call(s, request, request.Cancellation));
+
+	/// <summary>A page at a time: the client asks for the next one with <c>?cursor=</c> and what <see cref="Paged{T}.Next"/> was.</summary>
+	public ListOperation<T, TService> UsePaged(Func<TService, RequestContext, Paged<T>> call) => Pages((s, _, request) => new(call(s, request)));
+
+	public ListOperation<T, TService> UsePagedAsync(Func<TService, RequestContext, CancellationToken, ValueTask<Paged<T>>> call) =>
+		Pages((s, _, request) => call(s, request, request.Cancellation));
+
+	/// <summary>Items are written to a JSON client as they arrive. A page needs them all, so HTML waits for the last one.</summary>
+	public ListOperation<T, TService> UseStream(Func<TService, CancellationToken, IAsyncEnumerable<T>> call) =>
+		Streams((s, _, request) => call(s, request.Cancellation));
+
+	internal ListOperation<T, TService> All(Func<TService, object?, RequestContext, ValueTask<IReadOnlyList<T>>> call)
+	{
+		(Call, Stream, IsPaged) = (async (s, q, request) => new Paged<T>(await call(s, q, request).ConfigureAwait(false)), null, false);
+		return this;
+	}
+
+	internal ListOperation<T, TService> Pages(Func<TService, object?, RequestContext, ValueTask<Paged<T>>> call)
+	{
+		(Call, Stream, IsPaged) = (call, null, true);
+		return this;
+	}
+
+	internal ListOperation<T, TService> Streams(Func<TService, object?, RequestContext, IAsyncEnumerable<T>> call)
+	{
+		(Call, Stream, IsPaged) = (null, call, false);
 		return this;
 	}
 }
 
+/// <summary>A list that reads a <typeparamref name="TQuery"/> from the query string.</summary>
+public sealed class ListQueryOperation<T, TQuery, TService> where T : class where TQuery : class where TService : class
+{
+	private readonly ListOperation<T, TService> _list;
+
+	internal ListQueryOperation(ListOperation<T, TService> list) => _list = list;
+
+	public ListOperation<T, TService> Use(Func<TService, TQuery, IReadOnlyList<T>> call) => _list.All((s, q, _) => new(call(s, (TQuery)q!)));
+
+	public ListOperation<T, TService> Use(Func<TService, TQuery, RequestContext, IReadOnlyList<T>> call) =>
+		_list.All((s, q, request) => new(call(s, (TQuery)q!, request)));
+
+	public ListOperation<T, TService> UseAsync(Func<TService, TQuery, CancellationToken, ValueTask<IReadOnlyList<T>>> call) =>
+		_list.All((s, q, request) => call(s, (TQuery)q!, request.Cancellation));
+
+	public ListOperation<T, TService> UsePaged(Func<TService, TQuery, Paged<T>> call) => _list.Pages((s, q, _) => new(call(s, (TQuery)q!)));
+
+	public ListOperation<T, TService> UsePagedAsync(Func<TService, TQuery, CancellationToken, ValueTask<Paged<T>>> call) =>
+		_list.Pages((s, q, request) => call(s, (TQuery)q!, request.Cancellation));
+
+	public ListOperation<T, TService> UseStream(Func<TService, TQuery, CancellationToken, IAsyncEnumerable<T>> call) =>
+		_list.Streams((s, q, request) => call(s, (TQuery)q!, request.Cancellation));
+}
+
 public sealed class ShowOperation<T, TId, TService> : Operation where T : class where TService : class
 {
-	internal Func<TService, TId, CancellationToken, ValueTask<T?>>? Call;
+	internal Func<TService, TId, RequestContext, ValueTask<T?>>? Call;
 	internal override bool HasCall => Call is not null;
 
 	/// <summary>Null is a 404.</summary>
-	public ShowOperation<T, TId, TService> Use(Func<TService, TId, T?> call) => UseAsync((s, id, _) => new(call(s, id)));
+	public ShowOperation<T, TId, TService> Use(Func<TService, TId, T?> call) => Set((s, id, _) => new(call(s, id)));
 
-	public ShowOperation<T, TId, TService> UseAsync(Func<TService, TId, CancellationToken, ValueTask<T?>> call)
+	public ShowOperation<T, TId, TService> Use(Func<TService, TId, RequestContext, T?> call) => Set((s, id, r) => new(call(s, id, r)));
+
+	public ShowOperation<T, TId, TService> UseAsync(Func<TService, TId, CancellationToken, ValueTask<T?>> call) =>
+		Set((s, id, r) => call(s, id, r.Cancellation));
+
+	public ShowOperation<T, TId, TService> UseAsync(Func<TService, TId, RequestContext, CancellationToken, ValueTask<T?>> call) =>
+		Set((s, id, r) => call(s, id, r, r.Cancellation));
+
+	private ShowOperation<T, TId, TService> Set(Func<TService, TId, RequestContext, ValueTask<T?>> call)
 	{
 		Call = call;
 		return this;
@@ -53,18 +145,25 @@ public sealed class ShowOperation<T, TId, TService> : Operation where T : class 
 
 public sealed class CreateOperation<T, TService> : Operation where T : class where TService : class
 {
-	internal Func<TService, T, CancellationToken, ValueTask<object?>>? Call;
+	internal Func<TService, T, RequestContext, ValueTask<object?>>? Call;
 	internal override bool HasCall => Call is not null;
 
 	/// <summary>The call returns what was stored, with the id the service gave it.</summary>
 	public CreateOperation<T, TService> Use(Func<TService, T, T> call) => Set((s, v, _) => new(call(s, v)));
 
+	public CreateOperation<T, TService> Use(Func<TService, T, RequestContext, T> call) => Set((s, v, r) => new(call(s, v, r)));
+
 	public CreateOperation<T, TService> UseResult(Func<TService, T, Result<T>> call) => Set((s, v, _) => new(call(s, v)));
 
-	public CreateOperation<T, TService> UseAsync(Func<TService, T, CancellationToken, ValueTask<T>> call) =>
-		Set(async (s, v, c) => await call(s, v, c).ConfigureAwait(false));
+	public CreateOperation<T, TService> UseResult(Func<TService, T, RequestContext, Result<T>> call) => Set((s, v, r) => new(call(s, v, r)));
 
-	private CreateOperation<T, TService> Set(Func<TService, T, CancellationToken, ValueTask<object?>> call)
+	public CreateOperation<T, TService> UseAsync(Func<TService, T, RequestContext, CancellationToken, ValueTask<T>> call) =>
+		Set(async (s, v, r) => await call(s, v, r, r.Cancellation).ConfigureAwait(false));
+
+	public CreateOperation<T, TService> UseAsync(Func<TService, T, CancellationToken, ValueTask<T>> call) =>
+		Set(async (s, v, r) => await call(s, v, r.Cancellation).ConfigureAwait(false));
+
+	private CreateOperation<T, TService> Set(Func<TService, T, RequestContext, ValueTask<object?>> call)
 	{
 		Call = call;
 		return this;
@@ -73,18 +172,25 @@ public sealed class CreateOperation<T, TService> : Operation where T : class whe
 
 public sealed class UpdateOperation<T, TId, TService> : Operation where T : class where TService : class
 {
-	internal Func<TService, TId, T, CancellationToken, ValueTask<object?>>? Call;
+	internal Func<TService, TId, T, RequestContext, ValueTask<object?>>? Call;
 	internal override bool HasCall => Call is not null;
 
 	/// <summary>Null is a 404.</summary>
 	public UpdateOperation<T, TId, TService> Use(Func<TService, TId, T, T?> call) => Set((s, id, v, _) => new(call(s, id, v)));
 
+	public UpdateOperation<T, TId, TService> Use(Func<TService, TId, T, RequestContext, T?> call) => Set((s, id, v, r) => new(call(s, id, v, r)));
+
 	public UpdateOperation<T, TId, TService> UseResult(Func<TService, TId, T, Result<T>> call) => Set((s, id, v, _) => new(call(s, id, v)));
 
-	public UpdateOperation<T, TId, TService> UseAsync(Func<TService, TId, T, CancellationToken, ValueTask<T?>> call) =>
-		Set(async (s, id, v, c) => await call(s, id, v, c).ConfigureAwait(false));
+	public UpdateOperation<T, TId, TService> UseResult(Func<TService, TId, T, RequestContext, Result<T>> call) => Set((s, id, v, r) => new(call(s, id, v, r)));
 
-	private UpdateOperation<T, TId, TService> Set(Func<TService, TId, T, CancellationToken, ValueTask<object?>> call)
+	public UpdateOperation<T, TId, TService> UseAsync(Func<TService, TId, T, RequestContext, CancellationToken, ValueTask<T?>> call) =>
+		Set(async (s, id, v, r) => await call(s, id, v, r, r.Cancellation).ConfigureAwait(false));
+
+	public UpdateOperation<T, TId, TService> UseAsync(Func<TService, TId, T, CancellationToken, ValueTask<T?>> call) =>
+		Set(async (s, id, v, r) => await call(s, id, v, r.Cancellation).ConfigureAwait(false));
+
+	private UpdateOperation<T, TId, TService> Set(Func<TService, TId, T, RequestContext, ValueTask<object?>> call)
 	{
 		Call = call;
 		return this;
@@ -93,13 +199,21 @@ public sealed class UpdateOperation<T, TId, TService> : Operation where T : clas
 
 public sealed class DeleteOperation<TId, TService> : Operation where TService : class
 {
-	internal Func<TService, TId, CancellationToken, ValueTask<bool>>? Call;
+	internal Func<TService, TId, RequestContext, ValueTask<bool>>? Call;
 	internal override bool HasCall => Call is not null;
 
 	/// <summary>False is a 404.</summary>
-	public DeleteOperation<TId, TService> Use(Func<TService, TId, bool> call) => UseAsync((s, id, _) => new(call(s, id)));
+	public DeleteOperation<TId, TService> Use(Func<TService, TId, bool> call) => Set((s, id, _) => new(call(s, id)));
 
-	public DeleteOperation<TId, TService> UseAsync(Func<TService, TId, CancellationToken, ValueTask<bool>> call)
+	public DeleteOperation<TId, TService> Use(Func<TService, TId, RequestContext, bool> call) => Set((s, id, r) => new(call(s, id, r)));
+
+	public DeleteOperation<TId, TService> UseAsync(Func<TService, TId, CancellationToken, ValueTask<bool>> call) =>
+		Set((s, id, r) => call(s, id, r.Cancellation));
+
+	public DeleteOperation<TId, TService> UseAsync(Func<TService, TId, RequestContext, CancellationToken, ValueTask<bool>> call) =>
+		Set((s, id, r) => call(s, id, r, r.Cancellation));
+
+	private DeleteOperation<TId, TService> Set(Func<TService, TId, RequestContext, ValueTask<bool>> call)
 	{
 		Call = call;
 		return this;
@@ -120,7 +234,7 @@ public abstract class ActionOperation<TId, TService>(string name) : Operation wh
 
 public sealed class ItemAction<TId, TService>(string name) : ActionOperation<TId, TService>(name) where TService : class
 {
-	internal Func<TService, TId, CancellationToken, ValueTask<object?>>? Call;
+	internal Func<TService, TId, RequestContext, ValueTask<object?>>? Call;
 
 	public ItemAction<TId, TService> Use(Action<TService, TId> call) =>
 		Set((s, id, _) =>
@@ -131,10 +245,22 @@ public sealed class ItemAction<TId, TService>(string name) : ActionOperation<TId
 
 	public ItemAction<TId, TService> Use<TResult>(Func<TService, TId, TResult> call) => Set((s, id, _) => new(call(s, id)));
 
-	public ItemAction<TId, TService> UseAsync<TResult>(Func<TService, TId, CancellationToken, ValueTask<TResult>> call) =>
-		Set(async (s, id, c) => await call(s, id, c).ConfigureAwait(false));
+	public ItemAction<TId, TService> Use(Action<TService, TId, RequestContext> call) =>
+		Set((s, id, r) =>
+		{
+			call(s, id, r);
+			return new(true);
+		});
 
-	private ItemAction<TId, TService> Set(Func<TService, TId, CancellationToken, ValueTask<object?>> call)
+	public ItemAction<TId, TService> Use<TResult>(Func<TService, TId, RequestContext, TResult> call) => Set((s, id, r) => new(call(s, id, r)));
+
+	public ItemAction<TId, TService> UseAsync<TResult>(Func<TService, TId, CancellationToken, ValueTask<TResult>> call) =>
+		Set(async (s, id, r) => await call(s, id, r.Cancellation).ConfigureAwait(false));
+
+	public ItemAction<TId, TService> UseAsync<TResult>(Func<TService, TId, RequestContext, CancellationToken, ValueTask<TResult>> call) =>
+		Set(async (s, id, r) => await call(s, id, r, r.Cancellation).ConfigureAwait(false));
+
+	private ItemAction<TId, TService> Set(Func<TService, TId, RequestContext, ValueTask<object?>> call)
 	{
 		Call = call;
 		return this;
@@ -145,7 +271,7 @@ public sealed class InputAction<TInput, TId, TService>(string name) : ActionOper
 	name
 ), IInputAction<TId, TService> where TInput : class where TService : class
 {
-	private Func<TService, TId, TInput, CancellationToken, ValueTask<object?>>? _call;
+	private Func<TService, TId, TInput, RequestContext, ValueTask<object?>>? _call;
 
 	internal override ParameterInfo InputParameter => BodyShape<TInput>.Parameter;
 
@@ -158,10 +284,23 @@ public sealed class InputAction<TInput, TId, TService>(string name) : ActionOper
 
 	public InputAction<TInput, TId, TService> Use<TResult>(Func<TService, TId, TInput, TResult> call) => Set((s, id, i, _) => new(call(s, id, i)));
 
-	public InputAction<TInput, TId, TService> UseAsync<TResult>(Func<TService, TId, TInput, CancellationToken, ValueTask<TResult>> call) =>
-		Set(async (s, id, i, c) => await call(s, id, i, c).ConfigureAwait(false));
+	public InputAction<TInput, TId, TService> Use(Action<TService, TId, TInput, RequestContext> call) =>
+		Set((s, id, i, r) =>
+		{
+			call(s, id, i, r);
+			return new(true);
+		});
 
-	private InputAction<TInput, TId, TService> Set(Func<TService, TId, TInput, CancellationToken, ValueTask<object?>> call)
+	public InputAction<TInput, TId, TService> Use<TResult>(Func<TService, TId, TInput, RequestContext, TResult> call) =>
+		Set((s, id, i, r) => new(call(s, id, i, r)));
+
+	public InputAction<TInput, TId, TService> UseAsync<TResult>(Func<TService, TId, TInput, CancellationToken, ValueTask<TResult>> call) =>
+		Set(async (s, id, i, r) => await call(s, id, i, r.Cancellation).ConfigureAwait(false));
+
+	public InputAction<TInput, TId, TService> UseAsync<TResult>(Func<TService, TId, TInput, RequestContext, CancellationToken, ValueTask<TResult>> call) =>
+		Set(async (s, id, i, r) => await call(s, id, i, r, r.Cancellation).ConfigureAwait(false));
+
+	private InputAction<TInput, TId, TService> Set(Func<TService, TId, TInput, RequestContext, ValueTask<object?>> call)
 	{
 		_call = call;
 		return this;
@@ -178,12 +317,12 @@ internal interface IInputAction<TId, TService> where TService : class
 
 internal interface IInputRunner<TId, TService> where TService : class
 {
-	Task RunAsync<TInput>(Func<TService, TId, TInput, CancellationToken, ValueTask<object?>> call) where TInput : class;
+	Task RunAsync<TInput>(Func<TService, TId, TInput, RequestContext, ValueTask<object?>> call) where TInput : class;
 }
 
 public sealed class CollectionAction<TId, TService>(string name) : ActionOperation<TId, TService>(name) where TService : class
 {
-	internal Func<TService, CancellationToken, ValueTask<object?>>? Call;
+	internal Func<TService, RequestContext, ValueTask<object?>>? Call;
 	internal override bool OnCollection => true;
 
 	public CollectionAction<TId, TService> Use(Action<TService> call) =>
@@ -195,10 +334,22 @@ public sealed class CollectionAction<TId, TService>(string name) : ActionOperati
 
 	public CollectionAction<TId, TService> Use<TResult>(Func<TService, TResult> call) => Set((s, _) => new(call(s)));
 
-	public CollectionAction<TId, TService> UseAsync<TResult>(Func<TService, CancellationToken, ValueTask<TResult>> call) =>
-		Set(async (s, c) => await call(s, c).ConfigureAwait(false));
+	public CollectionAction<TId, TService> Use(Action<TService, RequestContext> call) =>
+		Set((s, r) =>
+		{
+			call(s, r);
+			return new(true);
+		});
 
-	private CollectionAction<TId, TService> Set(Func<TService, CancellationToken, ValueTask<object?>> call)
+	public CollectionAction<TId, TService> Use<TResult>(Func<TService, RequestContext, TResult> call) => Set((s, r) => new(call(s, r)));
+
+	public CollectionAction<TId, TService> UseAsync<TResult>(Func<TService, CancellationToken, ValueTask<TResult>> call) =>
+		Set(async (s, r) => await call(s, r.Cancellation).ConfigureAwait(false));
+
+	public CollectionAction<TId, TService> UseAsync<TResult>(Func<TService, RequestContext, CancellationToken, ValueTask<TResult>> call) =>
+		Set(async (s, r) => await call(s, r, r.Cancellation).ConfigureAwait(false));
+
+	private CollectionAction<TId, TService> Set(Func<TService, RequestContext, ValueTask<object?>> call)
 	{
 		Call = call;
 		return this;

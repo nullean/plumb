@@ -14,7 +14,7 @@ internal static class DefaultPages
 			_ = page.AppendHtml(model.Button($"{path}/{action}", Markup.Humanize(action)));
 
 		if (model.Items.Count == 0)
-			return page.AppendHtml("<p class=\"empty\">Nothing here yet.</p></main>");
+			return page.AppendHtml("<p class=\"empty\">Nothing here yet.</p>").AppendHtml(NextPage(model.NextPage)).AppendHtml("</main>");
 
 		var columns = view.Fields.Where(f => f.Nested is null).Take(4).ToArray();
 		_ = page.AppendHtml("<table><thead><tr>");
@@ -35,8 +35,10 @@ internal static class DefaultPages
 			}
 			_ = page.AppendHtml("</tr>");
 		}
-		return page.AppendHtml("</tbody></table></main>");
+		return page.AppendHtml("</tbody></table>").AppendHtml(NextPage(model.NextPage)).AppendHtml("</main>");
 	}
+
+	private static HtmlString NextPage(string? link) => new(link is null ? "" : $"<p><a href=\"{Markup.Encode(link)}\" rel=\"next\">Next</a></p>");
 
 	public static IHtmlContent Show<T>(EntityView<T> view, ShowModel<T> model, ModuleOperations operations, string path) where T : class
 	{
