@@ -226,7 +226,8 @@ a browsable page over it is not included.
 - **Warnings** wrap the value as `{ "value": ..., "notices": [...] }`. On net11.0 a status that can do that is
   described as either shape. net10.0 allows one shape per status, so it describes the value alone.
 
-A client posting an action without a body needs no `Content-Type` and no token, also in a host with HTML.
+Posting an action without a body needs no `Content-Type` and no token, also in a host with HTML, from a client or from
+the app's own page.
 
 ## What a request gets
 

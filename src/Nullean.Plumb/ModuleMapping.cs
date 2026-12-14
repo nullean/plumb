@@ -753,7 +753,7 @@ internal sealed class ModuleMapper<T, TId, TService>(
 			{
 				// a JSON body cannot be sent cross-origin without a preflight; anything else a form could send needs the token
 				if (
-					_forms.Length > 0 && HttpMethods.IsPost(context.Request.Method) && !context.Request.HasJsonContentType() && !BareClient(context) &&
+					_forms.Length > 0 && HttpMethods.IsPost(context.Request.Method) && !context.Request.HasJsonContentType() && !NothingToForge(context) &&
 					!await context.RequestServices.GetRequiredService<IAntiforgery>().IsRequestValidAsync(context).ConfigureAwait(false)
 				)
 				{
@@ -780,13 +780,17 @@ internal sealed class ModuleMapper<T, TId, TService>(
 			}
 		};
 
-	// A form always names a content type, and a browser names where any other POST came from (Origin, Sec-Fetch-Site). With
-	// none of those and no body, no page sent this: there is nothing to forge, so a client needs no token and no header.
-	private static bool BareClient(HttpContext context)
+	// A POST with no body and no content type, which no form sends, needs no token when no page elsewhere can have sent it: the
+	// browser says it is this app's own page (Sec-Fetch-Site, which a page cannot set), or it names no page at all, so none did.
+	private static bool NothingToForge(HttpContext context)
 	{
 		var request = context.Request;
-		return string.IsNullOrEmpty(request.ContentType) && request.Headers.Origin.Count == 0 && request.Headers["Sec-Fetch-Site"].Count == 0 &&
-			(request.ContentLength == 0 || context.Features.Get<IHttpRequestBodyDetectionFeature>() is { CanHaveBody: false });
+		if (!string.IsNullOrEmpty(request.ContentType))
+			return false;
+		if (request.ContentLength != 0 && context.Features.Get<IHttpRequestBodyDetectionFeature>() is not { CanHaveBody: false })
+			return false;
+		var site = request.Headers["Sec-Fetch-Site"];
+		return site == "same-origin" || (site.Count == 0 && request.Headers.Origin.Count == 0);
 	}
 
 	private async Task<Bound<TValue>?> Read<TValue>(HttpContext context, IRepresentation representation, TValue? current) where TValue : class

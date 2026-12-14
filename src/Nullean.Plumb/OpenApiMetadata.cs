@@ -111,7 +111,7 @@ internal sealed class DescribedTypes : IJsonTypeInfoResolver
 		);
 		property.IsRequired = true;
 		// only the cursor is ever null
-		property.IsGetNullable = typeof(TValue) == typeof(string);
+		property.IsGetNullable = property.IsSetNullable = typeof(TValue) == typeof(string);
 		return property;
 	}
 }
