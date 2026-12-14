@@ -85,9 +85,24 @@ builder.Services.AddModules().AddHtml().EnhanceWithHtmx();
 ```
 
 - A button that adds, removes or changes the type of a row posts the form and replaces only the form, without a reload.
-- It adds the [validate routes](modules.md#validate-routes).
+- An input asks the server about the form when it changes, and shows what the answer says.
+- It adds the [validate routes](modules.md#validate-routes), which those checks use.
 
 Without the script, or without `EnhanceWithHtmx()`, the same buttons post the form and show the whole page again.
+
+### Checks as you type
+
+A change posts the form to `{action}/_validate?field={name}`. The answer holds messages only, so no input is replaced and
+the focus stays where it is. A message shows for the input that changed, for the others with something in them, and for the
+form as a whole, so an empty input you have not reached yet stays quiet.
+
+The messages come from the page itself, so a form page of your own is answered for the inputs it lays out. Show
+`@f.Errors()` there, or a rule about the whole form has nowhere to show.
+
+A rule the service checks itself, such as a unique name, still shows only on save. `aria-invalid` on an input is what it
+was when the page was written: a live check changes the message, not the input.
+
+To leave one input out: `@f.Input(n => n.Title, attributes: new() { ["hx-post"] = null })`.
 
 ## Attributes of your own
 
