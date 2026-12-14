@@ -18,6 +18,8 @@ public sealed partial record Note
 
 	public bool Archived { get; init; }
 
+	public IReadOnlyList<ChecklistItem> Checklist { get; init; } = [];
+
 	public static readonly ConstraintSet<Note> Rules = Constraints<Note>
 		.Define
 		.Must(
@@ -26,6 +28,16 @@ public sealed partial record Note
 		)
 		.Configure(rule => rule.Named("body-repeats-title"))
 		.Monotonic(n => n.Archived, MonotonicDirection.NonDecreasing, "An archived note stays archived.");
+}
+
+/// <summary>One line of a note's checklist.</summary>
+[Constraints]
+public sealed partial record ChecklistItem
+{
+	[Required(ErrorMessage = "A checklist item needs text.")]
+	public string Text { get; init; } = "";
+
+	public bool Done { get; init; }
 }
 
 /// <summary>The body of the rename action.</summary>

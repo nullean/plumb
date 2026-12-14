@@ -12,21 +12,34 @@ namespace Nullean.Plumb.Html;
 [EditorBrowsable(EditorBrowsableState.Never)]
 public sealed class FormReader(IFormCollection form)
 {
-	private readonly List<Violation> _errors = [];
+	/// <summary>The button that adds or removes a row posts this: <c>add:Lines</c> or <c>remove:Lines:2</c>.</summary>
+	internal const string RowField = "_row";
 
-	public IReadOnlyList<Violation> Errors => _errors;
+	private const int MaxRows = 200;
+
+	private readonly List<Violation> _errors = [];
+	private readonly Dictionary<string, IReadOnlyList<string>> _rows = [];
+	private readonly string? _row = form[RowField] is [{ Length: > 0 } row] ? row : null;
+
+	// the inputs of a row are named by its key and its errors by its position, which differ once a row is removed
+	private string _name = "";
+	private string _path = "";
+
+	/// <summary>What was read, with what could not be.</summary>
+	public FormRead<T> Result<T>(T value) => new(value, _errors) { Rows = _rows, Redisplay = _row is not null };
 
 	// a textarea sends CR LF, which would count double against a length rule and differ from the same text sent as JSON
 	private static string Lines(StringValues values) => values.ToString().Replace("\r\n", "\n");
 
-	public string Text(string name, string current) => form.TryGetValue(name, out var values) ? Lines(values) : current;
+	private bool TryGet(string name, out StringValues values) => form.TryGetValue(_name + name, out values);
 
-	public string? OptionalText(string name, string? current) =>
-		!form.TryGetValue(name, out var values) ? current : Lines(values) is { Length: > 0 } text ? text : null;
+	public string Text(string name, string current) => TryGet(name, out var values) ? Lines(values) : current;
+
+	public string? OptionalText(string name, string? current) => !TryGet(name, out var values) ? current : Lines(values) is { Length: > 0 } text ? text : null;
 
 	public TValue Value<TValue>(string name, TValue current) where TValue : IParsable<TValue>
 	{
-		if (!form.TryGetValue(name, out var values))
+		if (!TryGet(name, out var values))
 			return current;
 		if (TValue.TryParse(values.ToString(), CultureInfo.InvariantCulture, out var value))
 			return value;
@@ -36,7 +49,7 @@ public sealed class FormReader(IFormCollection form)
 
 	public TValue? Optional<TValue>(string name, TValue? current) where TValue : struct, IParsable<TValue>
 	{
-		if (!form.TryGetValue(name, out var values))
+		if (!TryGet(name, out var values))
 			return current;
 		if (values.ToString().Length == 0)
 			return null;
@@ -46,11 +59,11 @@ public sealed class FormReader(IFormCollection form)
 		return current;
 	}
 
-	public bool Flag(string name, bool current) => form.TryGetValue(name, out var values) ? values.Contains("true") || values.Contains("on") : current;
+	public bool Flag(string name, bool current) => TryGet(name, out var values) ? values.Contains("true") || values.Contains("on") : current;
 
 	public TEnum Choice<TEnum>(string name, TEnum current) where TEnum : struct, Enum
 	{
-		if (!form.TryGetValue(name, out var values))
+		if (!TryGet(name, out var values))
 			return current;
 		if (Enum.TryParse<TEnum>(values.ToString(), out var value) && Enum.IsDefined(value))
 			return value;
@@ -59,9 +72,89 @@ public sealed class FormReader(IFormCollection form)
 	}
 
 	public TEnum? OptionalChoice<TEnum>(string name, TEnum? current) where TEnum : struct, Enum =>
-		!form.TryGetValue(name, out var values) ? current : values.ToString().Length == 0 ? null : Choice(name, current ?? default);
+		!TryGet(name, out var values) ? current : values.ToString().Length == 0 ? null : Choice(name, current ?? default);
 
-	private void Invalid(string name) => _errors.Add(Violation.Error(name, "That is not a valid value."));
+	/// <summary>A record inside the value.</summary>
+	public T Record<T>(string name, T? current, Func<T> empty, Func<FormReader, T, T> read) where T : class =>
+		Within(name + ".", name + ".", current ?? empty(), read);
+
+	/// <summary>A record that may be absent: one left blank is null.</summary>
+	public T? OptionalRecord<T>(string name, T? current, Func<T> empty, Func<FormReader, T, T> read) where T : class
+	{
+		var prefix = _name + name + ".";
+		if (!form.Keys.Any(k => k.StartsWith(prefix, StringComparison.Ordinal)))
+			return current;
+		if (Blank(_name + name))
+			return null;
+		var value = Record(name, current, empty, read);
+		return value.Equals(empty()) ? null : value;
+	}
+
+	/// <summary>A collection, one row per item; null when the form did not show it.</summary>
+	public List<T>? Rows<T>(string name, IEnumerable<T>? current, Func<T> empty, Func<FormReader, T, T> read, bool scalar)
+	{
+		var list = _name + name;
+		var add = _row == "add:" + list;
+		if (!form.TryGetValue(list + ".Index", out var posted) && !add)
+			return null;
+
+		var keys = posted.OfType<string>().Where(k => k.Length > 0).Distinct().ToList();
+		if (_row is not null && _row.StartsWith("remove:" + list + ":", StringComparison.Ordinal))
+			_ = keys.Remove(_row[("remove:".Length + list.Length + 1)..]);
+		if (add)
+			keys.Add(NewKey(keys));
+		if (keys.Count > MaxRows)
+		{
+			_errors.Add(Violation.Error(_path + name, $"No more than {MaxRows} rows."));
+			keys.RemoveRange(MaxRows, keys.Count - MaxRows);
+		}
+
+		var stored = current?.ToArray() ?? [];
+		var items = new List<T>();
+		var kept = new List<string>();
+		var separator = scalar ? "" : ".";
+		foreach (var key in keys)
+		{
+			var existing = int.TryParse(key, NumberStyles.None, CultureInfo.InvariantCulture, out var at) && at < stored.Length;
+			// a row someone added and then left alone is not an item
+			if (!existing && _row is null && Blank($"{list}[{key}]"))
+				continue;
+			items.Add(Within($"{name}[{key}]{separator}", $"{name}[{items.Count}]{separator}", existing ? stored[at] : empty(), read));
+			kept.Add(key);
+		}
+		_rows[list] = kept;
+		return items;
+	}
+
+	private static string NewKey(List<string> keys)
+	{
+		var next = keys.Count;
+		while (keys.Contains("n" + next.ToString(CultureInfo.InvariantCulture)))
+			next++;
+		return "n" + next.ToString(CultureInfo.InvariantCulture);
+	}
+
+	private bool Blank(string prefix) =>
+		form
+			.Where(f => f.Key == prefix || f.Key.StartsWith(prefix + ".", StringComparison.Ordinal) || f.Key.StartsWith(prefix + "[", StringComparison.Ordinal))
+			.Where(f => !f.Key.EndsWith(".Index", StringComparison.Ordinal))
+			.All(f => f.Value.All(v => v is null or "" or "false"));
+
+	private T Within<T>(string name, string path, T current, Func<FormReader, T, T> read)
+	{
+		var (outerName, outerPath) = (_name, _path);
+		(_name, _path) = (outerName + name, outerPath + path);
+		try
+		{
+			return read(this, current);
+		}
+		finally
+		{
+			(_name, _path) = (outerName, outerPath);
+		}
+	}
+
+	private void Invalid(string name) => _errors.Add(Violation.Error(_path + name, "That is not a valid value."));
 
 	/// <summary>A value as an input shows it and as this reader reads it back.</summary>
 	public static string? Format(object? value) => value switch

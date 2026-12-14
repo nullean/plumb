@@ -1,0 +1,132 @@
+using System.ComponentModel;
+using Microsoft.AspNetCore.Html;
+
+namespace Nullean.Plumb.Html;
+
+// what rendering a form needs to know wherever it is in the value
+internal sealed record Rendering(IReadOnlyDictionary<string, string[]> Errors, IReadOnlyDictionary<string, IReadOnlyList<string>> Rows, HashSet<string> Placed)
+{
+	public IReadOnlyList<string>? Claim(string path)
+	{
+		_ = Placed.Add(path);
+		return Errors.GetValueOrDefault(path);
+	}
+
+	// the keys the form was posted with, so a row keeps its identity; positions for a value nobody has posted yet
+	public IReadOnlyList<string> Keys(string name, int count) =>
+		Rows.TryGetValue(name, out var keys) && keys.Count == count
+			? keys
+			: [.. Enumerable.Range(0, count).Select(i => i.ToString(System.Globalization.CultureInfo.InvariantCulture))];
+}
+
+/// <summary>A property that is itself made of fields: a record, or a collection. The generator builds these.</summary>
+[EditorBrowsable(EditorBrowsableState.Never)]
+public abstract class NestedField<T>
+{
+	internal abstract IHtmlContent Render(T owner, string name, string path, string label, Rendering context);
+
+	/// <summary>One field further down, for a page that names <c>n =&gt; n.Address.Street</c>.</summary>
+	internal abstract IHtmlContent Descend(T owner, string name, string path, string rest, string? label, InputKind? kind, Rendering context);
+
+	internal abstract string? Display(T owner);
+}
+
+internal static class FieldRendering
+{
+	public static IHtmlContent Render<T>(FieldInfo<T> field, T owner, string namePrefix, string pathPrefix, Rendering context, string? label, InputKind? kind)
+	{
+		var name = namePrefix + field.Name;
+		var path = pathPrefix + field.Name;
+		return field.Nested is { } nested
+			? nested.Render(owner, name, path, label ?? field.Label, context)
+			: Markup.Field(name, label ?? field.Label, kind ?? field.Kind, field.Required, field.Value(owner), field.Options, context.Claim(path));
+	}
+
+	public static IHtmlContent Find<T>(
+		IReadOnlyList<FieldInfo<T>> fields,
+		T owner,
+		string namePrefix,
+		string pathPrefix,
+		string member,
+		string? label,
+		InputKind? kind,
+		Rendering context
+	)
+	{
+		var dot = member.IndexOf('.', StringComparison.Ordinal);
+		var first = dot < 0 ? member : member[..dot];
+		var field = fields.FirstOrDefault(f => f.Name == first) ?? throw new ArgumentException($"'{first}' is not a property a form can edit.");
+		if (dot < 0)
+			return Render(field, owner, namePrefix, pathPrefix, context, label, kind);
+		var nested = field.Nested ?? throw new ArgumentException($"'{first}' has no fields of its own.");
+		return nested.Descend(owner, namePrefix + first, pathPrefix + first, member[(dot + 1)..], label, kind, context);
+	}
+
+	public static string? Display<T>(FieldInfo<T> field, T owner) => field.Nested is { } nested ? nested.Display(owner) : field.Value(owner);
+}
+
+/// <summary>A record inside the value: its own fields, in a group.</summary>
+[EditorBrowsable(EditorBrowsableState.Never)]
+public sealed class ObjectField<T, TChild>(
+	Func<T, TChild?> get,
+	Func<TChild> empty,
+	IReadOnlyList<FieldInfo<TChild>> fields
+) : NestedField<T> where TChild : class
+{
+	internal override IHtmlContent Render(T owner, string name, string path, string label, Rendering context)
+	{
+		var value = get(owner) ?? empty();
+		var group = new HtmlContentBuilder().AppendHtml($"<fieldset id=\"{Markup.Id(name)}\"><legend>{Markup.Encode(label)}</legend>");
+		foreach (var field in fields)
+			_ = group.AppendHtml(FieldRendering.Render(field, value, name + ".", path + ".", context, null, null));
+		return group.AppendHtml(Markup.Messages(context.Claim(path) ?? [])).AppendHtml("</fieldset>");
+	}
+
+	internal override IHtmlContent Descend(T owner, string name, string path, string rest, string? label, InputKind? kind, Rendering context) =>
+		FieldRendering.Find(fields, get(owner) ?? empty(), name + ".", path + ".", rest, label, kind, context);
+
+	internal override string? Display(T owner) =>
+		get(owner) is { } value ? string.Join(", ", fields.Select(f => FieldRendering.Display(f, value)).Where(text => !string.IsNullOrEmpty(text))) : null;
+}
+
+/// <summary>A collection: a row per item, with buttons that add and remove rows.</summary>
+[EditorBrowsable(EditorBrowsableState.Never)]
+public sealed class ListField<T, TItem>(Func<T, IEnumerable<TItem>?> get, IReadOnlyList<FieldInfo<TItem>> fields, bool scalar) : NestedField<T>
+{
+	internal IReadOnlyList<FieldInfo<TItem>> Fields => fields;
+
+	internal bool Scalar => scalar;
+
+	internal TItem[] Items(T owner) => get(owner)?.ToArray() ?? [];
+
+	internal override IHtmlContent Render(T owner, string name, string path, string label, Rendering context)
+	{
+		var items = Items(owner);
+		var keys = context.Keys(name, items.Length);
+		var group = new HtmlContentBuilder().AppendHtml($"<fieldset id=\"{Markup.Id(name)}\"><legend>{Markup.Encode(label)}</legend>").AppendHtml(
+			Markup.RowIndex(name, "")
+		);
+		for (var i = 0; i < items.Length; i++)
+		{
+			var (rowName, rowPath) = ($"{name}[{keys[i]}]", $"{path}[{i}]");
+			var (childName, childPath) = scalar ? (rowName, rowPath) : (rowName + ".", rowPath + ".");
+			_ = group.AppendHtml("<div class=\"row\">").AppendHtml(Markup.RowIndex(name, keys[i]));
+			foreach (var field in fields)
+				_ = group.AppendHtml(FieldRendering.Render(field, items[i], childName, childPath, context, scalar ? $"{label} {i + 1}" : null, null));
+			// a rule about the whole row; a scalar row's own input has already claimed its errors
+			if (!scalar)
+				_ = group.AppendHtml(Markup.Messages(context.Claim(rowPath) ?? []));
+			_ = group.AppendHtml(Markup.RemoveRow(name, keys[i])).AppendHtml("</div>");
+		}
+		return group.AppendHtml(Markup.Messages(context.Claim(path) ?? [])).AppendHtml(Markup.AddRow(name, label)).AppendHtml("</fieldset>");
+	}
+
+	internal override IHtmlContent Descend(T owner, string name, string path, string rest, string? label, InputKind? kind, Rendering context) =>
+		throw new ArgumentException($"'{name}' is a collection: write its rows with f.Rows(n => n.{name}).");
+
+	internal override string? Display(T owner) =>
+		string.Join(
+			scalar ? ", " : "; ",
+			Items(owner).Select(item => string.Join(", ", fields.Select(f => FieldRendering.Display(f, item)).Where(text => !string.IsNullOrEmpty(text))))
+		);
+}

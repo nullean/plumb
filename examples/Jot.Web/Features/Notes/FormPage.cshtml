@@ -1,0 +1,27 @@
+@inherits Slice<FormModel<Note>>
+<main id="main">
+	<h1>@(Model.Form.IsNew ? "New note" : "Edit note")</h1>
+	@using (var f = BeginForm(Model.Form))
+	{
+		@f.Input(n => n.Title)
+		@f.TextArea(n => n.Body)
+		@f.Checkbox(n => n.Archived)
+		<fieldset>
+			<legend>Checklist</legend>
+			@foreach (var row in f.Rows(n => n.Checklist))
+			{
+				<div class="inline">
+					@row.Input(i => i.Text)
+					@row.Checkbox(i => i.Done)
+					@row.Remove()
+				</div>
+			}
+			@f.AddRow(n => n.Checklist, "Add an item")
+		</fieldset>
+		@f.Errors()
+		<p>
+			@f.Submit(Model.Form.IsNew ? "Create" : "Save")
+			<a href="@Model.Form.Cancel">Cancel</a>
+		</p>
+	}
+</main>

@@ -6,6 +6,15 @@
 		<p class="badge">Archived</p>
 	}
 	<p class="note-body">@Model.Item.Body</p>
+	@if (Model.Item.Checklist.Count > 0)
+	{
+		<ul>
+			@foreach (var item in Model.Item.Checklist)
+			{
+				<li>@item.Text @(item.Done ? "(done)" : "")</li>
+			}
+		</ul>
+	}
 	<div class="actions">
 		<a class="btn" href="@NoteRoutes.Edit(Model.Item.Id)">Edit</a>
 		@if (!Model.Item.Archived)

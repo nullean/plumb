@@ -36,7 +36,11 @@ public abstract record Reply<T> where T : class
 }
 
 /// <summary>A body read into a value, or the problem that stopped it. <see cref="Violations"/> are per-field errors found while reading.</summary>
-public sealed record Bound<T>(T? Value, ProblemDetails? Problem, IReadOnlyList<Violation> Violations) where T : class;
+public sealed record Bound<T>(T? Value, ProblemDetails? Problem, IReadOnlyList<Violation> Violations) where T : class
+{
+	/// <summary>The client asked to see the form again (a row added or removed), not to save it: nothing is checked and no service is called.</summary>
+	public bool Redisplay { get; init; }
+}
 
 /// <summary>One way of talking to a client: the media type it answers in, the bodies it can read and how it says what happened.</summary>
 public interface IRepresentation

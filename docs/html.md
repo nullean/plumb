@@ -39,7 +39,7 @@ htmx asked for a part of the page.
 ```html
 @inherits RazorSlice<Page>
 <!DOCTYPE html>
-<html lang="en"><head><title>@Model.Title</title></head><body>@await RenderPartialAsync(Model.Body)</body></html>
+<html lang="en"><head>@Model.Head<title>@Model.Title</title></head><body>@await RenderPartialAsync(Model.Body)</body></html>
 ```
 
 `_ViewImports.cshtml` needs these two lines, or the app does not compile:
@@ -53,5 +53,27 @@ htmx asked for a part of the page.
 
 A rejected post comes back as the form with a 422, each message beside its field. A successful one redirects with a 303.
 Every post that is not JSON needs the antiforgery token, which `BeginForm` and `Model.Button(url, text)` write.
-A field the form did not send keeps the stored value on an edit. v1 edits strings, numbers, booleans, enums, dates and
-times; a property of another type is left off the form with warning `PLMB003`.
+A field the form did not send keeps the stored value on an edit. Forms edit strings, numbers, booleans, enums, dates
+and times, records made of those, and lists and arrays of either. Anything else is left off the form with warning
+`PLMB003`, as is a record inside itself. `[Constraints]` on a nested record puts its errors beside the field, under the
+same path the API reports (`Lines[0].Sku`).
+
+## Nested records and lists
+
+A nested record is a group of fields; a nullable one left blank is null. A list is a row per item with buttons that add
+and remove rows. They post the form and show it again without saving, so they need no JavaScript. A row keeps what the
+form does not show when other rows are removed, and a new row left blank is dropped. Up to 200 rows; `FormOptions`
+limits how many fields a form may post.
+
+In your own page, `f.Input(n => n.Ship.City)` writes one field further down, `f.Input(n => n.Lines)` a whole list, and
+`f.Rows` lets you lay a row out yourself:
+
+```html
+@foreach (var row in f.Rows(o => o.Lines))
+{
+	@row.Input(l => l.Sku)
+	@row.Input(l => l.Count)
+	@row.Remove()
+}
+@f.AddRow(o => o.Lines)
+```
