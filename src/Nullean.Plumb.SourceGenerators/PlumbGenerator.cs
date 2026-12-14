@@ -168,7 +168,7 @@ public sealed class PlumbGenerator : IIncrementalGenerator
 		var values = string.Join(", ", parts.Select((_, i) => $"part{i}"));
 		var writes = string.Join(
 			", ",
-			parts.Select(p => $"global::System.Convert.ToString(key.{Escape(p.Property)}, global::System.Globalization.CultureInfo.InvariantCulture)")
+			parts.Select(p => $"global::System.Convert.ToString(key.{Discovery.Escape(p.Property)}, global::System.Globalization.CultureInfo.InvariantCulture)")
 		);
 		return $"new global::Nullean.Plumb.RouteKey<{id}>(new[] {{ {names} }}, " +
 			$"static (global::System.Collections.Generic.IReadOnlyList<string?> values, out {id} key) => " +
@@ -199,50 +199,23 @@ public sealed class PlumbGenerator : IIncrementalGenerator
 		var visibility = module.Module.DeclaredAccessibility == Accessibility.Public && module.Id.DeclaredAccessibility != Accessibility.Internal
 			? "public"
 			: "internal";
-		var id = Discovery.Full(module.Id);
-		var pattern = Discovery.DeclaredPattern(compilation, module) ?? Discovery.Pattern(module.Entity.Name);
-		var parameters = Discovery.Parameters(pattern);
-		var key = Discovery.IsParsable(module.Id) ? null : Discovery.KeyParts(module.Id);
-
-		// what the path needs before the item's own segments: each parameter of the pattern, from the key where it has it
-		var parents = parameters.Select((name, i) =>
-		{
-			var part = key?.FirstOrDefault(p => string.Equals(p.Name, name, System.StringComparison.OrdinalIgnoreCase));
-			return (Name: name, Type: part is null ? "object" : Discovery.Full(part.Type), Argument: $"parent{i}", part?.Property);
-		}).ToList();
-		var own = key?.Where(p => !parameters.Contains(p.Name, System.StringComparer.OrdinalIgnoreCase)).ToList();
-		var loose = parents.Where(p => p.Property is null).ToList();
-
-		var declared = string.Join(", ", parents.Select(p => $"{p.Type} {p.Argument}"));
-		var passed = string.Join(", ", parents.Select(p => p.Argument));
-		var itemArguments = string.Join(", ", loose.Select(p => $"{p.Type} {p.Argument}").Concat([$"{id} id"]));
-		var itemPassed = string.Join(", ", loose.Select(p => p.Argument).Concat(["id"]));
-		var toList = string.Join(", ", parents.Select(p => p.Property is null ? p.Argument : $"id.{Escape(p.Property)}"));
-		var segments = own is null
-			? " + \"/\" + global::System.Uri.EscapeDataString(id.ToString()!)"
-			: string.Concat(
-				own.Select(
-					p =>
-						$" + \"/\" + global::System.Uri.EscapeDataString(global::System.Convert.ToString(id.{Escape(p.Property)}, global::System.Globalization.CultureInfo.InvariantCulture)!)"
-				)
-			);
-		var list = parents.Aggregate("Base", (path, p) => $"global::Nullean.Plumb.ModuleRoutes.Fill({path}, \"{p.Name}\", {p.Argument})");
+		var shape = new RouteShape(compilation, module);
 
 		var body = new StringBuilder();
 		body.AppendLine($"/// <summary>The typed routes of <see cref=\"{module.Module.Name}\"/>, as the host mapped it.</summary>");
 		body.AppendLine($"{visibility} static class {module.Entity.Name}Routes");
 		body.AppendLine("{");
 		body.AppendLine(
-			$"\tprivate static string Base => global::Nullean.Plumb.ModuleRoutes.Base(typeof({Discovery.Full(module.Module)}), {SymbolDisplay.FormatLiteral(pattern, true)});"
+			$"\tprivate static string Base => global::Nullean.Plumb.ModuleRoutes.Base(typeof({Discovery.Full(module.Module)}), {SymbolDisplay.FormatLiteral(shape.Pattern, true)});"
 		);
-		body.AppendLine($"\tpublic static string List({declared}) => {list};");
-		body.AppendLine($"\tpublic static string New({declared}) => List({passed}) + \"/new\";");
-		body.AppendLine($"\tpublic static string Show({itemArguments}) => List({toList}){segments};");
-		body.AppendLine($"\tpublic static string Edit({itemArguments}) => Show({itemPassed}) + \"/edit\";");
-		body.AppendLine($"\tpublic static string Delete({itemArguments}) => Show({itemPassed}) + \"/delete\";");
+		body.AppendLine($"\tpublic static string List({shape.ParentParameters}) => {shape.List};");
+		body.AppendLine($"\tpublic static string New({shape.ParentParameters}) => List({shape.Parents}) + \"/new\";");
+		body.AppendLine($"\tpublic static string Show({shape.ItemParameters}) => List({shape.ParentsOfItem}){shape.Segments};");
+		body.AppendLine($"\tpublic static string Edit({shape.ItemParameters}) => Show({shape.Item}) + \"/edit\";");
+		body.AppendLine($"\tpublic static string Delete({shape.ItemParameters}) => Show({shape.Item}) + \"/delete\";");
 		var taken = new HashSet<string> { "List", "New", "Show", "Edit", "Delete", "Base" };
 		if (events && taken.Add("Events"))
-			body.AppendLine($"\tpublic static string Events({declared}) => List({passed}) + \"/events\";");
+			body.AppendLine($"\tpublic static string Events({shape.ParentParameters}) => List({shape.Parents}) + \"/events\";");
 		foreach (var action in actions)
 		{
 			var method = string.Concat(action.Name.Split('-').Where(w => w.Length > 0).Select(w => char.ToUpperInvariant(w[0]) + w.Substring(1)));
@@ -250,11 +223,13 @@ public sealed class PlumbGenerator : IIncrementalGenerator
 				continue;
 			body.AppendLine(
 				action.Collection
-					? $"\tpublic static string {method}({declared}) => List({passed}) + \"/{action.Name}\";"
-					: $"\tpublic static string {method}({itemArguments}) => Show({itemPassed}) + \"/{action.Name}\";"
+					? $"\tpublic static string {method}({shape.ParentParameters}) => List({shape.Parents}) + \"/{action.Name}\";"
+					: $"\tpublic static string {method}({shape.ItemParameters}) => Show({shape.Item}) + \"/{action.Name}\";"
 			);
 		}
 		body.AppendLine("}");
+		if (ClientWriter.Wanted(module))
+			body.Append(new ClientWriter(compilation, module, shape).Write(actions, visibility));
 		if (space is null)
 			source.Append(body);
 		else
@@ -271,7 +246,7 @@ public sealed class PlumbGenerator : IIncrementalGenerator
 	// the registration of the code that reads one query record
 	private static string? Binder(SourceProductionContext spc, INamedTypeSymbol query)
 	{
-		var properties = Properties(query).Where(p => !p.IsStatic && p.DeclaredAccessibility == Accessibility.Public && p.Name != "EqualityContract").ToList();
+		var properties = Discovery.PublicProperties(query).ToList();
 		var constructible = query.IsRecord && !query.IsValueType && !query.IsAbstract && query.InstanceConstructors.Any(
 			c => c.Parameters.Length == 0 && c.DeclaredAccessibility == Accessibility.Public
 		) && !properties.Any(p => p.IsRequired);
@@ -287,7 +262,7 @@ public sealed class PlumbGenerator : IIncrementalGenerator
 		{
 			if (QueryRead(property) is { } read)
 			{
-				assignments.Add($"{Escape(property.Name)} = {read}");
+				assignments.Add($"{Discovery.Escape(property.Name)} = {read}");
 				parameters.Add(QueryParameter(property));
 			}
 			else
@@ -321,12 +296,10 @@ public sealed class PlumbGenerator : IIncrementalGenerator
 		return $"{create}Of<{(known ? Discovery.Full(value) : "string")}>({name})";
 	}
 
-	private static string Escape(string name) => SyntaxFacts.GetKeywordKind(name) == SyntaxKind.None ? name : "@" + name;
-
 	private static string? QueryRead(IPropertySymbol property)
 	{
 		var type = property.Type;
-		var current = $"current.{Escape(property.Name)}";
+		var current = $"current.{Discovery.Escape(property.Name)}";
 		var name = $"\"{property.Name}\"";
 		if (type.SpecialType == SpecialType.System_String)
 			return type.NullableAnnotation == NullableAnnotation.Annotated ? $"reader.OptionalText({name}, {current})" : $"reader.Text({name}, {current})";

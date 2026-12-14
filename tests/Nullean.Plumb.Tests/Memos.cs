@@ -53,6 +53,7 @@ public sealed class MemoStore
 	public void Publish() => Published++;
 }
 
+[GenerateClient]
 public sealed class MemosModule : Module<Memo, int, MemoStore>
 {
 	protected override void Configure(ModuleBuilder<Memo, int, MemoStore> f)

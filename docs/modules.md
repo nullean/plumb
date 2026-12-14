@@ -219,6 +219,41 @@ Cookies are not stored, so a replay sets none.
 included: a process that dies mid-request leaves its key claimed. The OpenAPI document does not describe the header or
 these answers.
 
+## A client for another app
+
+```csharp
+[GenerateClient]
+public sealed class NotesModule : Module<Note, Guid, NoteService> { ... }
+```
+
+```csharp
+var http = new HttpClient { BaseAddress = new Uri("https://notes.example/api/") }; // where the modules are mapped
+var notes = new NoteClient(http, AppJson.Default.Options);
+
+var note = await notes.CreateAsync(new Note { Title = "Hello" });
+await notes.RenameAsync(note.Id, new Rename { Title = "Hi" });
+```
+
+`NoteClient` has a method for each operation the module declares, and is trim and NativeAOT safe.
+
+| Declared | Method |
+|---|---|
+| `List` | `ListAsync`: a list, a `Paged<T>` or an `IAsyncEnumerable<T>`, taking the query record if there is one |
+| `Show`, `Update`, `Delete` | null or false when there is no such item |
+| `Version(...)` | `Show`, `Create` and `Update` answer `Versioned<T>`; `Update` and `Delete` take its version |
+| actions | what the call returns, when it returns a value |
+| `Upload`, `Download`, `Events` | take an `HttpContent`, give a `ClientFile`, give an `IAsyncEnumerable<T>` |
+| `.Idempotent()` | an `idempotencyKey` argument |
+
+A refusal throws `ModuleClientException` with the status, the problem and the errors per field. Warnings go to
+`OnNotices`. Credentials, retries and timeouts are the `HttpClient`'s.
+
+The client is written into the module's own assembly, from its `Configure`, so the other app references that assembly
+(and with it the ASP.NET Core shared framework). Keep modules that have a client in a project of their own, as
+`examples/Split` does. Replaced operations, custom routes and `Events.Fragment` are not in the client. A host that also
+serves HTML refuses a `multipart/form-data` or `text/plain` upload without its antiforgery token: send another content
+type.
+
 ## State machines
 
 A `StateMachine<TState, TTrigger>` from Nullean.Entities already says which moves are possible. Map its triggers, and do

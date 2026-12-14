@@ -41,6 +41,7 @@ public sealed class TicketStore
 	public Ticket Move(TicketTrigger trigger, string note = "") => Stored = Stored with { Status = Lifecycle.Fire(Stored.Status, trigger), Note = note };
 }
 
+[GenerateClient]
 public sealed class TicketsModule : Module<Ticket, int, TicketStore>
 {
 	protected override void Configure(ModuleBuilder<Ticket, int, TicketStore> f)

@@ -4,6 +4,7 @@ using Nullean.Plumb;
 
 namespace Jot.Split.Modules.Notes;
 
+[GenerateClient]
 public sealed class NotesModule : Module<Note, Guid, NoteService>
 {
 	protected override void Configure(ModuleBuilder<Note, Guid, NoteService> f)
