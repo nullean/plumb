@@ -29,9 +29,17 @@ internal static class Markup
 		new HtmlString($"<button{Attributes.Write(own, ("class", css), ("type", "submit"))}>{Encode(text)}</button>");
 
 	// what htmx reads goes on the form, which is what posts; the rest on the button
-	public static IHtmlContent Button(CsrfToken csrf, string action, string text, string css, Attributes? own = null, string? region = null) =>
+	public static IHtmlContent Button(
+		CsrfToken csrf,
+		string action,
+		string text,
+		string css,
+		Attributes? own = null,
+		string? region = null,
+		string? at = null
+	) =>
 		new HtmlContentBuilder()
-			.AppendHtml(OpenForm(csrf, action, "inline", own?.Where(htmx: true), htmx: region is null ? null : InPlace.Attributes(action, region)))
+			.AppendHtml(OpenForm(csrf, action, "inline", own?.Where(htmx: true), htmx: region is null ? null : InPlace.Attributes(action, region, at)))
 			.AppendHtml(Submit(text, css, own?.Where(htmx: false)))
 			.AppendHtml("</form>");
 

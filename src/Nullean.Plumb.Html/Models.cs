@@ -51,9 +51,12 @@ public abstract record PageModel(CsrfToken Csrf)
 	/// afterwards.
 	/// </summary>
 	public IHtmlContent Button(string action, string text, string css = "btn", Attributes? attributes = null, string? region = null) =>
-		Markup.Button(Csrf, action, text, css, attributes, Enhanced ? region : null);
+		Markup.Button(Csrf, action, text, css, attributes, Enhanced ? region : null, At);
 
 	internal bool Enhanced { get; init; }
+
+	// the address this page answers, when it is one that can be asked for again
+	internal string? At { get; init; }
 
 	/// <summary>What this user may do here: by each endpoint's authorization and, on an item's page, its When.</summary>
 	public ModuleOperations Allowed { get; init; } = new(false, false, false, [], []);
