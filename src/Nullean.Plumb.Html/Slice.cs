@@ -25,6 +25,8 @@ internal sealed class DefaultLayout(Page page) : RazorSlice
 		WriteLiteral("<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\">");
 		WriteLiteral("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">");
 		WriteHtml(page.Head);
+		if (!Styles.Present(page.Head))
+			WriteHtml(this.PlumbStyles());
 		WriteLiteral("<title>");
 		Write(page.Title);
 		WriteLiteral("</title></head><body>");
