@@ -78,7 +78,7 @@ public class GeneratorTests
 			.And
 			.Contain("public static string RenameNow(int id) => Show(id) + \"/rename-now\";")
 			.And
-			.Contain("public static string Purge() => Base + \"/purge\";")
+			.Contain("public static string Purge() => List() + \"/purge\";")
 			.And
 			.Contain("TryAddScoped<global::App.Features.BlogEntry.Entries>")
 			.And
@@ -552,5 +552,23 @@ public class GeneratorTests
 		);
 
 		run.Ids.Should().Equal("PLMB004");
+	}
+
+	[Test]
+	public async Task A_key_that_routes_cannot_carry_is_reported()
+	{
+		var run = Host.Generate(
+			"""
+			public sealed record Key(int Number, object Other);
+			public sealed record Thing { public Key Id { get; init; } = null!; }
+			public sealed class Things;
+			public sealed class ThingModule : Module<Thing, Key, Things>
+			{
+				protected override void Configure(ModuleBuilder<Thing, Key, Things> f) { }
+			}
+			"""
+		);
+
+		run.Ids.Should().Equal("PLMB010");
 	}
 }

@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.ComponentModel;
+using Microsoft.AspNetCore.Http;
 
 namespace Nullean.Plumb;
 
@@ -14,6 +15,13 @@ public static class ModuleRoutes
 	private static readonly AsyncLocal<ModulePaths?> Current = new();
 
 	public static string Base(Type module, string fallback) => Current.Value?.GetValueOrDefault(module) ?? fallback;
+
+	/// <summary>Puts a value in a path that has a parameter for it, as a module under another record does.</summary>
+	public static string Fill(string path, string name, object value) =>
+		Paths.Fill(
+			path,
+			found => found.Equals(name, StringComparison.OrdinalIgnoreCase) ? Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture) : null
+		);
 
 	internal static void Use(ModulePaths paths) => Current.Value = paths;
 }
@@ -34,6 +42,15 @@ public sealed class ModuleEndpoint(Type module, string basePath, ModuleOperation
 {
 	public Type Module { get; } = module;
 	public string BasePath { get; } = basePath;
+
+	/// <summary>The path of the module in this request: <see cref="BasePath"/> with its parameters filled, after the request's <c>PathBase</c>.</summary>
+	public string Path(HttpContext context) => context.Request.PathBase + Paths.Fill(BasePath, name => context.Request.RouteValues[name]?.ToString());
+
+	/// <summary>The path of one item of the module in this request.</summary>
+	public string? ItemPath(HttpContext context, object item) => Item is { } own ? Path(context) + own(item) : null;
+
+	// an item's own segments after the module's path
+	internal Func<object, string>? Item { get; init; }
 	public ModuleOperations Operations { get; } = operations;
 	internal Dictionary<string, OperationGuard> Guards { get; init; } = [];
 }

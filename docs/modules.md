@@ -144,6 +144,42 @@ A scheme that signs in by redirecting (cookies, OpenID Connect, OAuth) suits a b
 
 `Location` stays on a 401 or 403 for a client that can use it. Routes you map yourself are left alone, and
 `.AllowCookieRedirect()` on an endpoint leaves that one alone too.
+
+## Records under records, and keys of several values
+
+A key can be a record of parsable values. Parts that `Pattern` names come from the parent's path; the rest are the
+item's own segments.
+
+```csharp
+public readonly record struct LineKey(int Order, int Number);
+
+public sealed class LinesModule : Module<OrderLine, LineKey, LineStore>
+{
+	protected override string Pattern => "/orders/{order}/lines";
+
+	protected override void Configure(ModuleBuilder<OrderLine, LineKey, LineStore> f)
+	{
+		f.List.Use((lines, request) => lines.Of(request.Parent<int>("order"))); // GET  /orders/{order}/lines
+		f.Create.Use((lines, line) => lines.Add(line));                        // POST /orders/{order}/lines
+		f.Show.Use((lines, key) => lines.Find(key));                           // GET  /orders/{order}/lines/{number}
+	}
+}
+```
+
+A new record gets `Id.Order` from the path, whatever the body says. A path that does not parse is a 404. Without
+parameters in `Pattern`, `record LockerKey(string Region, int Number)` is `/lockers/{region}/{number}`. The typed routes
+take what the path needs: `OrderLineRoutes.List(7)`, `OrderLineRoutes.Show(new LineKey(7, 2))`.
+
+A parent does not have to be in the key: a module with an `int` id under `/threads/{thread:int}/replies` reads it with
+`request.Parent<int>("thread")`. Plumb then does not check that an item belongs to that parent, so every call of the
+module has to, or one thread's path reads another's reply. A key that includes the parent has no such gap.
+
+Keep `Pattern` a constant, so the typed routes can be written from it. Plumb does not check that a parent exists: refuse
+in the service.
+
+A key that routes cannot carry is the error `PLMB010`: it has to be `IParsable`, or a record whose constructor takes
+only `IParsable` values it has properties for.
+
 ## Retries
 
 ```csharp

@@ -5,7 +5,7 @@ namespace Nullean.Plumb.Html;
 // what a type gets before anyone writes a .cshtml: a fragment, like every page, so the app's layout wraps it
 internal static class DefaultPages
 {
-	public static IHtmlContent List<T>(EntityView<T> view, ListModel<T> model, ModuleOperations operations, string path) where T : class
+	public static IHtmlContent List<T>(EntityView<T> view, ListModel<T> model, ModuleOperations operations, string path, Func<T, string?> link) where T : class
 	{
 		var page = new HtmlContentBuilder().AppendHtml($"<main id=\"main\"><h1>{Markup.Encode(view.Title)}</h1>");
 		if (operations.Create)
@@ -28,9 +28,7 @@ internal static class DefaultPages
 			{
 				var text = Markup.Encode(columns[i].Value(item));
 				// the first column is the way in to the item
-				var cell = i == 0 && view.Id is { } id
-					? $"<a href=\"{Markup.Encode(path)}/{Markup.Encode(id(item))}\">{(text.Length == 0 ? "(untitled)" : text)}</a>"
-					: text;
+				var cell = i == 0 && link(item) is { } href ? $"<a href=\"{Markup.Encode(href)}\">{(text.Length == 0 ? "(untitled)" : text)}</a>" : text;
 				_ = page.AppendHtml($"<td>{cell}</td>");
 			}
 			_ = page.AppendHtml("</tr>");
@@ -40,9 +38,9 @@ internal static class DefaultPages
 
 	private static HtmlString NextPage(string? link) => new(link is null ? "" : $"<p><a href=\"{Markup.Encode(link)}\" rel=\"next\">Next</a></p>");
 
-	public static IHtmlContent Show<T>(EntityView<T> view, ShowModel<T> model, ModuleOperations operations, string path) where T : class
+	public static IHtmlContent Show<T>(EntityView<T> view, ShowModel<T> model, ModuleOperations operations, string path, Func<T, string?> link) where T : class
 	{
-		var item = view.Id is { } id ? $"{path}/{id(model.Item)}" : path;
+		var item = link(model.Item) ?? path;
 		var page = new HtmlContentBuilder().AppendHtml(
 			$"<main id=\"main\"><h1>{Markup.Encode(view.Fields.FirstOrDefault(f => f.Nested is null)?.Value(model.Item) ?? view.Title)}</h1><dl>"
 		);

@@ -111,7 +111,7 @@ public static class Forwarding
 		Func<IServiceProvider, string> destination,
 		Action<ForwardOptions>? configure = null,
 		Action<IEndpointConventionBuilder>? endpoint = null
-	) where T : class where TId : IParsable<TId> where TService : class
+	) where T : class where TId : notnull where TService : class
 	{
 		ArgumentNullException.ThrowIfNull(module);
 		module.Routes(routes =>

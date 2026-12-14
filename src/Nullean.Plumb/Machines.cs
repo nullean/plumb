@@ -1,7 +1,7 @@
 namespace Nullean.Plumb;
 
 /// <summary>Returned by <see cref="ModuleBuilder{T,TId,TService}.Machine{TState,TTrigger}"/>: one action per trigger you map.</summary>
-public sealed class MachineActions<T, TId, TService, TState, TTrigger> where T : class where TId : IParsable<TId> where TService : class where TState : notnull where TTrigger : notnull
+public sealed class MachineActions<T, TId, TService, TState, TTrigger> where T : class where TId : notnull where TService : class where TState : notnull where TTrigger : notnull
 {
 	private readonly ModuleBuilder<T, TId, TService> _module;
 	private readonly StateMachine<TState, TTrigger> _machine;

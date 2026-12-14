@@ -56,8 +56,10 @@ internal sealed class HtmlRepresentation(HtmlViews views, IEnumerable<IHeadConte
 	private async Task Write<T>(HttpContext context, Reply<T> reply, ModuleOperations operations) where T : class
 	{
 		var module = context.GetEndpoint()?.Metadata.GetMetadata<ModuleEndpoint>();
-		var path = context.Request.PathBase + (module?.BasePath ?? "");
+		var path = module?.Path(context) ?? context.Request.PathBase.Value ?? "";
 		var view = views.Find<T>();
+
+		string? Link(T item) => module?.ItemPath(context, item) ?? (view?.Id is { } id ? $"{path}/{id(item)}" : null);
 
 		switch (reply)
 		{
@@ -81,7 +83,7 @@ internal sealed class HtmlRepresentation(HtmlViews views, IEnumerable<IHeadConte
 					};
 					var page = view.ListPage is { } own
 						? await own(model, context).ConfigureAwait(false)
-						: new PageView(new HtmlSlice(DefaultPages.List(view, model, operations, path)), model);
+						: new PageView(new HtmlSlice(DefaultPages.List(view, model, operations, path, Link)), model);
 					await Render(context, view.Title, page, StatusCodes.Status200OK).ConfigureAwait(false);
 					return;
 				}
@@ -90,7 +92,7 @@ internal sealed class HtmlRepresentation(HtmlViews views, IEnumerable<IHeadConte
 					var model = new ShowModel<T>(shown.Item, CsrfToken.For(context)) { Allowed = operations };
 					var page = view.ShowPage is { } own
 						? await own(model, context).ConfigureAwait(false)
-						: new PageView(new HtmlSlice(DefaultPages.Show(view, model, operations, path)), model);
+						: new PageView(new HtmlSlice(DefaultPages.Show(view, model, operations, path, Link)), model);
 					await Render(context, view.Title, page, StatusCodes.Status200OK).ConfigureAwait(false);
 					return;
 				}

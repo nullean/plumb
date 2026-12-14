@@ -41,7 +41,7 @@ public static class ModuleMapping
 		this IEndpointRouteBuilder app,
 		Module<T, TId, TService> module,
 		EntityShape<T, TId> shape
-	) where T : class where TId : IParsable<TId> where TService : class
+	) where T : class where TId : notnull where TService : class
 	{
 		var services = app.ServiceProvider;
 		var representations = services.GetServices<IRepresentation>().OrderBy(r => r.Preference).ToArray();
@@ -66,7 +66,7 @@ internal sealed class ModuleMapper<T, TId, TService>(
 	RouteGroupBuilder group,
 	IRepresentation[] representations,
 	IServiceProvider services
-) where T : class where TId : IParsable<TId> where TService : class
+) where T : class where TId : notnull where TService : class
 {
 	private readonly ModuleBuilder<T, TId, TService> _f = module.Build();
 	private readonly bool _hasStore = services.GetService<IServiceProviderIsService>()?.IsService(typeof(IIdempotencyStore)) ?? true;
@@ -75,6 +75,7 @@ internal sealed class ModuleMapper<T, TId, TService>(
 	private readonly string _tag = typeof(T).Name;
 	private readonly ModulePaths _paths = services.GetRequiredService<ModulePaths>();
 	private readonly DescribedTypes _described = services.GetRequiredService<DescribedTypes>();
+	private readonly ModuleKey<TId> _key = new(shape.Key, module.Pattern, module.GetType());
 
 	public void Map()
 	{
@@ -111,7 +112,8 @@ internal sealed class ModuleMapper<T, TId, TService>(
 				return;
 			var raw = route.RoutePattern.RawText ?? "";
 			var literal = raw.IndexOf('{') is var brace and >= 0 ? raw[..brace] : raw;
-			var at = literal.LastIndexOf(pattern, StringComparison.Ordinal);
+			// a pattern with parameters of its own cannot also be a later segment, so it is looked for in the whole route
+			var at = (pattern.Contains('{', StringComparison.Ordinal) ? raw : literal).LastIndexOf(pattern, StringComparison.Ordinal);
 			var basePath = at < 0 ? pattern : raw[..(at + pattern.Length)];
 			if (endpoint.Metadata.OfType<OperationName>().LastOrDefault() is { } operation && guards.TryGetValue(operation.Name, out var guard))
 			{
@@ -119,7 +121,7 @@ internal sealed class ModuleMapper<T, TId, TService>(
 				guard.Authorize = anonymous ? [] : [.. endpoint.Metadata.OfType<IAuthorizeData>()];
 				guard.Policies = anonymous ? [] : [.. endpoint.Metadata.OfType<AuthorizationPolicy>()];
 			}
-			endpoint.Metadata.Add(new ModuleEndpoint(moduleType, basePath, operations) { Guards = guards });
+			endpoint.Metadata.Add(new ModuleEndpoint(moduleType, basePath, operations) { Guards = guards, Item = item => _key.Item(shape.Id((T)item)) });
 			_paths[moduleType] = basePath;
 		});
 		foreach (var configure in _f.GroupConventions)
@@ -195,10 +197,10 @@ internal sealed class ModuleMapper<T, TId, TService>(
 		Described(
 			_f.Show,
 			"GET",
-			"/{id}",
+			_key.ItemTemplate,
 			Handler(false, async (context, representation) =>
 			{
-				if (!TryId(context, out var id) || await call(Service(context), id, Request(context)).ConfigureAwait(false) is not { } item)
+				if (!_key.TryRead(context, out var id) || await call(Service(context), id, Request(context)).ConfigureAwait(false) is not { } item)
 				{
 					await NotFound(context, representation).ConfigureAwait(false);
 					return;
@@ -235,6 +237,12 @@ internal sealed class ModuleMapper<T, TId, TService>(
 				{
 					if (await Read<T>(context, representation, null).ConfigureAwait(false) is not { } bound)
 						return;
+					if (_key.Parents)
+					{
+						// parsed before this ran, so it can be placed
+						_ = _key.TryPlace(context, shape.Id(bound.Value!), out var placed);
+						bound = bound with { Value = shape.WithId(bound.Value!, placed) };
+					}
 					var target = New(context);
 					if (await Redisplayed(context, representation, bound, bound.Value!, target).ConfigureAwait(false))
 						return;
@@ -256,7 +264,7 @@ internal sealed class ModuleMapper<T, TId, TService>(
 						await NotFound(context, representation).ConfigureAwait(false);
 						return;
 					}
-					var location = $"{ModulePath(context)}/{Segment(shape.Id(created))}";
+					var location = ModulePath(context) + _key.Item(shape.Id(created));
 					Tag(context, created);
 					await representation.WriteAsync(context, new Reply<T>.Created(created, location, [.. violations, .. outcome.Notices])).ConfigureAwait(
 						false
@@ -278,7 +286,7 @@ internal sealed class ModuleMapper<T, TId, TService>(
 
 		var handler = Handler(false, async (context, representation) =>
 		{
-			if (!TryId(context, out var id) || await find(Service(context), id, Request(context)).ConfigureAwait(false) is not { } current)
+			if (!_key.TryRead(context, out var id) || await find(Service(context), id, Request(context)).ConfigureAwait(false) is not { } current)
 			{
 				await NotFound(context, representation).ConfigureAwait(false);
 				return;
@@ -318,7 +326,7 @@ internal sealed class ModuleMapper<T, TId, TService>(
 		Described(
 			_f.Update,
 			"PUT",
-			"/{id}",
+			_key.ItemTemplate,
 			handler,
 			id: true,
 			accepts: BodyShape<T>.Parameter,
@@ -334,10 +342,10 @@ internal sealed class ModuleMapper<T, TId, TService>(
 
 		if (_forms.Length == 0)
 			return;
-		Alias(_f.Update, "/{id}", handler);
-		Page(_f.Update, "/{id}/edit", Handler(true, async (context, representation) =>
+		Alias(_f.Update, _key.ItemTemplate, handler);
+		Page(_f.Update, _key.ItemTemplate + "/edit", Handler(true, async (context, representation) =>
 		{
-			if (!TryId(context, out var id) || await find(Service(context), id, Request(context)).ConfigureAwait(false) is not { } current)
+			if (!_key.TryRead(context, out var id) || await find(Service(context), id, Request(context)).ConfigureAwait(false) is not { } current)
 			{
 				await NotFound(context, representation).ConfigureAwait(false);
 				return;
@@ -355,7 +363,7 @@ internal sealed class ModuleMapper<T, TId, TService>(
 			return;
 		var handler = Handler(false, async (context, representation) =>
 		{
-			if (!TryId(context, out var id))
+			if (!_key.TryRead(context, out var id))
 			{
 				await NotFound(context, representation).ConfigureAwait(false);
 				return;
@@ -388,7 +396,7 @@ internal sealed class ModuleMapper<T, TId, TService>(
 		Described(
 			_f.Delete,
 			"DELETE",
-			"/{id}",
+			_key.ItemTemplate,
 			handler,
 			id: true,
 			accepts: null,
@@ -398,12 +406,12 @@ internal sealed class ModuleMapper<T, TId, TService>(
 		if (_forms.Length == 0)
 			return;
 		// a browser form can only GET and POST
-		Alias(_f.Delete, "/{id}/delete", handler);
+		Alias(_f.Delete, _key.ItemTemplate + "/delete", handler);
 		if (_f.Show.Call is not { } find)
 			return;
-		Page(_f.Delete, "/{id}/delete", Handler(true, async (context, representation) =>
+		Page(_f.Delete, _key.ItemTemplate + "/delete", Handler(true, async (context, representation) =>
 		{
-			if (!TryId(context, out var id) || await find(Service(context), id, Request(context)).ConfigureAwait(false) is not { } current)
+			if (!_key.TryRead(context, out var id) || await find(Service(context), id, Request(context)).ConfigureAwait(false) is not { } current)
 			{
 				await NotFound(context, representation).ConfigureAwait(false);
 				return;
@@ -429,7 +437,7 @@ internal sealed class ModuleMapper<T, TId, TService>(
 			return;
 		}
 		var onCollection = action.OnCollection;
-		var template = onCollection ? "/" + action.Name : "/{id}/" + action.Name;
+		var template = onCollection ? "/" + action.Name : _key.ItemTemplate + "/" + action.Name;
 
 		var once = Once(action);
 		var handler = action switch
@@ -450,7 +458,7 @@ internal sealed class ModuleMapper<T, TId, TService>(
 					false,
 					async (context, representation) =>
 					{
-						if (!TryId(context, out var id))
+						if (!_key.TryRead(context, out var id))
 						{
 							await NotFound(context, representation).ConfigureAwait(false);
 							return;
@@ -490,7 +498,7 @@ internal sealed class ModuleMapper<T, TId, TService>(
 	{
 		public async Task RunAsync<TInput>(Func<TService, TId, TInput, RequestContext, ValueTask<object?>> call) where TInput : class
 		{
-			if (!TryId(context, out var id))
+			if (!mapper._key.TryRead(context, out var id))
 			{
 				await NotFound(context, representation).ConfigureAwait(false);
 				return;
@@ -530,10 +538,10 @@ internal sealed class ModuleMapper<T, TId, TService>(
 	{
 		if (Replaced(download) || download.Call is not { } call)
 			return;
-		_ = Add(download, HttpMethods.Get, "/{id}/" + download.Name, async context =>
+		_ = Add(download, HttpMethods.Get, _key.ItemTemplate + "/" + download.Name, async context =>
 		{
 			if (
-				!TryId(context, out var id) ||
+				!_key.TryRead(context, out var id) ||
 				((download.Allows is not null || download.Policy is not null) && !await AllowedNow(context, download, id).ConfigureAwait(false)) ||
 				await call(Service(context), id, Request(context)).ConfigureAwait(false) is not { } file
 			)
@@ -599,7 +607,7 @@ internal sealed class ModuleMapper<T, TId, TService>(
 			}
 			try
 			{
-				if (!TryId(context, out var id))
+				if (!_key.TryRead(context, out var id))
 				{
 					await NotFound(context, representation).ConfigureAwait(false);
 					return;
@@ -623,7 +631,7 @@ internal sealed class ModuleMapper<T, TId, TService>(
 		Described(
 			upload,
 			"POST",
-			"/{id}/" + upload.Name,
+			_key.ItemTemplate + "/" + upload.Name,
 			Receiving,
 			id: true,
 			accepts: null,
@@ -921,18 +929,14 @@ internal sealed class ModuleMapper<T, TId, TService>(
 
 	private static TService Service(HttpContext context) => context.RequestServices.GetRequiredService<TService>();
 
-	private static bool TryId(HttpContext context, out TId id) => TId.TryParse(context.Request.RouteValues["id"]?.ToString(), null, out id!);
-
-	private static string Segment(TId id) => Uri.EscapeDataString(id?.ToString() ?? "");
-
 	private string ModulePath(HttpContext context) =>
-		context.Request.PathBase + (context.GetEndpoint()?.Metadata.GetMetadata<ModuleEndpoint>()?.BasePath ?? module.Pattern);
+		context.GetEndpoint()?.Metadata.GetMetadata<ModuleEndpoint>()?.Path(context) ?? (context.Request.PathBase + module.Pattern);
 
 	private FormTarget New(HttpContext context) => new(ModulePath(context), ModulePath(context), true);
 
 	private FormTarget Existing(HttpContext context, TId id)
 	{
-		var item = $"{ModulePath(context)}/{Segment(id)}";
+		var item = ModulePath(context) + _key.Item(id);
 		return new FormTarget(item, item, false);
 	}
 
@@ -950,7 +954,7 @@ internal sealed class ModuleMapper<T, TId, TService>(
 
 	private IEndpointConventionBuilder Add(Operation operation, string method, string template, RequestDelegate handler)
 	{
-		var endpoint = group.MapMethods(template, [method], handler);
+		var endpoint = group.MapMethods(template, [method], _key.Parents ? UnderParent(handler) : handler);
 		var name = operation switch
 		{
 			_ when ReferenceEquals(operation, _f.Create) => ModuleRequest.Create,
@@ -965,6 +969,12 @@ internal sealed class ModuleMapper<T, TId, TService>(
 			convention(endpoint);
 		return endpoint;
 	}
+
+	// every route under another record, the item's included, is a 404 when the path's part of the key does not parse
+	private RequestDelegate UnderParent(RequestDelegate handler) =>
+		context => _key.TryPlace(context, default, out _)
+			? handler(context)
+			: Problems.WriteAsync(context, Problems.Of(StatusCodes.Status404NotFound, "Not found."));
 
 	// a page only a browser asks for, or the POST alias of PUT and DELETE: not part of the described API
 	private void Page(Operation operation, string template, RequestDelegate handler) => Undescribed(Add(operation, HttpMethods.Get, template, handler));
@@ -1028,7 +1038,8 @@ internal sealed class ModuleMapper<T, TId, TService>(
 			metadata.Add(new ResponseDescription(typeof(Noticed<T>), answer.Status));
 		}
 		metadata.Add(new ResponseDescription(answer.Type, answer.Status));
-		if (id)
+		// a composite key is described by its route parameters alone
+		if (id && _key.IsId)
 			metadata.Add(new IdDescription(IdParameter()));
 		foreach (var parameter in query ?? [])
 			metadata.Add(new QueryDescription(parameter));

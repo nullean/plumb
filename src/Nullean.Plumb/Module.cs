@@ -6,7 +6,7 @@ namespace Nullean.Plumb;
 /// One vertical slice over a domain record: <see cref="Configure"/> says which service call answers which operation.
 /// Nothing is matched by name, and an operation that is not declared is not mapped.
 /// </summary>
-public abstract class Module<T, TId, TService> where T : class where TId : IParsable<TId> where TService : class
+public abstract class Module<T, TId, TService> where T : class where TId : notnull where TService : class
 {
 	/// <summary>The route the module lives under. The default is the plural of the entity's name: <c>Note</c> is <c>/notes</c>.</summary>
 	protected internal virtual string Pattern => ModuleNames.Pattern(typeof(T).Name);
@@ -28,7 +28,7 @@ public interface IModule
 }
 
 /// <summary>How the framework reads and stamps the id of a record. The generator writes it; it is not something to write by hand.</summary>
-public sealed record EntityShape<T, TId>(Func<T, TId> Id, Func<T, TId, T> WithId);
+public sealed record EntityShape<T, TId>(Func<T, TId> Id, Func<T, TId, T> WithId, RouteKey<TId> Key);
 
 /// <summary>Emitted by the generator, so a host can find the input types of a module declared in another project.</summary>
 [AttributeUsage(AttributeTargets.Assembly, AllowMultiple = true)]
