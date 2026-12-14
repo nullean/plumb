@@ -2,6 +2,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.RegularExpressions;
 using Jot.Domain;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace Nullean.Plumb.Examples.Tests;
@@ -9,10 +10,12 @@ namespace Nullean.Plumb.Examples.Tests;
 /// <summary>One of the example apps, fresh per test (its notes are in memory).</summary>
 public sealed partial class Server<TMarker> : IAsyncDisposable where TMarker : class
 {
-	private readonly WebApplicationFactory<TMarker> _factory = new();
+	private readonly WebApplicationFactory<TMarker> _factory;
 
-	public Server()
+	/// <summary>In Development, a test's default, a frontend is read from its output folder; Production serves the embedded one.</summary>
+	public Server(string environment = "Development")
 	{
+		_factory = new WebApplicationFactory<TMarker>().WithWebHostBuilder(b => b.UseEnvironment(environment));
 		Client = _factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
 	}
 

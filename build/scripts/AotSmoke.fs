@@ -56,6 +56,10 @@ let run (binary: string) =
         expect "the default form page is HTML in the app's layout" (status = HttpStatusCode.OK && body.Contains "<nav>" && body.Contains "name=\"Title\"")
         let token = Regex.Match(body, "name=\"__RequestVerificationToken\" value=\"([^\"]+)\"").Groups[1].Value
 
+        let script = Regex.Match(body, "<script type=\"module\" src=\"([^\"]+)\"").Groups[1].Value
+        let status, _ = send HttpMethod.Get script "*/*" None
+        expect "the page's head loads the embedded frontend" (script.StartsWith "/assets/" && status = HttpStatusCode.OK)
+
         let status, body = send HttpMethod.Post "/notes" "text/html" (form [ "__RequestVerificationToken", token; "Title", "" ])
         expect "a rejected form comes back with its message" (status = HttpStatusCode.UnprocessableEntity && body.Contains "A note needs a title.")
 

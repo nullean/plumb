@@ -25,7 +25,7 @@ public class SplitTests
 	[Test]
 	public async Task The_api_host_serves_its_embedded_frontend()
 	{
-		await using var api = new Server<ApiMarker>();
+		await using var api = new Server<ApiMarker>("Production");
 
 		using var page = await api.Send(HttpMethod.Get, "/new", "text/html");
 		var html = await page.Content.ReadAsStringAsync();

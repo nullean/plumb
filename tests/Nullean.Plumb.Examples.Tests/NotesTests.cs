@@ -31,6 +31,23 @@ public class NotesTests
 	}
 
 	[Test]
+	public async Task A_page_loads_the_built_frontend_out_of_the_assembly()
+	{
+		await using var server = new Server<WebMarker>("Production");
+
+		var page = await server.Page("/notes/new");
+		var script = page.Split("<script type=\"module\" src=\"")[1].Split('"')[0];
+		var style = page.Split("<link rel=\"stylesheet\" href=\"")[1].Split('"')[0];
+		using var js = await server.Send(HttpMethod.Get, script, "*/*");
+		using var css = await server.Send(HttpMethod.Get, style, "text/css");
+
+		page.Should().Contain("<char-count max=\"80\">").And.Contain("hx-boost=\"true\"");
+		js.Content.Headers.ContentType!.MediaType.Should().Be("text/javascript");
+		css.Content.Headers.ContentType!.MediaType.Should().Be("text/css");
+		js.Headers.CacheControl!.ToString().Should().Contain("immutable");
+	}
+
+	[Test]
 	public async Task A_json_client_creates_a_note_and_gets_201_with_Location_and_the_note()
 	{
 		await using var server = Start();

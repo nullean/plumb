@@ -3,7 +3,9 @@
 	<h1>@(Model.Form.IsNew ? "New note" : "Edit note")</h1>
 	@using (var f = BeginForm(Model.Form))
 	{
-		@f.Input(n => n.Title)
+		<char-count max="80">
+			@f.Input(n => n.Title)
+		</char-count>
 		@f.TextArea(n => n.Body)
 		@f.Checkbox(n => n.Archived)
 		<fieldset>

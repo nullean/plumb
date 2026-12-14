@@ -45,6 +45,11 @@ htmx asked for a part of the page.
 @removeTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
 ```
 
+## Scripts and styles
+
+`@Model.Head` carries what htmx needs and whatever is registered as `IHeadContent`.
+[Nullean.Plumb.Assets](https://www.nuget.org/packages/Nullean.Plumb.Assets) registers the tags of a Vite build.
+
 ## Forms
 
 A rejected post comes back as the form with a 422, each message beside its field. A successful one redirects with a 303.

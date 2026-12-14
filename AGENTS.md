@@ -8,7 +8,7 @@ ProblemDetails, OpenAPI), `Nullean.Plumb.Html` (RazorSlices pages, forms, htmx, 
 ## Build and test
 
 `mise install` provides the toolchain: the .NET 11 SDK pinned in `global.json`, plus the net10.0 runtime, and Node for
-the frontend of `examples/Split/Jot.Split.Api`, which a build of the solution builds.
+the frontends of `examples/Jot.Web` and `examples/Split/Jot.Split.Api`, which a build of the solution builds.
 
 ```sh
 mise run build     # clean + compile
@@ -29,7 +29,7 @@ mise run release   # show the release draft; `mise run release publish` releases
 | `src/Nullean.Plumb`, `.Html`, `.Proxy` | the packages (`.Proxy` forwards over YARP), `net10.0;net11.0`, trim/AOT clean |
 | `src/Nullean.Plumb.Assets` | the package and the MSBuild targets (`build/`) that build and embed a frontend |
 | `src/*.SourceGenerators` | `netstandard2.0`, each packed into its package; `Discovery.cs` is compiled into both |
-| `examples/Jot.{Domain,Services,Web}` | one app answering HTML and JSON |
+| `examples/Jot.{Domain,Services,Web}` | one app answering HTML and JSON, its pages enhanced by a Vite build |
 | `examples/Split/` | the same domain as shared modules, an API host with a Vite single-page app, and an HTML host |
 | `tests/` | module behaviour, generator output and diagnostics, the example apps over HTTP (TUnit) |
 
