@@ -85,6 +85,9 @@ module has to, or one thread's path reads another's reply. A key that includes t
 Keep `Pattern` a constant, so the typed routes can be written from it. Plumb does not check that a parent exists: refuse
 in the service.
 
+A key that routes cannot carry is the error `PLMB010`: it has to be `IParsable`, or a record whose constructor takes
+only `IParsable` values it has properties for.
+
 ## Retries
 
 ```csharp
