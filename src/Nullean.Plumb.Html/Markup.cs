@@ -8,9 +8,16 @@ internal static class Markup
 {
 	public static string Encode(string? value) => HtmlEncoder.Default.Encode(value ?? "");
 
-	public static IHtmlContent OpenForm(CsrfToken csrf, string action, string css, Attributes? own = null, string? id = null) =>
+	public static IHtmlContent OpenForm(
+		CsrfToken csrf,
+		string action,
+		string css,
+		Attributes? own = null,
+		string? id = null,
+		(string, string?)[]? htmx = null
+	) =>
 		new HtmlString(
-			$"<form{Attributes.Write(own, ("class", css), ("id", id), ("method", "post"), ("action", action))}>" +
+			$"<form{Attributes.Write(own, [("class", css), ("id", id), ("method", "post"), ("action", action), .. htmx ?? []])}>" +
 				$"<input type=\"hidden\" name=\"{Encode(csrf.FieldName)}\" value=\"{Encode(csrf.Value)}\">"
 		);
 
@@ -22,9 +29,9 @@ internal static class Markup
 		new HtmlString($"<button{Attributes.Write(own, ("class", css), ("type", "submit"))}>{Encode(text)}</button>");
 
 	// what htmx reads goes on the form, which is what posts; the rest on the button
-	public static IHtmlContent Button(CsrfToken csrf, string action, string text, string css, Attributes? own = null) =>
+	public static IHtmlContent Button(CsrfToken csrf, string action, string text, string css, Attributes? own = null, string? region = null) =>
 		new HtmlContentBuilder()
-			.AppendHtml(OpenForm(csrf, action, "inline", own?.Where(htmx: true)))
+			.AppendHtml(OpenForm(csrf, action, "inline", own?.Where(htmx: true), htmx: region is null ? null : InPlace.Attributes(action, region)))
 			.AppendHtml(Submit(text, css, own?.Where(htmx: false)))
 			.AppendHtml("</form>");
 
@@ -37,6 +44,16 @@ internal static class Markup
 
 	public static IHtmlContent Group(string id, IEnumerable<string> messages) =>
 		new HtmlContentBuilder().AppendHtml($"<div id=\"{Encode(id)}\" class=\"form-errors\">").AppendHtml(Messages(messages)).AppendHtml("</div>");
+
+	// where messages go when htmx answers a button: always there, to be swapped out of band
+	public static IHtmlContent NoticeArea(IHtmlContent content, bool outOfBand) =>
+		new HtmlContentBuilder()
+			.AppendHtml(outOfBand ? "<div id=\"plumb-notices\" hx-swap-oob=\"true\">" : "<div id=\"plumb-notices\">")
+			.AppendHtml(content)
+			.AppendHtml("</div>");
+
+	public static IHtmlContent Refusals(IEnumerable<string> messages) =>
+		new HtmlString($"<div class=\"notices notices-error\" role=\"alert\">{string.Concat(messages.Select(m => $"<p>{Encode(m)}</p>"))}</div>");
 
 	public static IHtmlContent Notices(IReadOnlyList<string> messages) =>
 		new HtmlString(messages.Count == 0 ? "" : $"<div class=\"notices\" role=\"status\">{string.Concat(messages.Select(m => $"<p>{Encode(m)}</p>"))}</div>");

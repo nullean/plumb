@@ -142,7 +142,7 @@ public class HtmxTests
 
 	// what htmx sends when an input of the form at that path changes
 	private static Task<HttpResponseMessage> Live(Host host, string path, string field, params (string, string)[] fields) =>
-		host.Post($"{path}/_validate?field={Uri.EscapeDataString(field)}", path + "/edit", htmx: true, fields);
+		host.Post($"{path}/_validate?field={Uri.EscapeDataString(field)}", path + "/edit", new Dictionary<string, string> { ["HX-Request"] = "true" }, fields);
 
 	[Test]
 	public async Task An_input_asks_when_it_changes()

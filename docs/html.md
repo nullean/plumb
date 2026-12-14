@@ -104,6 +104,26 @@ was when the page was written: a live check changes the message, not the input.
 
 To leave one input out: `@f.Input(n => n.Title, attributes: new() { ["hx-post"] = null })`.
 
+### Actions in place
+
+Name the element a button is about, by its id, and it acts without leaving the page:
+
+```html
+<tr id="note-@note.Id">
+	<td>@note.Title</td>
+	<td>@Model.Button(NoteRoutes.Archive(note.Id), "Archive", region: $"note-{note.Id}")</td>
+</tr>
+```
+
+The button posts, is answered with the page it is on, and only that element is replaced. An element that is no longer on
+the page, such as the row of a deleted note, goes away. The buttons of a default show page do this with `main`.
+
+A refusal replaces nothing. Its messages show in `<div id="plumb-notices">`, as do the warnings of a change. Plumb writes
+that element where a layout says `@this.PlumbNotices()`, and otherwise at the top of the page. A layout declared by the
+page itself (`IUsesLayout`) has to say it.
+
+Without htmx the button posts and follows the redirect as before.
+
 ## Attributes of your own
 
 Every helper that writes an element takes `attributes`: `Input`, `TextArea`, `Select`, `Checkbox`, `Submit`, `Remove`,

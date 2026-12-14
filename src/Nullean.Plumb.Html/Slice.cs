@@ -28,6 +28,9 @@ internal sealed class DefaultLayout(Page page) : RazorSlice
 		WriteLiteral("<title>");
 		Write(page.Title);
 		WriteLiteral("</title></head><body>");
+		// ahead of the page, so swapping a part of the page leaves it
+		if (HttpContext?.RequestServices.GetService<HtmxOptions>() is not null)
+			WriteHtml(this.PlumbNotices());
 		_ = await RenderPartialAsync(page.Body).ConfigureAwait(false);
 		WriteLiteral("</body></html>");
 	}

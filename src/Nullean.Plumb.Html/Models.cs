@@ -45,9 +45,15 @@ public sealed record Page(string Title, RazorSlice Body)
 
 public abstract record PageModel(CsrfToken Csrf)
 {
-	/// <summary>A button that posts to <paramref name="action"/>: how a page offers Delete or an action.</summary>
-	public IHtmlContent Button(string action, string text, string css = "btn", Attributes? attributes = null) =>
-		Markup.Button(Csrf, action, text, css, attributes);
+	/// <summary>
+	/// A button that posts to <paramref name="action"/>: how a page offers Delete or an action. With <c>EnhanceWithHtmx()</c>, name a
+	/// <paramref name="region"/> by its id and the button acts in place: only that element is replaced, with what it is on this page
+	/// afterwards.
+	/// </summary>
+	public IHtmlContent Button(string action, string text, string css = "btn", Attributes? attributes = null, string? region = null) =>
+		Markup.Button(Csrf, action, text, css, attributes, Enhanced ? region : null);
+
+	internal bool Enhanced { get; init; }
 
 	/// <summary>What this user may do here: by each endpoint's authorization and, on an item's page, its When.</summary>
 	public ModuleOperations Allowed { get; init; } = new(false, false, false, [], []);

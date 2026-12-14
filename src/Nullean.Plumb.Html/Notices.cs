@@ -10,6 +10,7 @@ namespace Nullean.Plumb.Html;
 internal static class Notices
 {
 	private static readonly object Key = new();
+	private static readonly object Placed = new();
 
 	public static bool Any(HttpContext context) => context.Items.ContainsKey(Key);
 
@@ -22,7 +23,25 @@ internal static class Notices
 		groups.Add(messages);
 	}
 
+	/// <summary>
+	/// With htmx the messages sit in an element a later answer can fill, and there is one of it however many ask.
+	/// </summary>
 	public static IHtmlContent Take(HttpContext context)
+	{
+		if (context.RequestServices.GetService<HtmxOptions>() is null)
+			return Waiting(context);
+		var fragment = context.Request.Headers.ContainsKey("HX-Request") && !context.Request.Headers.ContainsKey("HX-Boosted");
+		var stays = InPlace.Asked(context);
+		// any other fragment goes into a page that has the element already
+		if (fragment && !stays)
+			return Waiting(context);
+		if (context.Items.ContainsKey(Placed))
+			return HtmlString.Empty;
+		context.Items[Placed] = true;
+		return Markup.NoticeArea(Waiting(context), outOfBand: stays);
+	}
+
+	private static IHtmlContent Waiting(HttpContext context)
 	{
 		if (context.Items[Key] is not List<IReadOnlyList<string>> groups)
 			return HtmlString.Empty;

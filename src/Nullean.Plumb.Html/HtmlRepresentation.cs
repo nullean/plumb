@@ -72,6 +72,9 @@ internal sealed class HtmlRepresentation(HtmlViews views, IEnumerable<IHeadConte
 
 		string? Link(T item) => module?.ItemPath(context, item) ?? (view?.Id is { } id ? $"{path}/{id(item)}" : null);
 
+		if (htmx is not null && InPlace.Asked(context) && await InPlaceReply(context, reply).ConfigureAwait(false))
+			return;
+
 		switch (reply)
 		{
 			case Reply<T>.Created created:
@@ -90,6 +93,7 @@ internal sealed class HtmlRepresentation(HtmlViews views, IEnumerable<IHeadConte
 					var model = new ListModel<T>(listed.Items, CsrfToken.For(context))
 					{
 						Allowed = operations,
+						Enhanced = htmx is not null,
 						NextPage = listed.Next is { } next ? NextPage(context.Request, next) : null
 					};
 					var page = view.ListPage is { } own
@@ -100,7 +104,7 @@ internal sealed class HtmlRepresentation(HtmlViews views, IEnumerable<IHeadConte
 				}
 			case Reply<T>.Shown shown when view is not null:
 				{
-					var model = new ShowModel<T>(shown.Item, CsrfToken.For(context)) { Allowed = operations };
+					var model = new ShowModel<T>(shown.Item, CsrfToken.For(context)) { Allowed = operations, Enhanced = htmx is not null };
 					var page = view.ShowPage is { } own
 						? await own(model, context).ConfigureAwait(false)
 						: new PageView(new HtmlSlice(DefaultPages.Show(view, model, operations, path, Link)), model);
@@ -158,6 +162,51 @@ internal sealed class HtmlRepresentation(HtmlViews views, IEnumerable<IHeadConte
 		}
 	}
 
+	// what a button that acts in place is answered with when the answer is not just another page
+	private static async ValueTask<bool> InPlaceReply<T>(HttpContext context, Reply<T> reply) where T : class
+	{
+		var back = InPlace.Back(context.Request);
+		switch (reply)
+		{
+			case Reply<T>.Changed changed when back is not null:
+				Flash.Set(context, Warnings(changed.Notices));
+				SeeOther(context, back);
+				return true;
+			case Reply<T>.Removed removed when back is not null:
+				if (InPlace.Gone(context.Request, back))
+					context.Response.Headers["HX-Redirect"] = removed.Location;
+				else
+					SeeOther(context, back);
+				return true;
+			case Reply<T>.Rejected rejected:
+				await Refuse(
+					context,
+					Problems.Status(rejected.Violations, StatusCodes.Status422UnprocessableEntity),
+					rejected.Violations.Where(v => v.Severity == Severity.Error).Select(v => v.Message)
+				).ConfigureAwait(false);
+				return true;
+			case Reply<T>.Failed failed:
+				await Refuse(context, failed.Problem.Status, [failed.Problem.Detail ?? failed.Problem.Title ?? "Something went wrong."]).ConfigureAwait(false);
+				return true;
+			default:
+				return false;
+		}
+	}
+
+	// nothing is replaced: an error page would take the region's place. htmx only reads an answer it would swap, so one it would not is a 422
+	private static Task Refuse(HttpContext context, int? status, IEnumerable<string> messages)
+	{
+		context.Response.StatusCode = status is StatusCodes.Status409Conflict or StatusCodes.Status412PreconditionFailed
+			? status.Value
+			: StatusCodes.Status422UnprocessableEntity;
+		context.Response.Headers["HX-Reswap"] = "none";
+		context.Response.Headers.Append("Vary", "HX-Request");
+		context.Response.ContentType = "text/html; charset=utf-8";
+		using var text = new StringWriter(CultureInfo.InvariantCulture);
+		Markup.NoticeArea(Markup.Refusals(messages), outOfBand: true).WriteTo(text, System.Text.Encodings.Web.HtmlEncoder.Default);
+		return context.Response.WriteAsync(text.ToString(), context.RequestAborted);
+	}
+
 	private async Task Form<T>(
 		HttpContext context,
 		EntityView<T> view,
@@ -187,7 +236,7 @@ internal sealed class HtmlRepresentation(HtmlViews views, IEnumerable<IHeadConte
 		var shape = new Form<T>(value, errors, target, view.Fields, csrf);
 		if (context.Items[RowKeys] is IReadOnlyDictionary<string, IReadOnlyList<string>> rows)
 			shape = shape with { Rows = rows };
-		var model = new FormModel<T>(shape, csrf);
+		var model = new FormModel<T>(shape, csrf) { Enhanced = htmx is not null };
 		return view.FormPage is { } own
 			? await own(model, context).ConfigureAwait(false)
 			: new PageView(new HtmlSlice(DefaultPages.Form(model, htmx is null ? null : new FormEnhancement(target.Action))), model);

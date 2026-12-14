@@ -50,7 +50,7 @@ internal static class DefaultPages
 		if (operations.Update)
 			_ = page.AppendHtml($"<a class=\"btn\" href=\"{Markup.Encode(item)}/edit\">Edit</a>");
 		foreach (var action in operations.ItemActions)
-			_ = page.AppendHtml(model.Button($"{item}/{action}", Markup.Humanize(action)));
+			_ = page.AppendHtml(model.Button($"{item}/{action}", Markup.Humanize(action), region: "main"));
 		if (operations.Delete)
 			_ = page.AppendHtml($"<a class=\"btn btn-danger\" href=\"{Markup.Encode(item)}/delete\">Delete</a>");
 		return page.AppendHtml($"<a href=\"{Markup.Encode(path)}\">All</a></div></main>");
