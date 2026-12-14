@@ -11,6 +11,7 @@ namespace Nullean.Plumb.Tests;
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, UseStringEnumConverter = true)]
 [JsonSerializable(typeof(Widget))]
 [JsonSerializable(typeof(Tag))]
+[JsonSerializable(typeof(Order))]
 [JsonSerializable(typeof(IReadOnlyList<Widget>))]
 internal sealed partial class TestJson : JsonSerializerContext;
 
@@ -21,12 +22,15 @@ public sealed partial class Host(WebApplication app) : IAsyncDisposable
 
 	public WidgetService Widgets => app.Services.GetRequiredService<WidgetService>();
 
+	public OrderStore Orders => app.Services.GetRequiredService<OrderStore>();
+
 	public static async Task<Host> Start(bool json = true, bool html = true, string prefix = "")
 	{
 		var builder = WebApplication.CreateBuilder();
 		builder.WebHost.UseTestServer();
 		builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.TypeInfoResolver = TestJson.Default);
 		builder.Services.AddSingleton<WidgetService>();
+		builder.Services.AddSingleton<OrderStore>();
 		var modules = builder.Services.AddModules();
 		if (json)
 			_ = modules.AddJson();

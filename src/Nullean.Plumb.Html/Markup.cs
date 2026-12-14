@@ -26,7 +26,21 @@ internal static class Markup
 		new HtmlString(messages.Count == 0 ? "" : $"<div class=\"notices\" role=\"status\">{string.Concat(messages.Select(m => $"<p>{Encode(m)}</p>"))}</div>");
 
 	/// <summary><c>Lines.Sku</c> is <c>lines-sku</c>.</summary>
-	public static string Id(string name) => name.ToLowerInvariant().Replace('.', '-');
+	public static string Id(string name) => name.ToLowerInvariant().Replace('.', '-').Replace('[', '-').Replace("]", "");
+
+	// Enter in a text box presses a form's first submit button, which must not be one that removes a row
+	public static IHtmlContent DefaultSubmit { get; } = new HtmlString("<button type=\"submit\" hidden tabindex=\"-1\"></button>");
+
+	// says which rows the form holds; the empty one says the collection was on the form at all, so removing every row is not "not sent"
+	public static IHtmlContent RowIndex(string list, string key) =>
+		new HtmlString($"<input type=\"hidden\" name=\"{Encode(list)}.Index\" value=\"{Encode(key)}\">");
+
+	public static IHtmlContent RemoveRow(string list, string key, string text = "Remove") => Row($"remove:{list}:{key}", text);
+
+	public static IHtmlContent AddRow(string list, string label) => Row($"add:{list}", $"Add to {label.ToLowerInvariant()}");
+
+	private static HtmlString Row(string value, string text) =>
+		new($"<button class=\"btn\" type=\"submit\" name=\"{FormReader.RowField}\" value=\"{Encode(value)}\" formnovalidate>{Encode(text)}</button>");
 
 	public static IHtmlContent Field(
 		string name,

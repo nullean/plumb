@@ -15,6 +15,9 @@ public sealed record Form<T>(
 	public bool IsNew => Target.IsNew;
 	public string Action => Target.Action;
 	public string Cancel => Target.Cancel;
+
+	/// <summary>The row keys a collection was posted with, so its rows keep their identity when the form is shown again.</summary>
+	public IReadOnlyDictionary<string, IReadOnlyList<string>> Rows { get; init; } = new Dictionary<string, IReadOnlyList<string>>();
 }
 
 /// <summary>Turns the text of a lambda, <c>n =&gt; n.Title</c>, into the member it selects.</summary>
@@ -30,7 +33,7 @@ public static class MemberPath
 		if (parameter.Length == 0 || !body.StartsWith(parameter + ".", StringComparison.Ordinal))
 			throw Refused(lambdaText);
 		var path = body[(parameter.Length + 1)..].Replace("?.", ".").Replace("!", "");
-		if (path.Length == 0 || !path.All(c => char.IsLetterOrDigit(c) || c == '_'))
+		if (path.Split('.').Any(part => part.Length == 0 || !part.All(c => char.IsLetterOrDigit(c) || c == '_')))
 			throw Refused(lambdaText);
 		return path;
 	}
@@ -40,9 +43,36 @@ public static class MemberPath
 }
 
 /// <summary>The inside of a <c>&lt;form&gt;</c>: fields made from the properties they edit. Disposing it writes the closing tag.</summary>
-public sealed class FormScope<T>(Form<T> form, Action close) : IDisposable where T : class
+public class FormScope<T> : IDisposable where T : class
 {
-	private readonly HashSet<string> _placed = [];
+	private readonly Action _close;
+	private readonly Action<IHtmlContent> _write;
+	private readonly T _value;
+	private readonly IReadOnlyList<FieldInfo<T>> _fields;
+	private readonly string _name;
+	private readonly string _path;
+	private protected readonly FormContext Context;
+
+	internal FormScope(Form<T> form, Action<IHtmlContent> write, Action close) : this(
+			form.Value,
+			form.Fields,
+			"",
+			"",
+			new FormContext(form.IsNew, new Rendering(form.Errors, form.Rows, [])),
+			write,
+			close
+		)
+	{ }
+
+	private protected FormScope(
+		T value,
+		IReadOnlyList<FieldInfo<T>> fields,
+		string name,
+		string path,
+		FormContext context,
+		Action<IHtmlContent> write,
+		Action close
+	) => (_value, _fields, _name, _path, Context, _write, _close) = (value, fields, name, path, context, write, close);
 
 	// the lambda is never called: its text names the property (CallerArgumentExpression), and its type makes a rename a compile error
 #pragma warning disable IDE0060
@@ -57,34 +87,95 @@ public sealed class FormScope<T>(Form<T> form, Action close) : IDisposable where
 
 	public IHtmlContent Checkbox<TValue>(Func<T, TValue> select, string? label = null, [CallerArgumentExpression(nameof(select))] string? expression = null) =>
 		Field(expression, label, InputKind.Checkbox);
+
+	/// <summary>
+	/// The rows of a collection, to lay out yourself: <c>@foreach (var row in f.Rows(n =&gt; n.Lines)) { @row.Input(l =&gt; l.Sku) @row.Remove() }</c>,
+	/// then <c>@f.AddRow(n =&gt; n.Lines)</c>.
+	/// </summary>
+	public IEnumerable<RowScope<TItem>> Rows<TItem>(
+		Func<T, IEnumerable<TItem>?> select,
+		[CallerArgumentExpression(nameof(select))] string? expression = null
+	) where TItem : class
+	{
+		var (list, name, path) = List<TItem>(expression);
+		if (list.Scalar)
+			throw new ArgumentException($"'{name}' is a list of values: f.Input(n => n.{name}) writes it whole.");
+		_ = Context.Rendering.Placed.Add(path);
+		var items = list.Items(_value);
+		var keys = Context.Rendering.Keys(name, items.Length);
+		_write(Markup.RowIndex(name, ""));
+		for (var i = 0; i < items.Length; i++)
+		{
+			_write(Markup.RowIndex(name, keys[i]));
+			var row = $"{path}[{i}]";
+			yield return new RowScope<TItem>(items[i], list.Fields, name, keys[i], row, Context, _write);
+		}
+	}
+
+	/// <summary>The button that adds a row to a collection written with <see cref="Rows{TItem}"/>.</summary>
+	public IHtmlContent AddRow<TItem>(
+		Func<T, IEnumerable<TItem>?> select,
+		string? text = null,
+		[CallerArgumentExpression(nameof(select))] string? expression = null
+	)
+	{
+		var (_, name, _) = List<TItem>(expression);
+		return Markup.AddRow(name, text ?? Markup.Humanize(name));
+	}
 #pragma warning restore IDE0060
 
 	/// <summary>Every field the type has, for a form that lists none itself.</summary>
 	public IHtmlContent Fields()
 	{
 		var all = new HtmlContentBuilder();
-		foreach (var field in form.Fields)
-			all.AppendHtml(Render(field, field.Label, field.Kind));
+		foreach (var field in _fields)
+			_ = all.AppendHtml(FieldRendering.Render(field, _value, _name, _path, Context.Rendering, null, null));
 		return all;
 	}
 
 	/// <summary>The messages no field claimed: rules about the whole value. Call it after the fields, or it claims them all.</summary>
-	public IHtmlContent Errors() => Markup.Messages(form.Errors.Where(e => !_placed.Contains(e.Key)).SelectMany(e => e.Value));
+	public IHtmlContent Errors() => Markup.Messages(Context.Rendering.Errors.Where(e => !Context.Rendering.Placed.Contains(e.Key)).SelectMany(e => e.Value));
 
 	public IHtmlContent Submit(string text, string css = "btn") => Markup.Submit(text, css);
 
-	public void Dispose() => close();
-
-	private IHtmlContent Field(string? expression, string? label, InputKind? kind)
+	public void Dispose()
 	{
-		var name = MemberPath.Of(expression);
-		var field = form.Fields.FirstOrDefault(f => f.Name == name) ?? throw new ArgumentException($"'{name}' is not a property a form can edit.");
-		return Render(field, label ?? field.Label, kind ?? field.Kind);
+		_close();
+		GC.SuppressFinalize(this);
 	}
 
-	private IHtmlContent Render(FieldInfo<T> field, string label, InputKind kind)
+	private IHtmlContent Field(string? expression, string? label, InputKind? kind) =>
+		FieldRendering.Find(_fields, _value, _name, _path, MemberPath.Of(expression), label, kind, Context.Rendering);
+
+	private (ListField<T, TItem> List, string Name, string Path) List<TItem>(string? expression)
 	{
-		_ = _placed.Add(field.Name);
-		return Markup.Field(field.Name, label, kind, field.Required, field.Value(form.Value), field.Options, form.Errors.GetValueOrDefault(field.Name));
+		var member = MemberPath.Of(expression);
+		return _fields.FirstOrDefault(f => f.Name == member)?.Nested is ListField<T, TItem> list
+			? (list, _name + member, _path + member)
+			: throw new ArgumentException($"'{member}' is not a collection a form can edit.");
 	}
+}
+
+// what a form and its rows share
+internal sealed record FormContext(bool IsNew, Rendering Rendering);
+
+/// <summary>One row of a collection: the same field helpers, over the item.</summary>
+public sealed class RowScope<TItem> : FormScope<TItem> where TItem : class
+{
+	private readonly string _list;
+	private readonly string _key;
+
+	internal RowScope(
+		TItem item,
+		IReadOnlyList<FieldInfo<TItem>> fields,
+		string list,
+		string key,
+		string path,
+		FormContext context,
+		Action<IHtmlContent> write
+	) : base(item, fields, $"{list}[{key}].", path + ".", context, write, static () =>
+		{ }) => (_list, _key) = (list, key);
+
+	/// <summary>The button that removes this row.</summary>
+	public IHtmlContent Remove(string text = "Remove") => Markup.RemoveRow(_list, _key, text);
 }

@@ -17,10 +17,23 @@ internal sealed class HtmlRepresentation(HtmlViews views) : IRepresentation
 	{
 		if (views.Find<T>() is not { } view)
 			return new Bound<T>(null, Problems.Of(StatusCodes.Status415UnsupportedMediaType, "This route does not read forms."), []);
-		var form = await context.Request.ReadFormAsync(context.RequestAborted).ConfigureAwait(false);
+		IFormCollection form;
+		try
+		{
+			form = await context.Request.ReadFormAsync(context.RequestAborted).ConfigureAwait(false);
+		}
+		catch (InvalidDataException)
+		{
+			// past FormOptions' limits: too many fields, or one too large
+			return new Bound<T>(null, Problems.BadRequest("The form is too large.", null), []);
+		}
 		var read = view.Read(current ?? view.Empty(), form);
-		return new Bound<T>(read.Value, null, read.Errors);
+		context.Items[RowKeys] = read.Rows;
+		return new Bound<T>(read.Value, null, read.Errors) { Redisplay = read.Redisplay };
 	}
+
+	// from reading a form to showing it again, within one request
+	private static readonly object RowKeys = new();
 
 	public Task WriteAsync<T>(HttpContext context, Reply<T> reply) where T : class
 	{
@@ -85,7 +98,10 @@ internal sealed class HtmlRepresentation(HtmlViews views) : IRepresentation
 			.GroupBy(v => v.Member ?? v.ConstraintId ?? "")
 			.ToDictionary(g => g.Key, g => g.Select(v => v.Message).ToArray());
 		var csrf = CsrfToken.For(context);
-		var model = new FormModel<T>(new Form<T>(value, errors, target, view.Fields, csrf), csrf);
+		var shape = new Form<T>(value, errors, target, view.Fields, csrf);
+		if (context.Items[RowKeys] is IReadOnlyDictionary<string, IReadOnlyList<string>> rows)
+			shape = shape with { Rows = rows };
+		var model = new FormModel<T>(shape, csrf);
 		var slice = view.FormPage?.Invoke(model) ?? new HtmlSlice(DefaultPages.Form(model));
 		var warnings = Warnings(violations);
 		return Render(context, view.Title, warnings.Count == 0 ? slice : new NoticedSlice([.. warnings.Select(w => w.Message)], slice), status);

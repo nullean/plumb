@@ -161,6 +161,8 @@ internal sealed class ModuleMapper<T, TId, TService>(
 				if (await Read<T>(context, representation, null).ConfigureAwait(false) is not { } bound)
 					return;
 				var target = New(context);
+				if (await Redisplayed(context, representation, bound, bound.Value!, target).ConfigureAwait(false))
+					return;
 				var violations = Check(context, bound, set => set.Validate(bound.Value!, Time(context)));
 				if (await Rejected(context, representation, violations, bound.Value, target).ConfigureAwait(false))
 					return;
@@ -204,6 +206,8 @@ internal sealed class ModuleMapper<T, TId, TService>(
 				return;
 			var next = shape.WithId(bound.Value!, id);
 			var target = Existing(context, id);
+			if (await Redisplayed(context, representation, bound, next, target).ConfigureAwait(false))
+				return;
 			// Check rather than Validate: the rules about a change see what it was before
 			var violations = Check(context, bound, set => set.Check(current, next, Time(context)));
 			if (await Rejected(context, representation, violations, next, target).ConfigureAwait(false))
@@ -335,6 +339,8 @@ internal sealed class ModuleMapper<T, TId, TService>(
 				return;
 			var item = mapper.Existing(context, id).Action;
 			var target = new FormTarget($"{item}/{name}", item, false);
+			if (await Redisplayed(context, representation, bound, bound.Value!, target).ConfigureAwait(false))
+				return;
 			var violations = Check(context, bound, set => set.Validate(bound.Value!, Time(context)));
 			if (await Rejected(context, representation, violations, bound.Value, target).ConfigureAwait(false))
 				return;
@@ -392,6 +398,12 @@ internal sealed class ModuleMapper<T, TId, TService>(
 			{
 				await representation.WriteAsync(context, new Reply<T>.Rejected(e.Violations, null, null)).ConfigureAwait(false);
 			}
+			catch (AntiforgeryValidationException e) when (!context.Response.HasStarted)
+			{
+				// thrown rather than answered when the form cannot even be read, as one past FormOptions' limits cannot
+				var title = e.InnerException is InvalidDataException ? "The form is too large." : "That form was invalid or has expired.";
+				await representation.WriteAsync(context, new Reply<T>.Failed(Problems.BadRequest(title, null))).ConfigureAwait(false);
+			}
 			catch (BadHttpRequestException e) when (!context.Response.HasStarted)
 			{
 				var problem = Problems.Of(e.StatusCode, "The request could not be read.");
@@ -414,6 +426,24 @@ internal sealed class ModuleMapper<T, TId, TService>(
 			false
 		);
 		return null;
+	}
+
+	// a row was added or removed: the form again, with what could not be parsed and nothing checked or saved
+	private static async Task<bool> Redisplayed<TValue>(
+		HttpContext context,
+		IRepresentation representation,
+		Bound<TValue> bound,
+		TValue value,
+		FormTarget target
+	) where TValue : class
+	{
+		if (!bound.Redisplay)
+			return false;
+		Reply<TValue> reply = bound.Violations.Count == 0
+			? new Reply<TValue>.Editing(value, target)
+			: new Reply<TValue>.Rejected(bound.Violations, value, target);
+		await representation.WriteAsync(context, reply).ConfigureAwait(false);
+		return true;
 	}
 
 	private static IReadOnlyList<Violation> Check<TValue>(

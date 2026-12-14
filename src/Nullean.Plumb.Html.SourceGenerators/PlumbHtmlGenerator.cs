@@ -80,6 +80,7 @@ public sealed class PlumbHtmlGenerator : IIncrementalGenerator
 		source.AppendLine("\t\t\tglobal::Nullean.Plumb.Html.HtmlRegistration.AddHtml(builder, static views =>");
 		source.AppendLine("\t\t\t{");
 
+		var shapes = new Shapes(spc);
 		var done = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
 		foreach (var module in modules.Where(m => done.Add(m.Entity)))
 		{
@@ -87,16 +88,17 @@ public sealed class PlumbHtmlGenerator : IIncrementalGenerator
 				? module.Module.Name.Substring(0, module.Module.Name.Length - "Module".Length)
 				: module.Module.Name;
 			var title = Words(Discovery.Pattern(module.Entity.Name).Substring(1).Replace('-', ' '));
-			View(spc, source, module.Entity, title, hasId: true, folder, slices);
+			View(shapes, source, module.Entity, title, hasId: true, folder, slices);
 		}
 		foreach (var input in inputs.Where(done.Add))
-			View(spc, source, input, Words(input.Name), hasId: false, null, slices);
+			View(shapes, source, input, Words(input.Name), hasId: false, null, slices);
 
 		var layout = slices.FirstOrDefault(s => s.Folder == "Common" && s.Name == "Layout");
 		if (layout.Type is not null)
 			source.AppendLine($"\t\t\t\tviews.Layout = static page => {layout.Type}.Create(page);");
 
 		source.AppendLine("\t\t\t});");
+		source.Append(shapes.Methods);
 		source.AppendLine("\t}");
 		source.AppendLine("}");
 		spc.AddSource("PlumbViews.g.cs", SourceText.From(source.ToString(), Encoding.UTF8));
@@ -144,69 +146,24 @@ public sealed class PlumbHtmlGenerator : IIncrementalGenerator
 		return text.ToString();
 	}
 
-	private static void View(
-		SourceProductionContext spc,
-		StringBuilder source,
-		INamedTypeSymbol type,
-		string title,
-		bool hasId,
-		string? folder,
-		List<SliceFile> slices
-	)
+	private static void View(Shapes shapes, StringBuilder source, INamedTypeSymbol type, string title, bool hasId, string? folder, List<SliceFile> slices)
 	{
 		var full = Discovery.Full(type);
-		var constructible = type.IsRecord && type.InstanceConstructors.Any(c => c.Parameters.Length == 0 && c.DeclaredAccessibility == Accessibility.Public) &&
-			!Properties(type).Any(p => p.IsRequired);
-		if (!constructible)
+		if (!Constructible(type))
 		{
-			spc.ReportDiagnostic(Diagnostic.Create(NotConstructible, type.Locations.FirstOrDefault(l => l.IsInSource), type.Name));
+			shapes.Context.ReportDiagnostic(Diagnostic.Create(NotConstructible, type.Locations.FirstOrDefault(l => l.IsInSource), type.Name));
 			return;
 		}
-
-		var fields = new StringBuilder();
-		var assignments = new List<string>();
-		foreach (var property in Properties(type))
-		{
-			if (property.Name == "Id" || property.SetMethod is not { DeclaredAccessibility: Accessibility.Public })
-				continue;
-			var (read, kind, choices) = Read(property);
-			if (read is null)
-			{
-				spc.ReportDiagnostic(
-					Diagnostic.Create(
-						UnsupportedProperty,
-						property.Locations.FirstOrDefault(l => l.IsInSource),
-						type.Name,
-						property.Name,
-						property.Type.ToDisplayString()
-					)
-				);
-				continue;
-			}
-			var name = property.Name;
-			assignments.Add($"{Escape(name)} = {read}");
-			var required = Attribute(property, "RequiredAttribute") is not null;
-			var label = Attribute(property, "DisplayAttribute")?.NamedArguments.FirstOrDefault(a => a.Key == "Name").Value.Value as string ?? Words(name);
-			var options = choices is null ? "" : $", new string[] {{ {string.Join(", ", choices.Select(Literal))} }}";
-			fields.AppendLine(
-				$"\t\t\t\t\t\tnew global::Nullean.Plumb.Html.FieldInfo<{full}>({Literal(name)}, {Literal(label)}, global::Nullean.Plumb.Html.InputKind.{kind}, " +
-					$"{(required ? "true" : "false")}, static x => global::Nullean.Plumb.Html.FormReader.Format(x.{Escape(name)}){options}),"
-			);
-		}
+		var shape = shapes.Of(type);
 
 		source.AppendLine($"\t\t\t\tviews.Add(new global::Nullean.Plumb.Html.EntityView<{full}>(");
 		source.AppendLine($"\t\t\t\t\t{Literal(title)},");
 		source.AppendLine($"\t\t\t\t\tstatic () => new {full}(),");
-		source.AppendLine($"\t\t\t\t\tnew global::Nullean.Plumb.Html.FieldInfo<{full}>[]");
-		source.AppendLine("\t\t\t\t\t{");
-		source.Append(fields);
-		source.AppendLine("\t\t\t\t\t},");
+		source.AppendLine($"\t\t\t\t\tFields{shape}(),");
 		source.AppendLine("\t\t\t\t\tstatic (current, form) =>");
 		source.AppendLine("\t\t\t\t\t{");
 		source.AppendLine("\t\t\t\t\t\tvar reader = new global::Nullean.Plumb.Html.FormReader(form);");
-		var next = assignments.Count == 0 ? "current" : $"current with {{ {string.Join(", ", assignments)} }}";
-		source.AppendLine($"\t\t\t\t\t\tvar next = {next};");
-		source.AppendLine($"\t\t\t\t\t\treturn new global::Nullean.Plumb.Html.FormRead<{full}>(next, reader.Errors);");
+		source.AppendLine($"\t\t\t\t\t\treturn reader.Result(Read{shape}(reader, current));");
 		source.AppendLine("\t\t\t\t\t})");
 		source.AppendLine("\t\t\t\t{");
 		if (hasId)
@@ -218,6 +175,158 @@ public sealed class PlumbHtmlGenerator : IIncrementalGenerator
 				source.AppendLine($"\t\t\t\t\t{page} = static model => {slice.Type}.Create(model),");
 		}
 		source.AppendLine("\t\t\t\t});");
+	}
+
+	private static bool Constructible(INamedTypeSymbol type) =>
+		type.IsRecord && !type.IsValueType && !type.IsAbstract && type.InstanceConstructors.Any(
+			c => c.Parameters.Length == 0 && c.DeclaredAccessibility == Accessibility.Public
+		) && !Properties(type).Any(p => p.IsRequired);
+
+	// a FieldInfo list and a reader per record type, so nested records are read and written without reflection
+	private sealed class Shapes(SourceProductionContext context)
+	{
+		private readonly ImmutableDictionary<INamedTypeSymbol, int>.Builder _known = ImmutableDictionary.CreateBuilder<INamedTypeSymbol, int>(
+			SymbolEqualityComparer.Default
+		);
+		private readonly ImmutableHashSet<INamedTypeSymbol>.Builder _building = ImmutableHashSet.CreateBuilder<INamedTypeSymbol>(
+			SymbolEqualityComparer.Default
+		);
+		private int _next;
+
+		public SourceProductionContext Context => context;
+
+		public StringBuilder Methods { get; } = new();
+
+		public int Of(INamedTypeSymbol type)
+		{
+			if (_known.TryGetValue(type, out var known))
+				return known;
+			var number = _next++;
+			_ = _building.Add(type);
+			var full = Discovery.Full(type);
+			var fields = new StringBuilder();
+			var assignments = new List<string>();
+			foreach (var property in Properties(type))
+			{
+				if (property.Name == "Id" || property.SetMethod is not { DeclaredAccessibility: Accessibility.Public })
+					continue;
+				var name = property.Name;
+				var label = Attribute(property, "DisplayAttribute")?.NamedArguments.FirstOrDefault(a => a.Key == "Name").Value.Value as string ?? Words(name);
+				var required = Attribute(property, "RequiredAttribute") is not null ? "true" : "false";
+				var field = $"new global::Nullean.Plumb.Html.FieldInfo<{full}>({Literal(name)}, {Literal(label)}, global::Nullean.Plumb.Html.InputKind.";
+
+				if (Scalar(property.Type, $"current.{Escape(name)}", Literal(name), property) is { } scalar)
+				{
+					assignments.Add($"{Escape(name)} = {scalar.Read}");
+					var options = scalar.Options is null ? "" : $", new string[] {{ {string.Join(", ", scalar.Options.Select(Literal))} }}";
+					fields.AppendLine(
+						$"\t\t\t{field}{scalar.Kind}, {required}, static x => global::Nullean.Plumb.Html.FormReader.Format(x.{Escape(name)}){options}),"
+					);
+				}
+				else if (Record(property.Type) is { } child)
+				{
+					var shape = Of(child);
+					var childFull = Discovery.Full(child);
+					var optional = property.Type.NullableAnnotation == NullableAnnotation.Annotated;
+					var method = optional ? "OptionalRecord" : "Record";
+					var forgiving = optional ? "" : "!";
+					assignments.Add(
+						$"{Escape(name)} = reader.{method}<{childFull}>({Literal(name)}, current.{Escape(name)}, static () => new {childFull}(), Read{shape}){forgiving}"
+					);
+					fields.AppendLine(
+						$"\t\t\t{field}Group, {required}, static _ => null) {{ Nested = new global::Nullean.Plumb.Html.ObjectField<{full}, {childFull}>(" +
+							$"static x => x.{Escape(name)}, static () => new {childFull}(), Fields{shape}()) }},"
+					);
+				}
+				else if (Item(property.Type) is { } item && Rows(property, item) is { } rows)
+				{
+					var itemFull = Discovery.Full(item);
+					var immutable = property.Type.OriginalDefinition.ToDisplayString() == "System.Collections.Immutable.ImmutableArray<T>";
+					var current = immutable
+						? $"(current.{Escape(name)}.IsDefault ? null : (global::System.Collections.Generic.IEnumerable<{itemFull}>)current.{Escape(name)})"
+						: $"current.{Escape(name)}";
+					var source = immutable
+						? $"x.{Escape(name)}.IsDefault ? null : (global::System.Collections.Generic.IEnumerable<{itemFull}>)x.{Escape(name)}"
+						: $"x.{Escape(name)}";
+					var scalarItems = rows.Scalar ? "true" : "false";
+					var local = $"rows{name}";
+					assignments.Add(
+						$"{Escape(name)} = reader.Rows<{itemFull}>({Literal(name)}, {current}, {rows.Empty}, {rows.Read}, {scalarItems}) is {{ }} {local} ? [.. {local}] : current.{Escape(name)}"
+					);
+					fields.AppendLine(
+						$"\t\t\t{field}List, {required}, static _ => null) {{ Nested = new global::Nullean.Plumb.Html.ListField<{full}, {itemFull}>(" +
+							$"static x => {source}, {rows.Fields}, {scalarItems}) }},"
+					);
+				}
+				else
+				{
+					context.ReportDiagnostic(
+						Diagnostic.Create(
+							UnsupportedProperty,
+							property.Locations.FirstOrDefault(l => l.IsInSource),
+							type.Name,
+							name,
+							property.Type.ToDisplayString()
+						)
+					);
+				}
+			}
+
+			var next = assignments.Count == 0 ? "current" : $"current with {{ {string.Join(", ", assignments)} }}";
+			Methods.AppendLine(
+				$"\n\t\tprivate static global::Nullean.Plumb.Html.FieldInfo<{full}>[] Fields{number}() => new global::Nullean.Plumb.Html.FieldInfo<{full}>[]"
+			);
+			Methods.AppendLine("\t\t{");
+			Methods.Append(fields);
+			Methods.AppendLine("\t\t};");
+			Methods.AppendLine($"\n\t\tprivate static {full} Read{number}(global::Nullean.Plumb.Html.FormReader reader, {full} current) => {next};");
+			_ = _building.Remove(type);
+			_known[type] = number;
+			return number;
+		}
+
+		// a record a form can build, and not one that contains itself
+		private INamedTypeSymbol? Record(ITypeSymbol type) =>
+			type is INamedTypeSymbol named && named.SpecialType == SpecialType.None && Constructible(named) &&
+				!_building.Contains(named) && named.ContainingNamespace?.ToDisplayString().StartsWith("System", System.StringComparison.Ordinal) != true
+				? named
+				: null;
+
+		private static ITypeSymbol? Item(ITypeSymbol type) => type switch
+		{
+			IArrayTypeSymbol { Rank: 1 } array => array.ElementType,
+			INamedTypeSymbol { TypeArguments.Length: 1 } named when Collections.Contains(named.OriginalDefinition.ToDisplayString()) => named.TypeArguments[0],
+			_ => null
+		};
+
+		private (bool Scalar, string Empty, string Read, string Fields)? Rows(IPropertySymbol property, ITypeSymbol item)
+		{
+			var full = Discovery.Full(item);
+			if (Scalar(item, "item", "\"\"", null) is { } scalar)
+			{
+				var empty = item.SpecialType == SpecialType.System_String ? "static () => \"\"" : $"static () => default({full})";
+				var options = scalar.Options is null ? "" : $", new string[] {{ {string.Join(", ", scalar.Options.Select(Literal))} }}";
+				var fields = $"new global::Nullean.Plumb.Html.FieldInfo<{full}>[] {{ new global::Nullean.Plumb.Html.FieldInfo<{full}>(\"\", {Literal(Words(property.Name))}, " +
+					$"global::Nullean.Plumb.Html.InputKind.{scalar.Kind}, false, static x => global::Nullean.Plumb.Html.FormReader.Format(x){options}) }}";
+				return (true, empty, $"static (reader, item) => {scalar.Read}", fields);
+			}
+			if (Record(item) is not { } record)
+				return null;
+			var shape = Of(record);
+			return (false, $"static () => new {full}()", $"Read{shape}", $"Fields{shape}()");
+		}
+
+		private static readonly HashSet<string> Collections =
+		[
+			"System.Collections.Generic.List<T>",
+			"System.Collections.Generic.IList<T>",
+			"System.Collections.Generic.IReadOnlyList<T>",
+			"System.Collections.Generic.ICollection<T>",
+			"System.Collections.Generic.IReadOnlyCollection<T>",
+			"System.Collections.Generic.IEnumerable<T>",
+			"System.Collections.Immutable.ImmutableArray<T>",
+			"System.Collections.Immutable.ImmutableList<T>",
+		];
 	}
 
 	private static IEnumerable<IPropertySymbol> Properties(INamedTypeSymbol type)
@@ -237,12 +346,9 @@ public sealed class PlumbHtmlGenerator : IIncrementalGenerator
 
 	private static string Escape(string name) => SyntaxFacts.GetKeywordKind(name) == SyntaxKind.None ? name : "@" + name;
 
-	// the expression that reads a property from a posted form, the input that edits it, and the choices of a select
-	private static (string? Read, string Kind, IReadOnlyList<string>? Options) Read(IPropertySymbol property)
+	// for a value one input edits: the expression that reads it from a posted form, the input, and the choices of a select
+	private static (string Read, string Kind, IReadOnlyList<string>? Options)? Scalar(ITypeSymbol type, string current, string name, IPropertySymbol? property)
 	{
-		var current = $"current.{Escape(property.Name)}";
-		var name = Literal(property.Name);
-		var type = property.Type;
 		var nullable = type.NullableAnnotation == NullableAnnotation.Annotated;
 		var value = type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } n ? n.TypeArguments[0] : type;
 		var optional = !SymbolEqualityComparer.Default.Equals(value, type);
@@ -250,16 +356,16 @@ public sealed class PlumbHtmlGenerator : IIncrementalGenerator
 		if (type.SpecialType == SpecialType.System_String)
 		{
 			var read = nullable ? $"reader.OptionalText({name}, {current})" : $"reader.Text({name}, {current})";
-			var length = Attribute(property, "StringLengthAttribute") ?? Attribute(property, "MaxLengthAttribute");
+			var length = property is null ? null : Attribute(property, "StringLengthAttribute") ?? Attribute(property, "MaxLengthAttribute");
 			var max = length?.ConstructorArguments.FirstOrDefault().Value as int?;
-			var kind = Attribute(property, "EmailAddressAttribute") is not null
+			var kind = property is not null && Attribute(property, "EmailAddressAttribute") is not null
 				? "Email"
-				: Attribute(property, "UrlAttribute") is not null ? "Url" : max > 200 ? "TextArea" : "Text";
+				: property is not null && Attribute(property, "UrlAttribute") is not null ? "Url" : max > 200 ? "TextArea" : "Text";
 			return (read, kind, null);
 		}
 
 		if (value.SpecialType == SpecialType.System_Boolean)
-			return optional ? (null, "", null) : ($"reader.Flag({name}, {current})", "Checkbox", null);
+			return optional ? null : ($"reader.Flag({name}, {current})", "Checkbox", null);
 
 		if (value.TypeKind == TypeKind.Enum)
 		{
@@ -281,12 +387,11 @@ public sealed class PlumbHtmlGenerator : IIncrementalGenerator
 				"System.DateOnly" => "Date",
 				"System.TimeOnly" => "Time",
 				"System.DateTimeOffset" => "DateTime",
-				"System.Uri" => null,
 				_ => null
 			}
 		};
 		if (inputKind is null)
-			return (null, "", null);
+			return null;
 		var parse = optional ? "Optional" : "Value";
 		return ($"reader.{parse}<{Discovery.Full(value)}>({name}, {current})", inputKind, null);
 	}

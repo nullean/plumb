@@ -16,7 +16,7 @@ internal static class DefaultPages
 		if (model.Items.Count == 0)
 			return page.AppendHtml("<p class=\"empty\">Nothing here yet.</p></main>");
 
-		var columns = view.Fields.Take(4).ToArray();
+		var columns = view.Fields.Where(f => f.Nested is null).Take(4).ToArray();
 		_ = page.AppendHtml("<table><thead><tr>");
 		foreach (var column in columns)
 			_ = page.AppendHtml($"<th scope=\"col\">{Markup.Encode(column.Label)}</th>");
@@ -42,10 +42,10 @@ internal static class DefaultPages
 	{
 		var item = view.Id is { } id ? $"{path}/{id(model.Item)}" : path;
 		var page = new HtmlContentBuilder().AppendHtml(
-			$"<main id=\"main\"><h1>{Markup.Encode((view.Fields.Count > 0 ? view.Fields[0].Value(model.Item) : null) ?? view.Title)}</h1><dl>"
+			$"<main id=\"main\"><h1>{Markup.Encode(view.Fields.FirstOrDefault(f => f.Nested is null)?.Value(model.Item) ?? view.Title)}</h1><dl>"
 		);
 		foreach (var field in view.Fields)
-			_ = page.AppendHtml($"<dt>{Markup.Encode(field.Label)}</dt><dd>{Markup.Encode(field.Value(model.Item))}</dd>");
+			_ = page.AppendHtml($"<dt>{Markup.Encode(field.Label)}</dt><dd>{Markup.Encode(FieldRendering.Display(field, model.Item))}</dd>");
 		_ = page.AppendHtml("</dl><div class=\"actions\">");
 		if (operations.Update)
 			_ = page.AppendHtml($"<a class=\"btn\" href=\"{Markup.Encode(item)}/edit\">Edit</a>");
@@ -62,9 +62,11 @@ internal static class DefaultPages
 		var page = new HtmlContentBuilder().AppendHtml($"<main id=\"main\"><h1>{Markup.Encode(heading)}</h1>").AppendHtml(
 			Markup.OpenForm(model.Csrf, model.Form.Action, "form")
 		);
-		using var scope = new FormScope<T>(model.Form, () =>
+		using var scope = new FormScope<T>(model.Form, static _ =>
+		{ }, static () =>
 		{ });
 		return page
+			.AppendHtml(Markup.DefaultSubmit)
 			.AppendHtml(scope.Fields())
 			.AppendHtml(scope.Errors())
 			.AppendHtml("<p>")

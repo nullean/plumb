@@ -15,14 +15,27 @@ public enum InputKind
 	Time,
 	Select,
 	Email,
-	Url
+	Url,
+	Group,
+	List
 }
 
 /// <summary>One property a form can edit. The generator describes each from the property and its DataAnnotations.</summary>
-public sealed record FieldInfo<T>(string Name, string Label, InputKind Kind, bool Required, Func<T, string?> Value, IReadOnlyList<string>? Options = null);
+public sealed record FieldInfo<T>(string Name, string Label, InputKind Kind, bool Required, Func<T, string?> Value, IReadOnlyList<string>? Options = null)
+{
+	/// <summary>Set for a record or a collection, which is made of fields of its own.</summary>
+	public NestedField<T>? Nested { get; init; }
+}
 
 /// <summary>A posted form applied onto a value, with what could not be parsed.</summary>
-public sealed record FormRead<T>(T Value, IReadOnlyList<Violation> Errors);
+public sealed record FormRead<T>(T Value, IReadOnlyList<Violation> Errors)
+{
+	/// <summary>The row keys of each posted collection, in order.</summary>
+	public IReadOnlyDictionary<string, IReadOnlyList<string>> Rows { get; init; } = new Dictionary<string, IReadOnlyList<string>>();
+
+	/// <summary>A row was added or removed: show the form again, save nothing.</summary>
+	public bool Redisplay { get; init; }
+}
 
 /// <summary>Everything HTML needs to know about one type. The generator builds these in the host; a page left null is the default one.</summary>
 public sealed record EntityView<T>(string Title, Func<T> Empty, IReadOnlyList<FieldInfo<T>> Fields, Func<T, IFormCollection, FormRead<T>> Read) where T : class

@@ -9,7 +9,8 @@ public abstract class Slice<TModel> : RazorSlice<TModel>
 	protected FormScope<T> BeginForm<T>(Form<T> form, string css = "form") where T : class
 	{
 		WriteHtml(Markup.OpenForm(form.Csrf, form.Action, css));
-		return new FormScope<T>(form, () => WriteLiteral("</form>"));
+		WriteHtml(Markup.DefaultSubmit);
+		return new FormScope<T>(form, content => WriteHtml(content), () => WriteLiteral("</form>"));
 	}
 }
 

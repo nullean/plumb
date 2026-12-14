@@ -189,9 +189,27 @@ public class GeneratorTests
 	}
 
 	[Test]
+	public async Task A_record_that_contains_itself_is_left_off_the_form_one_level_down()
+	{
+		var run = Host.Generate(
+			Module(
+				"public sealed record Node { public string Name { get; init; } = \"\"; public List<Node> Children { get; init; } = []; }\n" +
+					"public sealed record Thing { public int Id { get; init; } public Node Root { get; init; } = new(); }"
+			)
+		);
+
+		run.Ids.Should().Equal("PLMB003");
+		run.Errors.Should().BeEmpty();
+		run.Generated.Should().Contain("\"Root\"").And.NotContain("\"Children\"");
+		await Task.CompletedTask;
+	}
+
+	[Test]
 	public async Task A_property_a_form_cannot_edit_is_PLMB003_and_left_off()
 	{
-		var run = Host.Generate(Module("public sealed record Thing { public int Id { get; init; } public List<string> Tags { get; init; } = []; }"));
+		var run = Host.Generate(
+			Module("public sealed record Thing { public int Id { get; init; } public Dictionary<string, string> Tags { get; init; } = []; }")
+		);
 
 		run.Ids.Should().Equal("PLMB003");
 		run.Errors.Should().BeEmpty();
