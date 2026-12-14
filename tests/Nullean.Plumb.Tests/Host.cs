@@ -14,6 +14,9 @@ namespace Nullean.Plumb.Tests;
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, UseStringEnumConverter = true)]
 [JsonSerializable(typeof(Widget))]
+[JsonSerializable(typeof(Ticket))]
+[JsonSerializable(typeof(IReadOnlyList<Ticket>))]
+[JsonSerializable(typeof(Comment))]
 [JsonSerializable(typeof(Tag))]
 [JsonSerializable(typeof(Order))]
 [JsonSerializable(typeof(Book))]
@@ -42,6 +45,8 @@ public sealed partial class Host(WebApplication app) : IAsyncDisposable
 
 	public WidgetService Widgets => app.Services.GetRequiredService<WidgetService>();
 
+	public TicketStore Tickets => app.Services.GetRequiredService<TicketStore>();
+
 	public OrderStore Orders => app.Services.GetRequiredService<OrderStore>();
 
 	public BookStore Books => app.Services.GetRequiredService<BookStore>();
@@ -61,6 +66,7 @@ public sealed partial class Host(WebApplication app) : IAsyncDisposable
 		builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.TypeInfoResolver = TestJson.Default);
 		builder.Services.AddSingleton<WidgetService>();
 		builder.Services.AddSingleton<OrderStore>();
+		builder.Services.AddSingleton<TicketStore>();
 		builder.Services.AddSingleton<BookStore>();
 		builder.Services.AddSingleton<MemoStore>();
 		builder.Services.AddSingleton<AssetStore>();

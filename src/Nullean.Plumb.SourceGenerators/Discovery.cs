@@ -82,17 +82,32 @@ internal static class Discovery
 				.OrderBy(m => Full(m.Module), System.StringComparer.Ordinal)
 		];
 
+	// kept in step with ModuleNames.Kebab in the runtime
+	public static string Kebab(string text)
+	{
+		var kebab = new StringBuilder();
+		for (var i = 0; i < text.Length; i++)
+		{
+			if (char.IsUpper(text[i]) && i > 0)
+				kebab.Append('-');
+			kebab.Append(char.ToLowerInvariant(text[i]));
+		}
+		return kebab.ToString();
+	}
+
+	// an action of a state machine is named after its trigger: an enum member or a literal
+	private static string? TriggerName(SemanticModel model, ExpressionSyntax argument)
+	{
+		var trigger = model.GetSymbolInfo(argument).Symbol is IFieldSymbol { ContainingType.TypeKind: TypeKind.Enum } member
+			? member.Name
+			: model.GetConstantValue(argument).Value as string;
+		return trigger is null ? null : string.Join("-", trigger.Split(['_'], System.StringSplitOptions.RemoveEmptyEntries).Select(Kebab));
+	}
+
 	// kept in step with ModuleNames.Pattern in the runtime
 	public static string Pattern(string entity)
 	{
-		var kebab = new StringBuilder();
-		for (var i = 0; i < entity.Length; i++)
-		{
-			if (char.IsUpper(entity[i]) && i > 0)
-				kebab.Append('-');
-			kebab.Append(char.ToLowerInvariant(entity[i]));
-		}
-		var name = kebab.ToString();
+		var name = Kebab(entity);
 		if (name.Length > 1 && name.EndsWith("y", System.StringComparison.Ordinal) && "aeiou".IndexOf(name[name.Length - 2]) < 0)
 			return "/" + name.Substring(0, name.Length - 1) + "ies";
 		var es = new[] { "s", "x", "ch", "sh" }.Any(s => name.EndsWith(s, System.StringComparison.Ordinal));
@@ -145,7 +160,11 @@ internal static class Discovery
 				)
 					continue;
 				var argument = invocation.ArgumentList.Arguments.FirstOrDefault()?.Expression;
-				var name = argument is null ? null : model.GetConstantValue(argument).Value as string;
+				var name = argument is null
+					? null
+					: model.GetTypeInfo(access.Expression).Type?.Name == "MachineActions"
+						? TriggerName(model, argument)
+						: model.GetConstantValue(argument).Value as string;
 				if (name is null || name.Length == 0 || !name.All(c => c is (>= 'a' and <= 'z') or (>= '0' and <= '9') or '-') || !char.IsLetter(name[0]))
 				{
 					badName?.Invoke(invocation.GetLocation());

@@ -145,6 +145,21 @@ A scheme that signs in by redirecting (cookies, OpenID Connect, OAuth) suits a b
 `Location` stays on a 401 or 403 for a client that can use it. Routes you map yourself are left alone, and
 `.AllowCookieRedirect()` on an endpoint leaves that one alone too.
 
+## State machines
+
+A `StateMachine<TState, TTrigger>` from Nullean.Entities already says which moves are possible. Map its triggers, and do
+not repeat that in `When`:
+
+```csharp
+var lifecycle = f.Machine(Post.Lifecycle, post => post.Status);
+lifecycle.Action(PostTrigger.Submit).Use((posts, id) => posts.Submit(id));               // POST /posts/{id}/submit
+lifecycle.Action<Reason>(PostTrigger.SendBack).Use((posts, id, why) => posts.SendBack(id, why.Text)); // POST /posts/{id}/send-back
+```
+
+Each is an ordinary action, possible only where the machine permits its trigger: otherwise a 409, and the default pages
+do not offer it. A `When` on it adds to what the machine says. Your call still makes the move. A trigger is an enum
+member or a literal, and a trigger the machine never permits fails at start-up. It needs `Show`, which loads the item.
+
 ## Changes that collide
 
 ```csharp

@@ -53,6 +53,21 @@ f.Group(g => g.RequireAuthorization("editors"));                               /
 `app.MapModules().RequireRateLimiting("api")` applies to every module, `AddModules().Group<NotesModule>(...)` adds to one
 from the host, and a slice with no entity implements `IModule.AddRoutes`. Typed URLs are generated: `NoteRoutes.Archive(id)`.
 
+## State machines
+
+A `StateMachine<TState, TTrigger>` from Nullean.Entities already says which moves are possible. Map its triggers, and do
+not repeat that in `When`:
+
+```csharp
+var lifecycle = f.Machine(Post.Lifecycle, post => post.Status);
+lifecycle.Action(PostTrigger.Submit).Use((posts, id) => posts.Submit(id));               // POST /posts/{id}/submit
+lifecycle.Action<Reason>(PostTrigger.SendBack).Use((posts, id, why) => posts.SendBack(id, why.Text)); // POST /posts/{id}/send-back
+```
+
+Each is an ordinary action, possible only where the machine permits its trigger: otherwise a 409, and the default pages
+do not offer it. A `When` on it adds to what the machine says. Your call still makes the move. A trigger is an enum
+member or a literal, and a trigger the machine never permits fails at start-up. It needs `Show`, which loads the item.
+
 ## Services
 
 `AddModules()` registers each module's service and, where there is exactly one implementation, what it takes, as scoped.
