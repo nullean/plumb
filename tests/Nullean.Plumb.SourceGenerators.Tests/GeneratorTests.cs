@@ -586,4 +586,21 @@ public class GeneratorTests
 		asked.Generated.Should().Contain("class ThingClient").And.Contain("ShowAsync(int id").And.NotContain("ListAsync").And.NotContain("CreateAsync");
 		Host.Generate(Module(Thing, "f.Show.Use((s, id) => null);")).Generated.Should().NotContain("ThingClient");
 	}
+
+	[Test]
+	[Arguments("public sealed record Odd(int Size) : Part;")]
+	[Arguments("public sealed record Odd : Part { public System.Collections.Generic.List<Part> Parts { get; init; } = []; }")]
+	public async Task A_list_with_a_type_no_form_can_build_is_left_off_it(string odd)
+	{
+		var run = Host.Generate(
+			Module(
+				"[System.Text.Json.Serialization.JsonDerivedType(typeof(Odd))] public abstract record Part; " + odd +
+					" public sealed record Thing { public int Id { get; init; } public System.Collections.Generic.List<Part> Parts { get; init; } = []; }"
+			),
+			[]
+		);
+
+		run.Ids.Should().Contain("PLMB003");
+		run.Errors.Should().BeEmpty();
+	}
 }

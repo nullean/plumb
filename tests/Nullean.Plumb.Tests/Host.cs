@@ -14,6 +14,10 @@ namespace Nullean.Plumb.Tests;
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, UseStringEnumConverter = true)]
 [JsonSerializable(typeof(Widget))]
+#if NET11_0_OR_GREATER
+[JsonSerializable(typeof(Wallet))]
+#endif
+[JsonSerializable(typeof(Drawing))]
 [JsonSerializable(typeof(BasketLine))]
 [JsonSerializable(typeof(IReadOnlyList<BasketLine>))]
 [JsonSerializable(typeof(Locker))]
@@ -60,6 +64,14 @@ public sealed partial class Host(WebApplication app) : IAsyncDisposable
 
 	public BasketStore Baskets => app.Services.GetRequiredService<BasketStore>();
 
+	public DrawingStore Drawings => app.Services.GetRequiredService<DrawingStore>();
+
+#if NET11_0_OR_GREATER
+	public WalletStore Wallets => app.Services.GetRequiredService<WalletStore>();
+#endif
+
+	public Nullean.Plumb.Html.HtmlViews Views => app.Services.GetRequiredService<Nullean.Plumb.Html.HtmlViews>();
+
 	public OrderStore Orders => app.Services.GetRequiredService<OrderStore>();
 
 	public BookStore Books => app.Services.GetRequiredService<BookStore>();
@@ -79,6 +91,10 @@ public sealed partial class Host(WebApplication app) : IAsyncDisposable
 		builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.TypeInfoResolver = TestJson.Default);
 		builder.Services.AddSingleton<WidgetService>();
 		builder.Services.AddSingleton<OrderStore>();
+#if NET11_0_OR_GREATER
+		builder.Services.AddSingleton<WalletStore>();
+#endif
+		builder.Services.AddSingleton<DrawingStore>();
 		builder.Services.AddSingleton<BasketStore>();
 		builder.Services.AddSingleton<LockerStore>();
 		builder.Services.AddSingleton<ReplyStore>();

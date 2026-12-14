@@ -178,3 +178,35 @@ In your own page, `f.Input(n => n.Ship.City)` writes one field further down, `f.
 }
 @f.AddRow(o => o.Lines)
 ```
+
+## Lists of different types
+
+A list of a base record whose types `[JsonDerivedType]` names, or of a union, is a row per item with a choice of type,
+the fields of that type, and a button to add each. None of it needs JavaScript.
+
+```csharp
+[JsonDerivedType(typeof(Circle), "circle")]
+[JsonDerivedType(typeof(Label), "label")]
+public abstract record Shape;
+
+public union Payment(Card, Cash);   // .NET 11
+```
+
+The choice is `[JsonDerivedType]`'s discriminator (the type's name without one), or the case's name. Changing it replaces
+the row: what the two types share by name is kept, the rest is not. An item of a type nothing names is kept as it is,
+and its row can only be removed. Every type needs a public parameterless constructor, or the list is left off the form
+with `PLMB003`. A single property of a base type or union is still left off.
+
+In your own page, `f.Variants` gives the rows, and `As<T>()` the field helpers when the row is a `T`:
+
+```html
+@foreach (var row in f.Variants(d => d.Shapes))
+{
+	@if (row.As<Circle>() is { } circle) { @circle.Input(c => c.Radius) }
+	@if (row.As<Label>() is { } label) { @label.Input(l => l.Text) }
+	@row.TypeSelect()
+	@row.Remove()
+}
+@f.AddRow(d => d.Shapes)                  @* a button for each type *@
+@f.AddVariant(d => d.Shapes, "circle")    @* or one *@
+```

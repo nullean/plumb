@@ -15,6 +15,10 @@ public sealed class FormReader(IFormCollection form)
 	/// <summary>The button that adds or removes a row posts this: <c>add:Lines</c> or <c>remove:Lines:2</c>.</summary>
 	internal const string RowField = "_row";
 
+	/// <summary>In a row of a variant list: the type it was shown as, and the type chosen for it.</summary>
+	internal const string KindField = "_kind";
+	internal const string TypeField = "_type";
+
 	private const int MaxRows = 200;
 
 	private readonly List<Violation> _errors = [];
@@ -94,7 +98,72 @@ public sealed class FormReader(IFormCollection form)
 	public List<T>? Rows<T>(string name, IEnumerable<T>? current, Func<T> empty, Func<FormReader, T, T> read, bool scalar)
 	{
 		var list = _name + name;
-		var add = _row == "add:" + list;
+		if (Posted(name, _row == "add:" + list) is not { } keys)
+			return null;
+
+		var stored = current?.ToArray() ?? [];
+		var items = new List<T>();
+		var kept = new List<string>();
+		var separator = scalar ? "" : ".";
+		foreach (var key in keys)
+		{
+			var existing = Stored(key, stored.Length, out var at);
+			// a row someone added and then left alone is not an item
+			if (!existing && _row is null && Blank($"{list}[{key}]"))
+				continue;
+			items.Add(Within($"{name}[{key}]{separator}", $"{name}[{items.Count}]{separator}", existing ? stored[at] : empty(), read));
+			kept.Add(key);
+		}
+		_rows[list] = kept;
+		return items;
+	}
+
+	/// <summary>A collection whose rows are of different types; null when the form did not show it.</summary>
+	public List<T>? Variants<T>(string name, IEnumerable<T>? current, IReadOnlyList<Variant<T>> variants)
+	{
+		var list = _name + name;
+		var adding = "add:" + list + ":";
+		var added = _row is not null && _row.StartsWith(adding, StringComparison.Ordinal) ? variants.FirstOrDefault(v => v.Key == _row[adding.Length..]) : null;
+		if (Posted(name, added is not null) is not { } keys)
+			return null;
+
+		var stored = current?.ToArray() ?? [];
+		var items = new List<T>();
+		var kept = new List<string>();
+		foreach (var key in keys)
+		{
+			var existing = Stored(key, stored.Length, out var at);
+			var was = existing ? variants.FirstOrDefault(v => v.Is(stored[at])) : null;
+			var row = $"{list}[{key}].";
+			var chosen = form.TryGetValue(row + TypeField, out var type) || form.TryGetValue(row + KindField, out type)
+				? variants.FirstOrDefault(v => v.Key == type.ToString())
+				// only the row just added has not said yet
+				: added is not null && key == keys[^1] ? added : was;
+			if (chosen is null)
+			{
+				if (form.ContainsKey(row + TypeField) || form.ContainsKey(row + KindField))
+					_errors.Add(Violation.Error($"{_path}{name}[{items.Count}]", "That is not a type of this list."));
+				// a value the form has no fields for stays as it is
+				if (!existing)
+					continue;
+				items.Add(stored[at]);
+				kept.Add(key);
+				continue;
+			}
+			if (!existing && _row is null && chosen.HasFields && Blank($"{list}[{key}]"))
+				continue;
+			var value = Within($"{name}[{key}].", $"{name}[{items.Count}].", existing ? stored[at] : default, (reader, item) => chosen.Read(reader, item)!);
+			items.Add(value!);
+			kept.Add(key);
+		}
+		_rows[list] = kept;
+		return items;
+	}
+
+	// the keys of the rows a list was posted with, after the button that was pressed; null when the form did not show it
+	private List<string>? Posted(string name, bool add)
+	{
+		var list = _name + name;
 		if (!form.TryGetValue(list + ".Index", out var posted) && !add)
 			return null;
 
@@ -108,23 +177,10 @@ public sealed class FormReader(IFormCollection form)
 			_errors.Add(Violation.Error(_path + name, $"No more than {MaxRows} rows."));
 			keys.RemoveRange(MaxRows, keys.Count - MaxRows);
 		}
-
-		var stored = current?.ToArray() ?? [];
-		var items = new List<T>();
-		var kept = new List<string>();
-		var separator = scalar ? "" : ".";
-		foreach (var key in keys)
-		{
-			var existing = int.TryParse(key, NumberStyles.None, CultureInfo.InvariantCulture, out var at) && at < stored.Length;
-			// a row someone added and then left alone is not an item
-			if (!existing && _row is null && Blank($"{list}[{key}]"))
-				continue;
-			items.Add(Within($"{name}[{key}]{separator}", $"{name}[{items.Count}]{separator}", existing ? stored[at] : empty(), read));
-			kept.Add(key);
-		}
-		_rows[list] = kept;
-		return items;
+		return keys;
 	}
+
+	private static bool Stored(string key, int count, out int at) => int.TryParse(key, NumberStyles.None, CultureInfo.InvariantCulture, out at) && at < count;
 
 	private static string NewKey(List<string> keys)
 	{
@@ -138,6 +194,7 @@ public sealed class FormReader(IFormCollection form)
 		form
 			.Where(f => f.Key == prefix || f.Key.StartsWith(prefix + ".", StringComparison.Ordinal) || f.Key.StartsWith(prefix + "[", StringComparison.Ordinal))
 			.Where(f => !f.Key.EndsWith(".Index", StringComparison.Ordinal))
+			.Where(f => !f.Key.EndsWith("." + KindField, StringComparison.Ordinal) && !f.Key.EndsWith("." + TypeField, StringComparison.Ordinal))
 			.All(f => f.Value.All(v => v is null or "" or "false"));
 
 	private T Within<T>(string name, string path, T current, Func<FormReader, T, T> read)

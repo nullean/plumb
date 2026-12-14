@@ -254,13 +254,16 @@ public sealed class PlumbHtmlGenerator : IIncrementalGenerator
 		private readonly ImmutableHashSet<INamedTypeSymbol>.Builder _building = ImmutableHashSet.CreateBuilder<INamedTypeSymbol>(
 			SymbolEqualityComparer.Default
 		);
+		private readonly Dictionary<string, int> _variants = [];
 		private int _next;
 
 		public SourceProductionContext Context => context;
 
 		public StringBuilder Methods { get; } = new();
 
-		public int Of(INamedTypeSymbol type)
+		public int Of(INamedTypeSymbol type) => _known.TryGetValue(type, out var known) ? known : Describe(type);
+
+		private int Describe(INamedTypeSymbol type)
 		{
 			if (_known.TryGetValue(type, out var known))
 				return known;
@@ -301,16 +304,23 @@ public sealed class PlumbHtmlGenerator : IIncrementalGenerator
 							$"static x => x.{Escape(name)}, static () => new {childFull}(), Fields{shape}()) }},"
 					);
 				}
-				else if (Item(property.Type) is { } item && Rows(property, item) is { } rows)
+				else if (Item(property.Type) is { } union && Cases(union) is { } cases && Variants(union, cases) is { } variants)
+				{
+					var itemFull = Discovery.Full(union);
+					var (current, source) = Collection(property, itemFull);
+					var local = $"rows{name}";
+					assignments.Add(
+						$"{Escape(name)} = reader.Variants<{itemFull}>({Literal(name)}, {current}, Variants{variants}()) is {{ }} {local} ? [.. {local}] : current.{Escape(name)}"
+					);
+					fields.AppendLine(
+						$"\t\t\t{field}List, {required}, static _ => null) {{ Nested = new global::Nullean.Plumb.Html.VariantField<{full}, {itemFull}>(" +
+							$"static x => {source}, Variants{variants}()) }},"
+					);
+				}
+				else if (Item(property.Type) is { } item && Cases(item) is null && Rows(property, item) is { } rows)
 				{
 					var itemFull = Discovery.Full(item);
-					var immutable = property.Type.OriginalDefinition.ToDisplayString() == "System.Collections.Immutable.ImmutableArray<T>";
-					var current = immutable
-						? $"(current.{Escape(name)}.IsDefault ? null : (global::System.Collections.Generic.IEnumerable<{itemFull}>)current.{Escape(name)})"
-						: $"current.{Escape(name)}";
-					var source = immutable
-						? $"x.{Escape(name)}.IsDefault ? null : (global::System.Collections.Generic.IEnumerable<{itemFull}>)x.{Escape(name)}"
-						: $"x.{Escape(name)}";
+					var (current, source) = Collection(property, itemFull);
 					var scalarItems = rows.Scalar ? "true" : "false";
 					var local = $"rows{name}";
 					assignments.Add(
@@ -346,6 +356,90 @@ public sealed class PlumbHtmlGenerator : IIncrementalGenerator
 			_ = _building.Remove(type);
 			_known[type] = number;
 			return number;
+		}
+
+		// a collection property as the reader is given it, and as a field gets it from the value
+		private static (string Current, string Source) Collection(IPropertySymbol property, string item)
+		{
+			var name = Escape(property.Name);
+			return property.Type.OriginalDefinition.ToDisplayString() == "System.Collections.Immutable.ImmutableArray<T>"
+				? ($"(current.{name}.IsDefault ? null : (global::System.Collections.Generic.IEnumerable<{item}>)current.{name})", $"x.{name}.IsDefault ? null : (global::System.Collections.Generic.IEnumerable<{item}>)x.{name}")
+				: ($"current.{name}", $"x.{name}");
+		}
+
+		// the types a list's rows can be: the cases of a union, or what [JsonDerivedType] names; null for a list of one type
+		private static (bool Union, List<(ITypeSymbol Type, string Key)> Types)? Cases(ITypeSymbol item)
+		{
+			if (item is not INamedTypeSymbol named)
+				return null;
+			if (
+				named.GetAttributes().Any(
+					a => a.AttributeClass?.ToDisplayString() == "System.Runtime.CompilerServices.UnionAttribute"
+				) || named.AllInterfaces.Any(i => i.ToDisplayString() == "System.Runtime.CompilerServices.IUnion")
+			)
+			{
+				var cases = named
+					.InstanceConstructors
+					.Where(c => c.DeclaredAccessibility == Accessibility.Public && c.Parameters.Length == 1)
+					.Select(c => c.Parameters[0].Type)
+					.Where(t => !SymbolEqualityComparer.Default.Equals(t, named))
+					.Select(t => (t, t.Name))
+					.ToList();
+				return cases.Count == 0 ? null : (true, cases);
+			}
+			var derived = named
+				.GetAttributes()
+				.Where(a => a.AttributeClass?.ToDisplayString() == "System.Text.Json.Serialization.JsonDerivedTypeAttribute")
+				.Select(a => (Type: a.ConstructorArguments[0].Value as ITypeSymbol, Discriminator: a.ConstructorArguments.ElementAtOrDefault(1).Value))
+				.Where(d => d.Type is not null)
+				.Select(d => (d.Type!, d.Discriminator?.ToString() ?? d.Type!.Name))
+				.ToList();
+			return derived.Count == 0 ? null : (false, derived);
+		}
+
+		// a method that describes every case; null when a form cannot build one of them, as then it could not keep the list
+		private int? Variants(ITypeSymbol item, (bool Union, List<(ITypeSymbol Type, string Key)> Types) cases)
+		{
+			var full = Discovery.Full(item);
+			if (_variants.TryGetValue(full, out var known))
+				return known;
+			// a case that holds a list of its own base would describe itself for ever
+			var self = (INamedTypeSymbol)item;
+			if (!_building.Add(self))
+				return null;
+			try
+			{
+				var variants = new List<string>();
+				foreach (var (type, key) in cases.Types)
+				{
+					var record = SymbolEqualityComparer.Default.Equals(type, item) && Constructible(self) ? self : Record(type);
+					if (record is null)
+						return null;
+					var shape = SymbolEqualityComparer.Default.Equals(record, self) ? Describe(record) : Of(record);
+					var child = Discovery.Full(record);
+					var value = cases.Union ? "x.Value" : "x";
+					var widen = cases.Union ? $"new {full}(value)" : "value";
+					variants.Add(
+						$"new global::Nullean.Plumb.Html.Variant<{full}, {child}>({Literal(key)}, {Literal(Words(record.Name))}, " +
+							$"static x => (object?){value} is {{ }} found && found.GetType() == typeof({child}) ? ({child})found : null, " +
+							$"static value => {widen}, static () => new {child}(), Fields{shape}(), Read{shape})"
+					);
+				}
+				var number = _next++;
+				Methods.AppendLine(
+					$"\n\t\tprivate static global::Nullean.Plumb.Html.Variant<{full}>[] Variants{number}() => new global::Nullean.Plumb.Html.Variant<{full}>[]"
+				);
+				Methods.AppendLine("\t\t{");
+				foreach (var variant in variants)
+					Methods.AppendLine($"\t\t\t{variant},");
+				Methods.AppendLine("\t\t};");
+				_variants[full] = number;
+				return number;
+			}
+			finally
+			{
+				_ = _building.Remove(self);
+			}
 		}
 
 		// [Editable(false)] or [ReadOnly(true)]: the service's to set, so the form leaves it as it was

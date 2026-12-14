@@ -112,6 +112,43 @@ public class FormScope<T> : IDisposable where T : class
 		}
 	}
 
+	/// <summary>
+	/// The rows of a collection of different types: <c>@foreach (var row in f.Variants(d =&gt; d.Shapes)) { if (row.As&lt;Circle&gt;() is { } circle)
+	/// { @circle.Input(c =&gt; c.Radius) } @row.TypeSelect() @row.Remove() }</c>, then <c>@f.AddRow(d =&gt; d.Shapes)</c>.
+	/// </summary>
+	public IEnumerable<VariantScope<TItem>> Variants<TItem>(
+		Func<T, IEnumerable<TItem>?> select,
+		[CallerArgumentExpression(nameof(select))] string? expression = null
+	)
+	{
+		var (list, name, path) = VariantList<TItem>(expression);
+		_ = Context.Rendering.Placed.Add(path);
+		var items = list.Items(_value);
+		var keys = Context.Rendering.Keys(name, items.Length);
+		_write(Markup.RowIndex(name, ""));
+		for (var i = 0; i < items.Length; i++)
+		{
+			_write(Markup.RowIndex(name, keys[i]));
+			var variant = list.Of(items[i]);
+			if (variant is not null)
+				_write(Markup.RowKind($"{name}[{keys[i]}]", variant.Key));
+			yield return new VariantScope<TItem>(items[i], list.Variants, variant, name, keys[i], $"{path}[{i}]", Context, _write);
+		}
+	}
+
+	/// <summary>The button that adds a row of one type to such a collection; <see cref="AddRow{TItem}"/> writes one for each.</summary>
+	public IHtmlContent AddVariant<TItem>(
+		Func<T, IEnumerable<TItem>?> select,
+		string type,
+		string? text = null,
+		[CallerArgumentExpression(nameof(select))] string? expression = null
+	)
+	{
+		var (list, name, _) = VariantList<TItem>(expression);
+		var variant = list.Variants.FirstOrDefault(v => v.Key == type) ?? throw new ArgumentException($"'{type}' is not a type of '{name}'.");
+		return Markup.AddVariant(name, variant.Key, text ?? $"Add {variant.Label.ToLowerInvariant()}");
+	}
+
 	/// <summary>The button that adds a row to a collection written with <see cref="Rows{TItem}"/>.</summary>
 	public IHtmlContent AddRow<TItem>(
 		Func<T, IEnumerable<TItem>?> select,
@@ -119,6 +156,14 @@ public class FormScope<T> : IDisposable where T : class
 		[CallerArgumentExpression(nameof(select))] string? expression = null
 	)
 	{
+		var member = MemberPath.Of(expression);
+		if (_fields.FirstOrDefault(f => f.Name == member)?.Nested is VariantField<T, TItem> variants)
+		{
+			var all = new HtmlContentBuilder();
+			foreach (var variant in variants.Variants)
+				_ = all.AppendHtml(Markup.AddVariant(_name + member, variant.Key, $"Add {variant.Label.ToLowerInvariant()}"));
+			return all;
+		}
 		var (_, name, _) = List<TItem>(expression);
 		return Markup.AddRow(name, text ?? Markup.Humanize(name));
 	}
@@ -146,6 +191,14 @@ public class FormScope<T> : IDisposable where T : class
 
 	private IHtmlContent Field(string? expression, string? label, InputKind? kind) =>
 		FieldRendering.Find(_fields, _value, _name, _path, MemberPath.Of(expression), label, kind, Context.Rendering);
+
+	private (VariantField<T, TItem> List, string Name, string Path) VariantList<TItem>(string? expression)
+	{
+		var member = MemberPath.Of(expression);
+		return _fields.FirstOrDefault(f => f.Name == member)?.Nested is VariantField<T, TItem> list
+			? (list, _name + member, _path + member)
+			: throw new ArgumentException($"'{member}' is not a collection of different types a form can edit.");
+	}
 
 	private (ListField<T, TItem> List, string Name, string Path) List<TItem>(string? expression)
 	{
@@ -175,6 +228,51 @@ public sealed class RowScope<TItem> : FormScope<TItem> where TItem : class
 		Action<IHtmlContent> write
 	) : base(item, fields, $"{list}[{key}].", path + ".", context, write, static () =>
 		{ }) => (_list, _key) = (list, key);
+
+	/// <summary>The button that removes this row.</summary>
+	public IHtmlContent Remove(string text = "Remove") => Markup.RemoveRow(_list, _key, text);
+}
+
+/// <summary>One row of a collection of different types. <see cref="As{TCase}"/> gives the field helpers of the type it is.</summary>
+public sealed class VariantScope<TItem>
+{
+	private readonly Variant<TItem>? _variant;
+	private readonly IReadOnlyList<Variant<TItem>> _variants;
+	private readonly string _list;
+	private readonly string _key;
+	private readonly string _path;
+	private readonly FormContext _context;
+	private readonly Action<IHtmlContent> _write;
+
+	internal VariantScope(
+		TItem item,
+		IReadOnlyList<Variant<TItem>> variants,
+		Variant<TItem>? variant,
+		string list,
+		string key,
+		string path,
+		FormContext context,
+		Action<IHtmlContent> write
+	) => (Item, _variants, _variant, _list, _key, _path, _context, _write) = (item, variants, variant, list, key, path, context, write);
+
+	public TItem Item { get; }
+
+	/// <summary>The row's type, as the form posts it: the discriminator, or the case's name.</summary>
+	public string? Type => _variant?.Key;
+
+	/// <summary>The field helpers for this row when it is a <typeparamref name="TCase"/>; null when it is something else.</summary>
+	public RowScope<TCase>? As<TCase>() where TCase : class =>
+		_variant is Variant<TItem, TCase> variant && variant.Narrow(Item) is { } value
+			? new RowScope<TCase>(value, variant.Fields, _list, _key, _path, _context, _write)
+			: null;
+
+	/// <summary>The choice of type, with the button that applies it.</summary>
+	public IHtmlContent TypeSelect() =>
+		_variant is null
+			? HtmlString.Empty
+			: new HtmlContentBuilder().AppendHtml(Markup.TypeSelect($"{_list}[{_key}]", _variants.Select(v => (v.Key, v.Label)), _variant.Key)).AppendHtml(
+				Markup.ChangeType(_list, _key)
+			);
 
 	/// <summary>The button that removes this row.</summary>
 	public IHtmlContent Remove(string text = "Remove") => Markup.RemoveRow(_list, _key, text);
