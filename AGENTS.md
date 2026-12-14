@@ -15,7 +15,7 @@ mise run build     # clean + compile
 mise run test      # build + every test project on every target framework
 mise run pack      # build, pack the NuGet packages and validate them
 mise run ci        # what CI's build job runs: test, pack and validate, then curb check
-mise run docs      # build the docs-builder site and serve it
+mise run docs      # build the docs-builder site with its theme and landing page, and serve it
 mise run format    # format the repository with curb
 mise run check     # formatting drift (curb) and workflow security checks (zizmor)
 mise run release   # show the release draft; `mise run release publish` releases
@@ -39,7 +39,8 @@ GitHub__ClientId=<id> GitHub__ClientSecret=<secret> dotnet run --project example
 | `src/*.SourceGenerators` | `netstandard2.0`, each packed into its package; `Discovery.cs` is compiled into both |
 | `examples/Jot/` | one app answering HTML and JSON, its pages enhanced by a Vite build; with GitHub configured, notes belong to who wrote them |
 | `examples/Split/` | Jot's domain and services as shared modules, an API host with a Vite single-page app, and an HTML host |
-| `examples/SingleFile/` | a whole app in one `.cs` file, on the published packages rather than `src/`, cut off from the repository's build settings |
+| `examples/SingleFile/` | a whole app in one `.cs` file and its stylesheet, on the published packages rather than `src/`, cut off from the repository's build settings |
+| `docs/`, `scripts/` | the site at plumb.nullean.net: docs-builder pages, `plumb-landing.html` (replaces the generated home page), `plumb-docs.css` (the theme, appended to the design system's `ds.css`) and `images/` (the mark and lockups, with animated variants for the header and landing page). `scripts/docs-finish.sh` applies the theme, header lockup, landing page and fonts after docs-builder; `mise run docs` and the workflows both run it |
 | `tests/` | module behaviour, generator output and diagnostics, the example apps over HTTP (TUnit) |
 
 ## Non-negotiables
