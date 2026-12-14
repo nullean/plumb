@@ -1,0 +1,50 @@
+# Nullean.Plumb — contributor and agent conventions
+
+Vertical slices for ASP.NET Core over a domain record and a plain service: `Nullean.Plumb` (modules, routes, JSON,
+ProblemDetails, OpenAPI) and `Nullean.Plumb.Html` (RazorSlices pages, forms, htmx, antiforgery). Rules come from
+[Nullean.Entities](https://github.com/nullean/entities), consumed as a package.
+
+## Build and test
+
+`mise install` provides the toolchain: the .NET 11 SDK pinned in `global.json`, plus the net10.0 runtime.
+
+```sh
+mise run build     # clean + compile
+mise run test      # build + every test project on every target framework
+mise run pack      # build, pack the NuGet packages and validate them
+mise run ci        # what CI's build job runs: test, pack and validate, then curb check
+mise run docs      # build the docs-builder site and serve it
+mise run format    # format the repository with curb
+mise run check     # formatting drift (curb) and workflow security checks (zizmor)
+mise run release   # show the release draft; `mise run release publish` releases
+./build.sh aot     # publish examples/Jot.Web NativeAOT, run it and send it requests
+```
+
+## Layout
+
+| Path | What |
+|---|---|
+| `src/Nullean.Plumb`, `src/Nullean.Plumb.Html` | the two packages, `net10.0;net11.0`, trim/AOT clean |
+| `src/*.SourceGenerators` | `netstandard2.0`, each packed into its package; `Discovery.cs` is compiled into both |
+| `examples/Jot.{Domain,Services,Web}` | one app answering HTML and JSON |
+| `examples/Split/` | the same domain as shared modules, an API host and an HTML host |
+| `tests/` | module behaviour, generator output and diagnostics, the example apps over HTTP (TUnit) |
+
+## Non-negotiables
+
+- **Trim and NativeAOT clean.** The library maps with the `RequestDelegate` overload only: ASP.NET's request delegate
+  generator cannot see generic `Map…` calls in a library, nor calls another generator wrote. No reflection over app types.
+- **Nothing is bound by name.** A module says which method each operation calls.
+- **The HTML and base generators agree on how a module is found** (`Discovery.cs`), and the generator and runtime agree on
+  how an entity is pluralised (`ModuleNames.Pattern`, `Discovery.Pattern`); a test holds the two together.
+- **Warnings are errors.** No file-wide `#pragma warning disable`: a localised pair with a reason, or `NoWarn` in the
+  project with a reason.
+- **Test the tests**: break the code and see the suite fail.
+
+## Known limits
+
+- Forms edit strings, numbers, booleans, enums, dates and times. Nested and collection fields are not supported.
+- No paging or filtering.
+- A dependency the app registers as a singleton needs its own dependencies registered as singletons: `AddModules()`
+  registers what it finds as scoped.
+- The generated typed routes do not include the request's `PathBase`.

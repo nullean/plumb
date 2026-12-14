@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- Build tooling, not a library under test — stays single-targeted regardless of the
+         net10.0;net11.0 set at the repo root (which must be cleared explicitly here, or the
+         SDK treats the inherited multi-targeting list as authoritative over this TargetFramework). -->
+    <TargetFrameworks></TargetFrameworks>
+    <TargetFramework>net11.0</TargetFramework>
+    <!-- Runna.Fs reads the target descriptions from the /// comments in Program.fs -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <Nullable>enable</Nullable>
+    <RollForward>LatestMinor</RollForward>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Paths.fs" />
+    <Compile Include="Documentation.fs" />
+    <Compile Include="Versions.fs" />
+    <Compile Include="AotSmoke.fs" />
+    <Compile Include="Program.fs" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="FSharp.Core" />
+    <PackageReference Include="Runna.Fs" />
+  </ItemGroup>
+</Project>

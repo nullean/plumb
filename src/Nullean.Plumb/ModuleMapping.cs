@@ -1,0 +1,540 @@
+using System.ComponentModel;
+using System.Reflection;
+using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Nullean.Plumb;
+
+public static class ModuleMapping
+{
+	/// <summary>The group every module and slice is mapped in. The generated <c>MapModules()</c> calls this.</summary>
+	[EditorBrowsable(EditorBrowsableState.Never)]
+	public static RouteGroupBuilder MapModuleGroup(this IEndpointRouteBuilder app, string prefix)
+	{
+		var group = app.MapGroup(prefix);
+		var paths = app.ServiceProvider.GetRequiredService<ModulePaths>();
+		_ = group.AddEndpointFilter((context, next) =>
+		{
+			ModuleRoutes.Use(paths);
+			return next(context);
+		});
+		return group;
+	}
+
+	/// <summary>Maps one module. The generated <c>MapModules()</c> calls this for every module it found.</summary>
+	[EditorBrowsable(EditorBrowsableState.Never)]
+	public static RouteGroupBuilder MapModule<T, TId, TService>(
+		this IEndpointRouteBuilder app,
+		Module<T, TId, TService> module,
+		EntityShape<T, TId> shape
+	) where T : class where TId : IParsable<TId> where TService : class
+	{
+		var services = app.ServiceProvider;
+		var representations = services.GetServices<IRepresentation>().OrderBy(r => r.Preference).ToArray();
+		if (representations.Length == 0)
+			throw new InvalidOperationException("Nothing would answer: call AddModules().AddJson() and/or .AddHtml().");
+
+		var group = app.MapGroup(module.Pattern);
+		new ModuleMapper<T, TId, TService>(module, shape, group, representations, services.GetRequiredService<ModulePaths>()).Map();
+
+		foreach (var (type, configure) in services.GetRequiredService<PlumbOptions>().Groups)
+		{
+			if (type == module.GetType())
+				configure(group);
+		}
+		return group;
+	}
+}
+
+internal sealed class ModuleMapper<T, TId, TService>(
+	Module<T, TId, TService> module,
+	EntityShape<T, TId> shape,
+	RouteGroupBuilder group,
+	IRepresentation[] representations,
+	ModulePaths paths
+) where T : class where TId : IParsable<TId> where TService : class
+{
+	private readonly ModuleBuilder<T, TId, TService> _f = module.Build();
+	private readonly IRepresentation[] _forms = [.. representations.Where(r => r.HandlesForms)];
+	private readonly bool _describe = representations.Any(r => r is JsonRepresentation);
+	private readonly string _tag = typeof(T).Name;
+
+	public void Map()
+	{
+		if (_f.Update.HasCall && _f.Show.Call is null)
+			throw new InvalidOperationException($"{module.GetType().Name} declares Update without Show: an update starts from the stored value.");
+
+		var moduleType = module.GetType();
+		var pattern = module.Pattern;
+		var operations = new ModuleOperations(
+			_f.Create.HasCall && _f.Create.Replacement is null,
+			_f.Update.HasCall && _f.Update.Replacement is null,
+			_f.Delete.HasCall && _f.Delete.Replacement is null,
+			[.. _f.Actions.Where(a => !a.OnCollection && a.InputParameter is null).Select(a => a.Name)],
+			[.. _f.Actions.Where(a => a.OnCollection).Select(a => a.Name)]
+		);
+		((IEndpointConventionBuilder)group).Finally(endpoint =>
+		{
+			if (endpoint is not RouteEndpointBuilder route)
+				return;
+			var raw = route.RoutePattern.RawText ?? "";
+			var literal = raw.IndexOf('{') is var brace and >= 0 ? raw[..brace] : raw;
+			var at = literal.LastIndexOf(pattern, StringComparison.Ordinal);
+			var basePath = at < 0 ? pattern : raw[..(at + pattern.Length)];
+			endpoint.Metadata.Add(new ModuleEndpoint(moduleType, basePath, operations));
+			paths[moduleType] = basePath;
+		});
+		foreach (var configure in _f.GroupConventions)
+			configure(group);
+
+		MapList();
+		MapCreate();
+		MapShow();
+		MapUpdate();
+		MapDelete();
+		foreach (var action in _f.Actions)
+			MapAction(action);
+		foreach (var custom in _f.CustomRoutes)
+			custom(group);
+	}
+
+	// ---- operations
+
+	private void MapList()
+	{
+		if (Replaced(_f.List) || _f.List.Call is not { } call)
+			return;
+		Described(
+			_f.List,
+			"GET",
+			"",
+			Handler(false, async (context, representation) =>
+			{
+				var items = await call(Service(context), context.RequestAborted).ConfigureAwait(false);
+				await representation.WriteAsync(context, new Reply<T>.Listed(items)).ConfigureAwait(false);
+			}),
+			produces: typeof(IReadOnlyList<T>)
+		);
+	}
+
+	private void MapShow()
+	{
+		if (Replaced(_f.Show) || _f.Show.Call is not { } call)
+			return;
+		Described(
+			_f.Show,
+			"GET",
+			"/{id}",
+			Handler(false, async (context, representation) =>
+			{
+				if (!TryId(context, out var id) || await call(Service(context), id, context.RequestAborted).ConfigureAwait(false) is not { } item)
+				{
+					await NotFound(context, representation).ConfigureAwait(false);
+					return;
+				}
+				await representation.WriteAsync(context, new Reply<T>.Shown(item)).ConfigureAwait(false);
+			}),
+			id: true,
+			produces: typeof(T)
+		);
+	}
+
+	private void MapCreate()
+	{
+		if (Replaced(_f.Create) || _f.Create.Call is not { } call)
+			return;
+
+		if (_forms.Length > 0)
+		{
+			Page(_f.Create, "/new", Handler(true, (context, representation) => representation.WriteAsync(context, new Reply<T>.Editing(null, New(context)))));
+		}
+
+		Described(
+			_f.Create,
+			"POST",
+			"",
+			Handler(false, async (context, representation) =>
+			{
+				if (await Read<T>(context, representation, null).ConfigureAwait(false) is not { } bound)
+					return;
+				var target = New(context);
+				var violations = Check(context, bound, set => set.Validate(bound.Value!, Time(context)));
+				if (await Rejected(context, representation, violations, bound.Value, target).ConfigureAwait(false))
+					return;
+
+				var result = await Guard(
+					context,
+					representation,
+					bound.Value,
+					target,
+					() => call(Service(context), bound.Value!, context.RequestAborted)
+				).ConfigureAwait(false);
+				if (result is not { } outcome)
+					return;
+				if (outcome.Value is not T created)
+				{
+					await NotFound(context, representation).ConfigureAwait(false);
+					return;
+				}
+				var location = $"{ModulePath(context)}/{Segment(shape.Id(created))}";
+				await representation.WriteAsync(context, new Reply<T>.Created(created, location, [.. violations, .. outcome.Notices])).ConfigureAwait(false);
+			}),
+			accepts: BodyShape<T>.Parameter,
+			produces: typeof(T),
+			status: StatusCodes.Status201Created
+		);
+	}
+
+	private void MapUpdate()
+	{
+		if (Replaced(_f.Update) || _f.Update.Call is not { } call || _f.Show.Call is not { } find)
+			return;
+
+		var handler = Handler(false, async (context, representation) =>
+		{
+			if (!TryId(context, out var id) || await find(Service(context), id, context.RequestAborted).ConfigureAwait(false) is not { } current)
+			{
+				await NotFound(context, representation).ConfigureAwait(false);
+				return;
+			}
+			if (await Read(context, representation, current).ConfigureAwait(false) is not { } bound)
+				return;
+			var next = shape.WithId(bound.Value!, id);
+			var target = Existing(context, id);
+			// Check rather than Validate: the rules about a change see what it was before
+			var violations = Check(context, bound, set => set.Check(current, next, Time(context)));
+			if (await Rejected(context, representation, violations, next, target).ConfigureAwait(false))
+				return;
+
+			var result = await Guard(context, representation, next, target, () => call(Service(context), id, next, context.RequestAborted)).ConfigureAwait(
+				false
+			);
+			if (result is not { } outcome)
+				return;
+			if (outcome.Value is null)
+			{
+				await NotFound(context, representation).ConfigureAwait(false);
+				return;
+			}
+			await representation.WriteAsync(context, new Reply<T>.Changed(outcome.Value, target.Action, [.. violations, .. outcome.Notices])).ConfigureAwait(
+				false
+			);
+		});
+
+		Described(_f.Update, "PUT", "/{id}", handler, id: true, accepts: BodyShape<T>.Parameter, produces: typeof(T));
+
+		if (_forms.Length == 0)
+			return;
+		Alias(_f.Update, "/{id}", handler);
+		Page(_f.Update, "/{id}/edit", Handler(true, async (context, representation) =>
+		{
+			if (!TryId(context, out var id) || await find(Service(context), id, context.RequestAborted).ConfigureAwait(false) is not { } current)
+			{
+				await NotFound(context, representation).ConfigureAwait(false);
+				return;
+			}
+			await representation.WriteAsync(context, new Reply<T>.Editing(current, Existing(context, id))).ConfigureAwait(false);
+		}));
+	}
+
+	private void MapDelete()
+	{
+		if (Replaced(_f.Delete) || _f.Delete.Call is not { } call)
+			return;
+		var handler = Handler(false, async (context, representation) =>
+		{
+			if (!TryId(context, out var id) || !await call(Service(context), id, context.RequestAborted).ConfigureAwait(false))
+			{
+				await NotFound(context, representation).ConfigureAwait(false);
+				return;
+			}
+			await representation.WriteAsync(context, new Reply<T>.Removed(ModulePath(context))).ConfigureAwait(false);
+		});
+		Described(_f.Delete, "DELETE", "/{id}", handler, id: true, status: StatusCodes.Status204NoContent);
+		// a browser form can only GET and POST
+		if (_forms.Length > 0)
+			Alias(_f.Delete, "/{id}/delete", handler);
+	}
+
+	private void MapAction(ActionOperation<TId, TService> action)
+	{
+		if (action.Replacement is { } replacement)
+		{
+			replacement(group);
+			return;
+		}
+		var onCollection = action.OnCollection;
+		var template = onCollection ? "/" + action.Name : "/{id}/" + action.Name;
+
+		var handler = action switch
+		{
+			CollectionAction<TId, TService> { Call: { } call } =>
+				Handler(
+					false,
+					async (context, representation) => await Complete(
+						context,
+						representation,
+						ModulePath(context),
+						() => call(Service(context), context.RequestAborted)
+					).ConfigureAwait(false)
+				),
+			ItemAction<TId, TService> { Call: { } call } =>
+				Handler(false, async (context, representation) =>
+				{
+					if (!TryId(context, out var id))
+					{
+						await NotFound(context, representation).ConfigureAwait(false);
+						return;
+					}
+					await Complete(
+						context,
+						representation,
+						Existing(context, id).Action,
+						() => call(Service(context), id, context.RequestAborted)
+					).ConfigureAwait(false);
+				}),
+			IInputAction<TId, TService> input =>
+				Handler(false, (context, representation) => input.RunAsync(new InputRunner(this, context, representation, action.Name))),
+			_ => throw new InvalidOperationException($"{module.GetType().Name}: the action '{action.Name}' has no call. Give it one with Use or UseAsync.")
+		};
+
+		Described(action, "POST", template, handler, id: !onCollection, accepts: action.InputParameter);
+	}
+
+	private sealed class InputRunner(
+		ModuleMapper<T, TId, TService> mapper,
+		HttpContext context,
+		IRepresentation representation,
+		string name
+	) : IInputRunner<TId, TService>
+	{
+		public async Task RunAsync<TInput>(Func<TService, TId, TInput, CancellationToken, ValueTask<object?>> call) where TInput : class
+		{
+			if (!TryId(context, out var id))
+			{
+				await NotFound(context, representation).ConfigureAwait(false);
+				return;
+			}
+			if (await mapper.Read<TInput>(context, representation, null).ConfigureAwait(false) is not { } bound)
+				return;
+			var item = mapper.Existing(context, id).Action;
+			var target = new FormTarget($"{item}/{name}", item, false);
+			var violations = Check(context, bound, set => set.Validate(bound.Value!, Time(context)));
+			if (await Rejected(context, representation, violations, bound.Value, target).ConfigureAwait(false))
+				return;
+			await Complete(context, representation, item, () => call(Service(context), id, bound.Value!, context.RequestAborted)).ConfigureAwait(false);
+		}
+	}
+
+	private static async Task Complete(HttpContext context, IRepresentation representation, string location, Func<ValueTask<object?>> call)
+	{
+		var result = await Guard<T>(context, representation, null, new FormTarget(location, location, false), call).ConfigureAwait(false);
+		if (result is not { } outcome)
+			return;
+		if (outcome.Value is null or false)
+		{
+			await NotFound(context, representation).ConfigureAwait(false);
+			return;
+		}
+		var value = outcome.Value is true ? null : outcome.Value;
+		await representation.WriteAsync(context, new Reply<T>.Changed(value, location, outcome.Notices)).ConfigureAwait(false);
+	}
+
+	// ---- what every handler goes through
+
+	/// <summary>Negotiates and checks the antiforgery token before anything runs, so a refused request changes nothing.</summary>
+	private RequestDelegate Handler(bool formsOnly, Func<HttpContext, IRepresentation, Task> run) =>
+		async context =>
+		{
+			context.Response.Headers.Append("Vary", "Accept");
+			var offered = formsOnly ? _forms : representations;
+			if (Negotiation.Pick(context.Request, offered) is not { } representation)
+			{
+				var types = string.Join(" and ", offered.Select(r => $"{r.Type}/{r.Subtype}"));
+				await Problems.WriteAsync(
+					context,
+					Problems.Of(StatusCodes.Status406NotAcceptable, "Not acceptable.", $"This route answers {types}.")
+				).ConfigureAwait(false);
+				return;
+			}
+
+			try
+			{
+				// a JSON body cannot be sent cross-origin without a preflight; anything else a form could send needs the token
+				if (
+					_forms.Length > 0 && HttpMethods.IsPost(context.Request.Method) && !context.Request.HasJsonContentType() &&
+					!await context.RequestServices.GetRequiredService<IAntiforgery>().IsRequestValidAsync(context).ConfigureAwait(false)
+				)
+				{
+					var problem = Problems.BadRequest("That form was invalid or has expired.", "Reload the page and try again.");
+					await representation.WriteAsync(context, new Reply<T>.Failed(problem)).ConfigureAwait(false);
+					return;
+				}
+				await run(context, representation).ConfigureAwait(false);
+			}
+			catch (ConstraintViolationException e)
+			{
+				await representation.WriteAsync(context, new Reply<T>.Rejected(e.Violations, null, null)).ConfigureAwait(false);
+			}
+			catch (BadHttpRequestException e) when (!context.Response.HasStarted)
+			{
+				var problem = Problems.Of(e.StatusCode, "The request could not be read.");
+				await representation.WriteAsync(context, new Reply<T>.Failed(problem)).ConfigureAwait(false);
+			}
+		};
+
+	private async Task<Bound<TValue>?> Read<TValue>(HttpContext context, IRepresentation representation, TValue? current) where TValue : class
+	{
+		if (representations.FirstOrDefault(r => r.CanRead(context.Request)) is not { } reader)
+		{
+			var problem = Problems.Of(StatusCodes.Status415UnsupportedMediaType, "Unsupported media type.");
+			await representation.WriteAsync(context, new Reply<TValue>.Failed(problem)).ConfigureAwait(false);
+			return null;
+		}
+		var bound = await reader.ReadAsync(context, current).ConfigureAwait(false);
+		if (bound.Problem is null && bound.Value is not null)
+			return bound;
+		await representation.WriteAsync(context, new Reply<TValue>.Failed(bound.Problem ?? Problems.BadRequest("The body is empty.", null))).ConfigureAwait(
+			false
+		);
+		return null;
+	}
+
+	private static IReadOnlyList<Violation> Check<TValue>(
+		HttpContext context,
+		Bound<TValue> bound,
+		Func<ConstraintSet<TValue>, IReadOnlyList<Violation>> check
+	) where TValue : class => context.RequestServices.GetService<ConstraintSet<TValue>>() is { } set ? [.. bound.Violations, .. check(set)] : bound.Violations;
+
+	private static TimeProvider? Time(HttpContext context) => context.RequestServices.GetService<TimeProvider>();
+
+	private static async Task<bool> Rejected<TValue>(
+		HttpContext context,
+		IRepresentation representation,
+		IReadOnlyList<Violation> violations,
+		TValue? attempted,
+		FormTarget target
+	) where TValue : class
+	{
+		if (!violations.Any(v => v.Severity == Severity.Error))
+			return false;
+		await representation.WriteAsync(context, new Reply<TValue>.Rejected(violations, attempted, target)).ConfigureAwait(false);
+		return true;
+	}
+
+	private readonly record struct Outcome(object? Value, IReadOnlyList<Violation> Notices);
+
+	// runs the service call; a refusal (thrown, or a failed Result) is answered here and returns null
+	private static async Task<Outcome?> Guard<TValue>(
+		HttpContext context,
+		IRepresentation representation,
+		TValue? attempted,
+		FormTarget target,
+		Func<ValueTask<object?>> call
+	) where TValue : class
+	{
+		IReadOnlyList<Violation> violations;
+		try
+		{
+			switch (await call().ConfigureAwait(false))
+			{
+				case Result<T>.Ok ok:
+					return new Outcome(ok.Value, []);
+				case Result<T>.Fail fail:
+					violations = fail.Violations;
+					break;
+				case ApplyOutcome<T>.Applied applied:
+					return new Outcome(applied.Value, applied.Notices);
+				case ApplyOutcome<T>.Noop noop:
+					return new Outcome(noop.Value, []);
+				case ApplyOutcome<T>.Failure failure:
+					violations = failure.Violations;
+					break;
+				case var value:
+					return new Outcome(value, []);
+			}
+		}
+		catch (ConstraintViolationException e)
+		{
+			violations = e.Violations;
+		}
+		await representation.WriteAsync(context, new Reply<TValue>.Rejected(violations, attempted, target)).ConfigureAwait(false);
+		return null;
+	}
+
+	private static Task NotFound(HttpContext context, IRepresentation representation) =>
+		representation.WriteAsync(context, new Reply<T>.Failed(Problems.Of(StatusCodes.Status404NotFound, $"{typeof(T).Name} not found.")));
+
+	private static TService Service(HttpContext context) => context.RequestServices.GetRequiredService<TService>();
+
+	private static bool TryId(HttpContext context, out TId id) => TId.TryParse(context.Request.RouteValues["id"]?.ToString(), null, out id!);
+
+	private static string Segment(TId id) => Uri.EscapeDataString(id?.ToString() ?? "");
+
+	private string ModulePath(HttpContext context) =>
+		context.Request.PathBase + (context.GetEndpoint()?.Metadata.GetMetadata<ModuleEndpoint>()?.BasePath ?? module.Pattern);
+
+	private FormTarget New(HttpContext context) => new(ModulePath(context), ModulePath(context), true);
+
+	private FormTarget Existing(HttpContext context, TId id)
+	{
+		var item = $"{ModulePath(context)}/{Segment(id)}";
+		return new FormTarget(item, item, false);
+	}
+
+	// ---- endpoints
+
+	private bool Replaced(Operation operation)
+	{
+		if (operation.Replacement is not { } replacement)
+			return false;
+		replacement(group);
+		return true;
+	}
+
+	private IEndpointConventionBuilder Add(Operation operation, string method, string template, RequestDelegate handler)
+	{
+		var endpoint = group.MapMethods(template, [method], handler);
+		foreach (var convention in operation.Conventions)
+			convention(endpoint);
+		return endpoint;
+	}
+
+	// a page only a browser asks for, or the POST alias of PUT and DELETE: not part of the described API
+	private void Page(Operation operation, string template, RequestDelegate handler) =>
+		Add(operation, HttpMethods.Get, template, handler).WithMetadata(new ExcludeFromDescriptionAttribute());
+
+	private void Alias(Operation operation, string template, RequestDelegate handler) =>
+		Add(operation, HttpMethods.Post, template, handler).WithMetadata(new ExcludeFromDescriptionAttribute());
+
+	// a RequestDelegate endpoint carries no description of itself, so ApiExplorer (and OpenAPI) is told by hand
+	private void Described(
+		Operation operation,
+		string method,
+		string template,
+		RequestDelegate handler,
+		bool id = false,
+		ParameterInfo? accepts = null,
+		Type? produces = null,
+		int status = StatusCodes.Status200OK
+	)
+	{
+		var endpoint = Add(operation, method, template, handler);
+		if (!_describe)
+			return;
+		var metadata = new List<object> { handler.Method, new TagsAttribute(_tag), new ResponseDescription(produces, status) };
+		if (id)
+			metadata.Add(new IdDescription(IdParameter()));
+		if (accepts is not null)
+			metadata.Add(new BodyDescription(accepts));
+		endpoint.WithMetadata([.. metadata]);
+	}
+
+	private static ParameterInfo IdParameter() => ((Action<TId>)IdShape).Method.GetParameters()[0];
+
+	private static void IdShape(TId id)
+	{ }
+}

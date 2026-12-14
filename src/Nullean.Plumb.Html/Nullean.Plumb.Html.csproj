@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+  <PropertyGroup>
+    <Description>HTML for Nullean.Plumb modules with RazorSlices: default pages you can replace, typed forms, antiforgery and htmx fragments.</Description>
+    <PackageTags>aspnetcore razorslices htmx forms vertical-slice aot</PackageTags>
+    <AddRazorSupportForMvc>true</AddRazorSupportForMvc>
+    <NoWarn>$(NoWarn);CA1716</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <!-- NuGet keeps analyzers from flowing through a dependency unless told. An app installs this package alone and needs
+         Nullean.Plumb's generator and RazorSlices'. Build files stay private: RazorSlices' would break every project that
+         references the app, its tests included. A host with .cshtml of its own references RazorSlices itself. -->
+    <PackageReference Include="RazorSlices" PrivateAssets="contentfiles;build" />
+    <ProjectReference Include="../Nullean.Plumb/Nullean.Plumb.csproj" PrivateAssets="contentfiles;build" />
+    <ProjectReference Include="../Nullean.Plumb.Html.SourceGenerators/Nullean.Plumb.Html.SourceGenerators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+  <Target Name="PackPlumbHtmlGenerator" BeforeTargets="_GetPackageFiles">
+    <MSBuild Projects="../Nullean.Plumb.Html.SourceGenerators/Nullean.Plumb.Html.SourceGenerators.csproj" Targets="GetTargetPath" Properties="Configuration=$(Configuration)">
+      <Output TaskParameter="TargetOutputs" ItemName="PlumbHtmlGeneratorDll" />
+    </MSBuild>
+    <ItemGroup>
+      <None Include="@(PlumbHtmlGeneratorDll)" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+    </ItemGroup>
+  </Target>
+</Project>

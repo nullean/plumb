@@ -1,0 +1,25 @@
+name: release-drafter
+
+# Keeps a draft release up to date with the pull requests merged to main. Publishing the draft releases: it creates the
+# tag and fires `release: published`, which runs the release job in ci.yml.
+on:
+  workflow_dispatch: ~
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  update-release-draft:
+    concurrency:
+      group: release-drafter
+    permissions:
+      contents: write
+      pull-requests: read
+    runs-on: ubuntu-latest
+    steps:
+      - uses: release-drafter/release-drafter@d1a19e60e81a7e650d00a7de9277f87e439117ea # v7.11.0
+        env:
+          GITHUB_TOKEN: ${{ github.token }}

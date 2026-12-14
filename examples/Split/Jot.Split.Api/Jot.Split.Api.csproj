@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!-- the JSON host: no RazorSlices, no antiforgery -->
+  <PropertyGroup>
+    <TargetFrameworks>net11.0</TargetFrameworks>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <PublishAot>true</PublishAot>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+    <ProjectReference Include="../Jot.Split.Modules/Jot.Split.Modules.csproj" />
+    <ProjectReference Include="../../../src/Nullean.Plumb.SourceGenerators/Nullean.Plumb.SourceGenerators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+</Project>

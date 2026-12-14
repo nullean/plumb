@@ -1,0 +1,276 @@
+using AwesomeAssertions;
+
+namespace Nullean.Plumb.SourceGenerators.Tests;
+
+public class GeneratorTests
+{
+	private const string App =
+		"""
+		namespace App.Features.BlogEntry
+		{
+			public sealed record BlogEntry
+			{
+				public int Id { get; init; }
+				public string Title { get; init; } = "";
+			}
+
+			public sealed record Rename
+			{
+				public string Title { get; init; } = "";
+			}
+
+			public interface IStore;
+			public sealed class Store : IStore;
+			public sealed class Entries(IStore store)
+			{
+				public IStore Store { get; } = store;
+				public IReadOnlyList<BlogEntry> All() => [];
+				public BlogEntry? Find(int id) => null;
+				public BlogEntry? Replace(int id, BlogEntry entry) => entry;
+				public void Purge() { }
+				public BlogEntry? Rename(int id, string title) => null;
+			}
+
+			public sealed class BlogEntryModule : Module<BlogEntry, int, Entries>
+			{
+				protected override void Configure(ModuleBuilder<BlogEntry, int, Entries> f)
+				{
+					f.List.Use(s => s.All());
+					f.Show.Use((s, id) => s.Find(id));
+					f.Update.Use((s, id, entry) => s.Replace(id, entry));
+					f.Action<Rename>("rename-now").Use((s, id, input) => s.Rename(id, input.Title));
+					f.CollectionAction("purge").Use(s => s.Purge());
+				}
+			}
+		}
+		""";
+
+	// a module over an entity and a Configure body, for the diagnostics
+	private static string Module(string entity, string configure = "", string name = "Thing") =>
+		$$"""
+		{{entity}}
+		public sealed class {{name}}Service;
+		public sealed class {{name}}Module : Module<{{name}}, int, {{name}}Service>
+		{
+			protected override void Configure(ModuleBuilder<{{name}}, int, {{name}}Service> f)
+			{
+				{{configure}}
+			}
+		}
+		""";
+
+	private const string Thing = "public sealed record Thing { public int Id { get; init; } public string Name { get; init; } = \"\"; }";
+
+	[Test]
+	public async Task A_module_gets_typed_routes_registrations_and_views_that_compile()
+	{
+		var run = Host.Generate(App);
+
+		run.Diagnostics.Should().BeEmpty();
+		run.Errors.Should().BeEmpty();
+		run
+			.Generated
+			.Should()
+			.Contain("class BlogEntryRoutes")
+			.And
+			.Contain("\"/blog-entries\"")
+			.And
+			.Contain("public static string RenameNow(int id) => Show(id) + \"/rename-now\";")
+			.And
+			.Contain("public static string Purge() => Base + \"/purge\";")
+			.And
+			.Contain("TryAddScoped<global::App.Features.BlogEntry.Entries>")
+			.And
+			.Contain("TryAddScoped<global::App.Features.BlogEntry.IStore, global::App.Features.BlogEntry.Store>")
+			.And
+			.Contain("MapModules(")
+			.And
+			.Contain("AddHtml(")
+			.And
+			.Contain("EntityView<global::App.Features.BlogEntry.Rename>");
+		await Task.CompletedTask;
+	}
+
+	// the generator writes the typed routes and the runtime maps them: two copies of one rule, which must agree
+	[Test]
+	[Arguments("Note", "/notes")]
+	[Arguments("Category", "/categories")]
+	[Arguments("Key", "/keys")]
+	[Arguments("Status", "/statuses")]
+	[Arguments("Box", "/boxes")]
+	[Arguments("Match", "/matches")]
+	[Arguments("Dish", "/dishes")]
+	[Arguments("OrderLine", "/order-lines")]
+	public async Task The_typed_routes_name_an_entity_as_the_runtime_maps_it(string entity, string pattern)
+	{
+		var run = Host.Generate(Module($"public sealed record {entity} {{ public int Id {{ get; init; }} }}", name: entity));
+		var mapped = (string)typeof(IModule).Assembly.GetType("Nullean.Plumb.ModuleNames")!.GetMethod("Pattern")!.Invoke(null, [entity])!;
+
+		mapped.Should().Be(pattern);
+		run.Generated.Should().Contain($"\"{pattern}\"");
+		await Task.CompletedTask;
+	}
+
+	[Test]
+	public async Task A_dependency_with_two_implementations_is_left_to_the_app()
+	{
+		var run = Host.Generate(App.Replace("public sealed class Store : IStore;", "public sealed class Store : IStore; public sealed class Other : IStore;"));
+
+		run.Errors.Should().BeEmpty();
+		run.Generated.Should().NotContain("IStore, global::");
+		await Task.CompletedTask;
+	}
+
+	[Test]
+	public async Task A_module_in_a_referenced_library_is_mapped_and_given_views_by_the_host()
+	{
+		var library = Host.Library(App);
+
+		var run = Host.Generate("public static class Nothing;", extra: library);
+
+		run.Errors.Should().BeEmpty();
+		run
+			.Generated
+			.Should()
+			.Contain("new global::App.Features.BlogEntry.BlogEntryModule()")
+			.And
+			.Contain("EntityView<global::App.Features.BlogEntry.BlogEntry>")
+			.And
+			.Contain("EntityView<global::App.Features.BlogEntry.Rename>");
+		await Task.CompletedTask;
+	}
+
+	[Test]
+	public async Task Pages_beside_a_module_and_the_apps_layout_are_used()
+	{
+		var run = Host.Generate(
+			App,
+			[
+				"/app/Features/BlogEntry/ShowPage.cshtml",
+				"/app/Common/Layout.cshtml",
+				"/app/Features/Other/ListPage.cshtml",
+				"/elsewhere/Features/BlogEntry/FormPage.cshtml"
+			]
+		);
+
+		run
+			.Generated
+			.Should()
+			.Contain("ShowPage = static model => global::App.Features.BlogEntry.ShowPage.Create(model)")
+			.And
+			.Contain("views.Layout = static page => global::App.Common.Layout.Create(page)")
+			// another slice's folder, and a file outside the project, are not this module's
+			.And
+			.NotContain("ListPage =")
+			.And
+			.NotContain("FormPage =");
+		await Task.CompletedTask;
+	}
+
+	[Test]
+	[Arguments("public sealed class Thing { public int Id { get; set; } }")]
+	[Arguments("public sealed record Thing { public string Id { get; init; } = \"\"; }")]
+	[Arguments("public sealed record Thing { public int Id { get; } }")]
+	public async Task An_entity_without_a_settable_id_on_a_record_is_PLMB001(string entity)
+	{
+		var run = Host.Generate(Module(entity));
+
+		run.Ids.Should().Contain("PLMB001");
+		await Task.CompletedTask;
+	}
+
+	[Test]
+	public async Task Update_without_Show_is_PLMB002()
+	{
+		var run = Host.Generate(Module(Thing, "f.Update.Use((s, id, thing) => thing);"));
+
+		run.Ids.Should().Equal("PLMB002");
+		await Task.CompletedTask;
+	}
+
+	[Test]
+	public async Task A_property_a_form_cannot_edit_is_PLMB003_and_left_off()
+	{
+		var run = Host.Generate(Module("public sealed record Thing { public int Id { get; init; } public List<string> Tags { get; init; } = []; }"));
+
+		run.Ids.Should().Equal("PLMB003");
+		run.Errors.Should().BeEmpty();
+		run.Generated.Should().NotContain("\"Tags\"");
+		await Task.CompletedTask;
+	}
+
+	[Test]
+	[Arguments("f.Action(\"Archive Now\").Use((s, id) => { });")]
+	[Arguments("var name = System.Environment.MachineName; f.Action(name).Use((s, id) => { });")]
+	public async Task An_action_name_that_is_not_a_plain_literal_is_PLMB004(string configure)
+	{
+		var run = Host.Generate(Module(Thing, configure));
+
+		run.Ids.Should().Equal("PLMB004");
+		await Task.CompletedTask;
+	}
+
+	[Test]
+	public async Task A_type_missing_from_the_JSON_context_is_PLMB005_once_the_app_answers_JSON()
+	{
+		const string json =
+			"""
+
+			[System.Text.Json.Serialization.JsonSerializable(typeof(Thing))]
+			public sealed partial class Context : System.Text.Json.Serialization.JsonSerializerContext
+			{
+				public Context() : base(null) { }
+				protected override System.Text.Json.JsonSerializerOptions? GeneratedSerializerOptions => null;
+				public override System.Text.Json.Serialization.Metadata.JsonTypeInfo? GetTypeInfo(Type type) => null;
+			}
+			""";
+
+		var withoutJson = Host.Generate(Module(Thing) + json);
+		var withJson = Host.Generate(Module(Thing) + json + "\npublic static class Startup { public static void Run(PlumbBuilder b) => b.AddJson(); }");
+
+		withoutJson.Ids.Should().BeEmpty();
+		withJson.Diagnostics.Should().ContainSingle(d => d.Id == "PLMB005").Which.GetMessage(null).Should().Contain("IReadOnlyList<Thing>");
+		await Task.CompletedTask;
+	}
+
+	[Test]
+	public async Task Two_modules_over_one_entity_name_are_PLMB006()
+	{
+		var run = Host.Generate(
+			Module(Thing) +
+				"""
+
+			public sealed class SecondModule : Module<Thing, int, ThingService>
+			{
+				protected override void Configure(ModuleBuilder<Thing, int, ThingService> f) { }
+			}
+			"""
+		);
+
+		run.Ids.Should().Equal("PLMB006");
+		await Task.CompletedTask;
+	}
+
+	[Test]
+	[Arguments("public sealed record Thing(string Name) { public int Id { get; init; } }")]
+	[Arguments("public sealed record Thing { public int Id { get; init; } public required string Name { get; init; } }")]
+	public async Task A_type_a_form_cannot_start_from_is_PLMB007(string entity)
+	{
+		var run = Host.Generate(Module(entity));
+
+		run.Ids.Should().Equal("PLMB007");
+		await Task.CompletedTask;
+	}
+
+	[Test]
+	public async Task An_action_input_that_is_not_a_record_is_PLMB007()
+	{
+		var run = Host.Generate(
+			Module(Thing + " public sealed class Note { public string Text { get; set; } = \"\"; }", "f.Action<Note>(\"note\").Use((s, id, note) => { });")
+		);
+
+		run.Ids.Should().Equal("PLMB007");
+		run.Errors.Should().BeEmpty();
+		await Task.CompletedTask;
+	}
+}

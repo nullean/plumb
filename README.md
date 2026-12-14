@@ -1,0 +1,37 @@
+<p align="center">
+  <img src="nuget-icon.png" width="96" height="96" alt="Nullean.Plumb">
+</p>
+
+<p align="center">Vertical slices for ASP.NET Core without the plumbing.</p>
+
+A `.Domain` project holds records and their [Nullean.Entities](https://entities.nullean.net) rules, a `.Services` project
+holds plain services, and the web project says which method does what. Plumb supplies routes, content negotiation,
+validation, problem details, forms and pages. It is trim and NativeAOT safe.
+
+```csharp
+public sealed class NotesModule : Module<Note, Guid, NoteService>
+{
+	protected override void Configure(ModuleBuilder<Note, Guid, NoteService> f)
+	{
+		f.List.Use(notes => notes.All());
+		f.Show.Use((notes, id) => notes.Find(id));
+		f.Create.Use((notes, note) => notes.Add(note));
+		f.Update.Use((notes, id, note) => notes.Replace(id, note));
+		f.Delete.Use((notes, id) => notes.Remove(id));
+		f.Action("archive").Use((notes, id) => notes.Archive(id));
+	}
+}
+```
+
+```csharp
+builder.Services.AddModules().AddJson().AddHtml();
+app.MapModules();
+```
+
+| Package | |
+|---|---|
+| [Nullean.Plumb](src/Nullean.Plumb/README.md) | modules, routes, JSON, ProblemDetails, OpenAPI |
+| [Nullean.Plumb.Html](src/Nullean.Plumb.Html/README.md) | RazorSlices pages, forms, htmx, antiforgery |
+
+[`examples/`](examples) has one app that answers HTML and JSON, and the same domain split into an API host and an HTML
+host. See [AGENTS.md](AGENTS.md) to build it.

@@ -1,0 +1,162 @@
+using System.Buffers;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using JsonOptions = Microsoft.AspNetCore.Http.Json.JsonOptions;
+
+namespace Nullean.Plumb;
+
+[JsonSerializable(typeof(ProblemDetails))]
+[JsonSerializable(typeof(HttpValidationProblemDetails))]
+internal sealed partial class PlumbJsonContext : JsonSerializerContext;
+
+internal sealed class JsonRepresentation : IRepresentation
+{
+	public string Type => "application";
+	public string Subtype => "json";
+	public int Preference => 10;
+	public bool HandlesForms => false;
+
+	public bool CanRead(HttpRequest request) => request.HasJsonContentType();
+
+	private static JsonSerializerOptions Options(HttpContext context) =>
+		context.RequestServices.GetRequiredService<IOptions<JsonOptions>>().Value.SerializerOptions;
+
+	// net10.0 has no GetTypeInfo<T>(), which the analyzer asks for on net11.0
+#pragma warning disable CA2263
+	private static JsonTypeInfo<TValue> Info<TValue>(HttpContext context) => (JsonTypeInfo<TValue>)Options(context).GetTypeInfo(typeof(TValue));
+#pragma warning restore CA2263
+
+	public async ValueTask<Bound<T>> ReadAsync<T>(HttpContext context, T? current) where T : class
+	{
+		using var buffer = new MemoryStream();
+		await context.Request.Body.CopyToAsync(buffer, context.RequestAborted).ConfigureAwait(false);
+		var bytes = buffer.ToArray();
+
+		// parse first, so "this is not JSON" and "this is not the shape I expect" are different answers
+		try
+		{
+			using var _ = JsonDocument.Parse(bytes);
+		}
+		catch (JsonException e)
+		{
+			return new Bound<T>(null, Problems.BadRequest("The body is not valid JSON.", $"Line {e.LineNumber + 1}, position {e.BytePositionInLine + 1}."), []);
+		}
+
+		try
+		{
+			return JsonSerializer.Deserialize(bytes, Info<T>(context)) is { } value
+				? new Bound<T>(value, null, [])
+				: new Bound<T>(null, Problems.BadRequest("The body is empty.", null), []);
+		}
+		catch (JsonException e)
+		{
+			var path = e.Path is null or "$" ? "" : e.Path.TrimStart('$').TrimStart('.');
+			return new Bound<T>(
+				null,
+				Problems.Validation(new Dictionary<string, string[]>
+				{
+					[path] = [path.Length == 0 ? "The body does not have the expected shape." : "The value has the wrong type."]
+				}),
+				[]
+			);
+		}
+	}
+
+	public Task WriteAsync<T>(HttpContext context, Reply<T> reply) where T : class
+	{
+		switch (reply)
+		{
+			case Reply<T>.Listed listed:
+				return Value(context, listed.Items, Info<IReadOnlyList<T>>(context), StatusCodes.Status200OK, []);
+			case Reply<T>.Shown shown:
+				return Value(context, shown.Item, Info<T>(context), StatusCodes.Status200OK, []);
+			case Reply<T>.Created created:
+				context.Response.Headers.Location = created.Location;
+				return Value(context, created.Item, Info<T>(context), StatusCodes.Status201Created, created.Notices);
+			case Reply<T>.Changed { Value: null }:
+			case Reply<T>.Removed:
+				context.Response.StatusCode = StatusCodes.Status204NoContent;
+				return Task.CompletedTask;
+			case Reply<T>.Changed changed:
+				return Value(context, changed.Value, Options(context).GetTypeInfo(changed.Value.GetType()), StatusCodes.Status200OK, changed.Notices);
+			case Reply<T>.Rejected rejected:
+				return Problems.WriteAsync(context, Problems.Validation(Keys(context, rejected.Violations)));
+			case Reply<T>.Failed failed:
+				return Problems.WriteAsync(context, failed.Problem);
+			default:
+				throw new InvalidOperationException($"JSON has no answer for {reply.GetType().Name}.");
+		}
+	}
+
+	// keys follow the serializer's naming, so they match what the client sent; a rule about the whole value keeps its id
+	private static Dictionary<string, string[]> Keys(HttpContext context, IReadOnlyList<Violation> violations)
+	{
+		var naming = Options(context).PropertyNamingPolicy;
+		return violations
+			.Where(v => v.Severity == Severity.Error)
+			.GroupBy(v => v.Member is null ? v.ConstraintId ?? "" : Rename(v.Member, naming))
+			.ToDictionary(g => g.Key, g => g.Select(v => v.Message).ToArray());
+	}
+
+	private static string Rename(string path, JsonNamingPolicy? naming) =>
+		naming is null
+			? path
+			: string.Join('.', path.Split('.').Select(segment =>
+			{
+				var index = segment.IndexOf('[', StringComparison.Ordinal);
+				return index < 0 ? naming.ConvertName(segment) : naming.ConvertName(segment[..index]) + segment[index..];
+			}));
+
+	private static async Task Value<TValue>(HttpContext context, TValue value, JsonTypeInfo<TValue> info, int status, IReadOnlyList<Violation> notices)
+	{
+		context.Response.StatusCode = status;
+		if (notices.Count == 0)
+		{
+			await context.Response.WriteAsJsonAsync(value, info, cancellationToken: context.RequestAborted).ConfigureAwait(false);
+			return;
+		}
+		await WithNotices(context, writer => JsonSerializer.Serialize(writer, value, info), notices).ConfigureAwait(false);
+	}
+
+	private static async Task Value(HttpContext context, object value, JsonTypeInfo info, int status, IReadOnlyList<Violation> notices)
+	{
+		context.Response.StatusCode = status;
+		if (notices.Count == 0)
+		{
+			await context.Response.WriteAsJsonAsync(value, info, cancellationToken: context.RequestAborted).ConfigureAwait(false);
+			return;
+		}
+		await WithNotices(context, writer => JsonSerializer.Serialize(writer, value, info), notices).ConfigureAwait(false);
+	}
+
+	// written by hand: an anonymous wrapper type has no generated JSON metadata
+	private static async Task WithNotices(HttpContext context, Action<Utf8JsonWriter> value, IReadOnlyList<Violation> notices)
+	{
+		var buffer = new ArrayBufferWriter<byte>();
+		using (var writer = new Utf8JsonWriter(buffer))
+		{
+			writer.WriteStartObject();
+			writer.WritePropertyName("value");
+			value(writer);
+			writer.WriteStartArray("notices");
+			foreach (var notice in notices)
+			{
+				writer.WriteStartObject();
+				writer.WriteString("member", notice.Member);
+				writer.WriteString("constraintId", notice.ConstraintId);
+				writer.WriteString("severity", notice.Severity.ToString());
+				writer.WriteString("message", notice.Message);
+				writer.WriteEndObject();
+			}
+			writer.WriteEndArray();
+			writer.WriteEndObject();
+		}
+		context.Response.ContentType = "application/json; charset=utf-8";
+		await context.Response.Body.WriteAsync(buffer.WrittenMemory, context.RequestAborted).ConfigureAwait(false);
+	}
+}

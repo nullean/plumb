@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+  <PropertyGroup>
+    <Description>HTML for Nullean.Plumb modules with RazorSlices: default pages you can replace, typed forms, antiforgery and htmx fragments.</Description>
+    <PackageTags>aspnetcore razorslices htmx forms vertical-slice aot</PackageTags>
+    <AddRazorSupportForMvc>true</AddRazorSupportForMvc>
+    <NoWarn>$(NoWarn);CA1716</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="RazorSlices" />
+    <ProjectReference Include="../Nullean.Plumb/Nullean.Plumb.csproj" />
+    <ProjectReference Include="../Nullean.Plumb.Html.SourceGenerators/Nullean.Plumb.Html.SourceGenerators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+  <Target Name="PackPlumbHtmlGenerator" BeforeTargets="_GetPackageFiles">
+    <MSBuild Projects="../Nullean.Plumb.Html.SourceGenerators/Nullean.Plumb.Html.SourceGenerators.csproj" Targets="GetTargetPath" Properties="Configuration=$(Configuration)">
+      <Output TaskParameter="TargetOutputs" ItemName="PlumbHtmlGeneratorDll" />
+    </MSBuild>
+    <ItemGroup>
+      <None Include="@(PlumbHtmlGeneratorDll)" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+    </ItemGroup>
+  </Target>
+</Project>
