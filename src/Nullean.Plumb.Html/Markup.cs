@@ -43,6 +43,21 @@ internal static class Markup
 
 	public static IHtmlContent AddRow(string list, string label) => Row($"add:{list}", $"Add to {label.ToLowerInvariant()}");
 
+	// a row of a variant list: what it was shown as, and what it is to be
+	public static IHtmlContent RowKind(string row, string variant) =>
+		new HtmlString($"<input type=\"hidden\" name=\"{Encode(row)}.{FormReader.KindField}\" value=\"{Encode(variant)}\">");
+
+	public static IHtmlContent TypeSelect(string row, IEnumerable<(string Key, string Label)> variants, string selected) =>
+		new HtmlString(
+			$"<select name=\"{Encode(row)}.{FormReader.TypeField}\" aria-label=\"Type\">" + string.Concat(
+				variants.Select(v => $"<option value=\"{Encode(v.Key)}\"{(v.Key == selected ? " selected" : "")}>{Encode(v.Label)}</option>")
+			) + "</select>"
+		);
+
+	public static IHtmlContent ChangeType(string list, string key) => Row($"type:{list}:{key}", "Change type");
+
+	public static IHtmlContent AddVariant(string list, string variant, string text) => Row($"add:{list}:{variant}", text);
+
 	private static HtmlString Row(string value, string text) =>
 		new($"<button class=\"btn\" type=\"submit\" name=\"{FormReader.RowField}\" value=\"{Encode(value)}\" formnovalidate>{Encode(text)}</button>");
 
