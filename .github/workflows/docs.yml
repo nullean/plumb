@@ -1,7 +1,9 @@
 name: docs
 
-# Manual only for now: GitHub Pages is not set up, and publishing the site is a decision to make on purpose. Add `push: { branches: [main] }` once the site should follow main. ci.yml builds the docs on every pull request.
+# Publishes the site at https://plumb.nullean.net from main. ci.yml builds the docs on every pull request.
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
