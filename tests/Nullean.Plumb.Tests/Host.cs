@@ -70,8 +70,6 @@ public sealed partial class Host(WebApplication app) : IAsyncDisposable
 	public WalletStore Wallets => app.Services.GetRequiredService<WalletStore>();
 #endif
 
-	public Nullean.Plumb.Html.HtmlViews Views => app.Services.GetRequiredService<Nullean.Plumb.Html.HtmlViews>();
-
 	public OrderStore Orders => app.Services.GetRequiredService<OrderStore>();
 
 	public BookStore Books => app.Services.GetRequiredService<BookStore>();
