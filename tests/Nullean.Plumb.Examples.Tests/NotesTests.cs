@@ -197,20 +197,43 @@ public class NotesTests
 	public async Task The_replaced_page_the_actions_and_the_slices_own_routes_are_there()
 	{
 		await using var server = Start();
-		var id = (await server.Notes())[0].Id;
+		var note = (await server.Notes())[0];
+		var id = note.Id;
 
 		var before = await server.Page($"/notes/{id}");
 		using var archive = await server.Post($"/notes/{id}/archive", $"/notes/{id}");
 		var after = await server.Page($"/notes/{id}");
 		using var clear = await server.Post("/notes/remove-archived", "/notes");
 
-		before.Should().Contain($"action=\"/notes/{id}/archive\"").And.Contain("<title>Notes</title>");
+		before.Should().Contain($"action=\"/notes/{id}/archive\"").And.Contain($"<title>{note.Title}</title>");
 		archive.Headers.Location!.OriginalString.Should().Be($"/notes/{id}");
 		after.Should().Contain("""<p class="badge">Archived</p>""").And.NotContain($"action=\"/notes/{id}/archive\"");
 		clear.Headers.Location!.OriginalString.Should().Be("/notes");
 		(await server.Notes()).Should().HaveCount(1);
 		(await server.Client.GetStringAsync("/notes/export")).Should().Be("Sketch the routes");
 		(await server.Client.GetAsync("/")).Headers.Location!.OriginalString.Should().Be("/notes");
+	}
+
+	// NoteShowComposer, the generic AppComposer<FormModel<Note>> and ShellComposer: each page is given the model its composer built
+	[Test]
+	public async Task Every_page_sits_in_the_chrome_with_the_model_composed_for_it()
+	{
+		await using var server = Start();
+		var note = (await server.Notes())[0];
+
+		var show = await server.Page($"/notes/{note.Id}");
+		var form = await server.Page("/notes/new");
+		var list = await server.Page("/notes");
+		using var response = await server.Client.GetAsync($"/notes/{Guid.Empty}");
+		var missing = await response.Content.ReadAsStringAsync();
+
+		foreach (var page in new[] { show, form, list, missing })
+			page.Should().Contain("""<a href="/notes" aria-current="page">Notes</a>""");
+		show.Should().Contain($"<title>{note.Title}</title>").And.Contain("<footer>2 notes</footer>");
+		form.Should().Contain("<title>Notes</title>").And.Contain("<footer>2 notes</footer>");
+		// the default list page and the error page are in Common/Layout, not the notes' own section
+		list.Should().NotContain("<footer>");
+		missing.Should().NotContain("<footer>");
 	}
 
 	[Test]

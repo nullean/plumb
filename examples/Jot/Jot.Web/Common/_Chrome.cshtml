@@ -1,0 +1,35 @@
+@inherits RazorLayoutSlice<ChromeModel>
+@using Jot.Services
+@using Nullean.Plumb.Auth
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	@this.PlumbHead()
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>@Model.Title</title>
+	@await RenderSectionAsync("head")
+</head>
+<!-- htmx, when it loads, swaps pages in without a reload; the links and forms are plain ones without it -->
+<body hx-boost="true">
+	<nav>
+		<div class="actions">
+			@foreach (var item in Model.Nav)
+			{
+				<a href="@item.Href" aria-current="@(item.Current ? "page" : null)">@item.Text</a>
+			}
+			@if (HttpContext is { } request && LastRead.Of(request) is { } id && request.RequestServices.GetRequiredService<INoteStore>().Find(id) is { } last)
+			{
+				<a href="@NoteRoutes.Show(last.Id)">Last read: @last.Title</a>
+			}
+			@if (HttpContext?.User.Identity is { IsAuthenticated: true } user)
+			{
+				<span>@user.Name</span>
+				@HttpContext.SignOutButton()
+			}
+		</div>
+	</nav>
+	@this.PlumbNotices()
+	@await RenderBodyAsync()
+</body>
+</html>

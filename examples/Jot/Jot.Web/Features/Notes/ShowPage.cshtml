@@ -1,34 +1,38 @@
-@inherits Slice<ShowModel<Note>>
+@inherits Slice<NoteShow>
+@implements IUsesLayout<_Section, SectionModel>
+@functions {
+	public SectionModel LayoutModel => Model.Layout;
+}
 <main id="main">
-	<h1>@Model.Item.Title</h1>
-	@if (Model.Item.Archived)
+	<h1>@Model.Page.Item.Title</h1>
+	@if (Model.Page.Item.Archived)
 	{
 		<p class="badge">Archived</p>
 	}
-	<p class="note-body">@Model.Item.Body</p>
-	@if (Model.Item.Checklist.Count > 0)
+	<p class="note-body">@Model.Page.Item.Body</p>
+	@if (Model.Page.Item.Checklist.Count > 0)
 	{
 		<ul>
-			@foreach (var item in Model.Item.Checklist)
+			@foreach (var item in Model.Page.Item.Checklist)
 			{
 				<li>@item.Text @(item.Done ? "(done)" : "")</li>
 			}
 		</ul>
 	}
 	<div class="actions">
-		@if (Model.Can("update"))
+		@if (Model.Page.Can("update"))
 		{
-			<a class="btn" href="@NoteRoutes.Edit(Model.Item.Id)">Edit</a>
+			<a class="btn" href="@NoteRoutes.Edit(Model.Page.Item.Id)">Edit</a>
 		}
-		@if (Model.Can("archive"))
+		@if (Model.Page.Can("archive"))
 		{
-			@Model.Button(NoteRoutes.Archive(Model.Item.Id), "Archive")
+			@Model.Page.Button(NoteRoutes.Archive(Model.Page.Item.Id), "Archive")
 		}
-		@if (Model.Can("delete"))
+		@if (Model.Page.Can("delete"))
 		{
-			<a class="btn btn-danger" href="@NoteRoutes.Delete(Model.Item.Id)">Delete</a>
+			<a class="btn btn-danger" href="@NoteRoutes.Delete(Model.Page.Item.Id)">Delete</a>
 		}
-		<a href="@NoteRoutes.AsText(Model.Item.Id)" hx-boost="false">As text</a>
+		<a href="@NoteRoutes.AsText(Model.Page.Item.Id)" hx-boost="false">As text</a>
 		<a href="@NoteRoutes.List()">All notes</a>
 	</div>
 </main>

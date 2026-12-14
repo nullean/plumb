@@ -3,6 +3,7 @@ using AwesomeAssertions;
 using Microsoft.AspNetCore.Html;
 using Microsoft.AspNetCore.Http;
 using Nullean.Plumb.Html;
+using RazorSlices;
 using Views = Nullean.Plumb.Tests.Views;
 
 namespace Nullean.Plumb.Tests;
@@ -14,9 +15,13 @@ public sealed class LayoutTests
 	private static async Task<Host> Nested(IHeadContent? head = null)
 	{
 		var host = await Host.Start(json: false, head: head);
-		host.Views.Add(host.Views.Find<Widget>()! with { ShowPage = model => Views.Nested.Create(model.Item.Name) });
+		host.Views.Add(host.Views.Find<Widget>()! with { ShowPage = (model, _) => Shown(Views.Nested.Create(model.Item.Name), model) });
 		return host;
 	}
+
+	private static ValueTask<PageView> Shown(RazorSlice slice, object model) => new(new PageView(slice, model));
+
+	private static ValueTask<RazorSlice> Shell(Page page, HttpContext context) => new(Views.Shell.Create(page));
 
 	private static async Task<string> Get(Host host, string path, params (string Name, string Value)[] headers)
 	{
@@ -72,7 +77,7 @@ public sealed class LayoutTests
 	public async Task A_common_layout_can_sit_in_a_chrome_layout()
 	{
 		await using var host = await Host.Start(json: false);
-		host.Views.Layout = page => Views.Shell.Create(page);
+		host.Views.Layout = Shell;
 
 		var html = await Get(host, "/widgets/1");
 
@@ -84,8 +89,8 @@ public sealed class LayoutTests
 	public async Task A_module_layout_is_used_for_that_modules_pages_the_default_and_not_found_ones_too()
 	{
 		await using var host = await Host.Start(json: false);
-		host.Views.Layout = page => Views.Shell.Create(page);
-		host.Views.AddLayout(typeof(WidgetsModule), page => Views.Framed.Create(page));
+		host.Views.Layout = Shell;
+		host.Views.AddLayout(typeof(WidgetsModule), (page, _) => new(Views.Framed.Create(page)));
 
 		Layouts(await Get(host, "/widgets/1")).Should().Equal("chrome", "module");
 		Layouts(await Get(host, "/widgets/404")).Should().Equal("chrome", "module");
@@ -100,7 +105,7 @@ public sealed class LayoutTests
 	{
 		await using var host = layout == "nested" ? await Nested() : await Host.Start(json: false);
 		if (layout == "common")
-			host.Views.Layout = page => Views.Shell.Create(page);
+			host.Views.Layout = Shell;
 		var (location, cookie) = await CreateWithAWarning(host);
 
 		var html = await Get(host, location, ("Cookie", cookie));

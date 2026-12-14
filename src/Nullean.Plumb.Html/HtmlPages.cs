@@ -17,18 +17,18 @@ public static class HtmlPages
 			context.RequestServices.GetService<HtmlViews>(),
 			context.RequestServices.GetServices<IHeadContent>(),
 			title,
-			new HtmlSlice(body),
+			new PageView(new HtmlSlice(body), null),
 			status
 		);
 
 	// htmx asking for a part of the page gets the fragment; a boosted navigation is a whole page like any other. A page that declares
 	// layouts of its own is rendered in those, and in none of ours.
-	internal static Task Render(
+	internal static async Task Render(
 		HttpContext context,
 		HtmlViews? views,
 		IEnumerable<IHeadContent> head,
 		string title,
-		RazorSlice body,
+		PageView view,
 		int status,
 		IReadOnlyList<string>? warnings = null
 	)
@@ -39,15 +39,29 @@ public static class HtmlPages
 		// taken here, before the response starts, because taking them deletes their cookie
 		Notices.Add(context, Flash.Take(context));
 		Notices.Add(context, warnings ?? []);
-		var page = fragment ? new PartialSlice(body) : body is IUsesLayout ? body : Wrap(context, views, head, title, body);
-		return Results.RazorSlice(page, status).ExecuteAsync(context);
+		var body = view.Slice;
+		var page = fragment ? new PartialSlice(body) : body is IUsesLayout ? body : await Wrap(context, views, head, title, view, status).ConfigureAwait(false);
+		await Results.RazorSlice(page, status).ExecuteAsync(context).ConfigureAwait(false);
 	}
 
-	private static RazorSlice Wrap(HttpContext context, HtmlViews? views, IEnumerable<IHeadContent> head, string title, RazorSlice body)
+	private static async ValueTask<RazorSlice> Wrap(
+		HttpContext context,
+		HtmlViews? views,
+		IEnumerable<IHeadContent> head,
+		string title,
+		PageView view,
+		int status
+	)
 	{
-		var page = new Page(title, Notices.Any(context) ? new PartialSlice(body) : body) { Head = Head(context, head) };
 		var module = context.GetEndpoint()?.Metadata.GetMetadata<ModuleEndpoint>()?.Module;
-		return views?.Wrap(module, page) ?? new DefaultLayout(page);
+		var page = new Page(title, Notices.Any(context) ? new PartialSlice(view.Slice) : view.Slice)
+		{
+			Head = Head(context, head),
+			Model = view.Model,
+			Module = module,
+			Status = status
+		};
+		return views?.LayoutOf(module) is { } layout ? await layout(page, context).ConfigureAwait(false) : new DefaultLayout(page);
 	}
 
 	// what goes in every page's <head>, for this request
