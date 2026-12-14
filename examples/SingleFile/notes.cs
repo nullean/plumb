@@ -10,6 +10,9 @@
 #:package Nullean.Entities@0.6.1
 // one file has no use for namespaces
 #:property NoWarn=$(NoWarn);CA1050
+// the stylesheet next to this file is built into the app; #:include takes a .css file once it is told what it is
+#:property FileBasedProgramsItemMapping=.css=EmbeddedResource
+#:include notes.css
 
 using System.Collections.Concurrent;
 using System.ComponentModel.DataAnnotations;
@@ -88,32 +91,20 @@ public sealed class NoteService
 	public bool Remove(Guid id) => _notes.TryRemove(id, out _);
 }
 
-/// <summary>The stylesheet of the default pages, inline: one file has nowhere else to serve it from.</summary>
+/// <summary>The stylesheet of the default pages, built into the app from notes.css and written inline.</summary>
 internal sealed class Styles : IHeadContent
 {
-	private static readonly HtmlString Css = new(
-		"""
-		<style>
-			:root { color-scheme: light dark; --line: light-dark(#d8d8de, #3a3a42); --accent: light-dark(#3b4cca, #9aa5ff); }
-			body { font: 16px/1.5 system-ui, sans-serif; max-width: 42rem; margin: 3rem auto; padding: 0 16px; }
-			a { color: var(--accent); }
-			table { width: 100%; border-collapse: collapse; }
-			th, td { text-align: left; padding: 0.5rem 0.75rem 0.5rem 0; border-bottom: 1px solid var(--line); }
-			dt { font-weight: 600; }
-			dd { margin: 0 0 1rem; white-space: pre-wrap; }
-			label { display: block; font-weight: 600; }
-			input[type='text'], textarea { display: block; width: 100%; box-sizing: border-box; font: inherit; padding: 0.4rem 0.6rem; border: 1px solid var(--line); border-radius: 6px; }
-			button, .btn { font: inherit; padding: 0.3rem 0.9rem; border: 1px solid var(--accent); border-radius: 6px; background: transparent; color: var(--accent); text-decoration: none; cursor: pointer; }
-			.btn { display: inline-block; }
-			.btn-danger { --accent: light-dark(#a40000, #ff8a8a); }
-			.actions { display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: center; }
-			.field-error { color: light-dark(#a40000, #ff8a8a); }
-			.empty { opacity: 0.7; }
-		</style>
-		"""
-	);
+	private static readonly HtmlString Css = Load();
 
 	public IHtmlContent Render(HttpContext context) => Css;
+
+	private static HtmlString Load()
+	{
+		var assembly = typeof(Styles).Assembly;
+		var name = assembly.GetManifestResourceNames().Single(n => n.EndsWith(".css", StringComparison.Ordinal));
+		using var reader = new StreamReader(assembly.GetManifestResourceStream(name)!);
+		return new HtmlString($"<style>\n{reader.ReadToEnd()}</style>");
+	}
 }
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]

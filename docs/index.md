@@ -9,14 +9,9 @@ Vertical slices for ASP.NET Core without the plumbing. A `.Domain` project holds
 which method does what. {{product}} supplies routes, content negotiation, validation, problem details, forms and pages.
 It is trim and NativeAOT safe.
 
-A new app, from a template:
+New here? [Getting started](getting-started.md) makes an app from a template in three commands.
 
-```sh
-dotnet new install Nullean.Plumb.Templates
-dotnet new plumb -n Acme.Notes    # domain, services and a web host; needs the .NET 11 SDK
-dotnet run --project Acme.Notes/Acme.Notes.Web
-```
-
+- [Getting started](getting-started.md): a template, one file, or a package in an app you have
 - [One file](single-file.md): a whole app you can run with `dotnet run`
 - [Modules](modules.md): routes, operations, actions, validation
 - [HTML](html.md): default pages, your own pages, forms
