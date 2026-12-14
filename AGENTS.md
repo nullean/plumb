@@ -8,7 +8,7 @@ ProblemDetails, OpenAPI), `Nullean.Plumb.Html` (RazorSlices pages, forms, htmx, 
 ## Build and test
 
 `mise install` provides the toolchain: the .NET 11 SDK pinned in `global.json`, plus the net10.0 runtime, and Node for
-the frontends of `examples/Jot/Jot.Web` and `examples/Split/Jot.Split.Api`, which a build of the solution builds.
+the frontends of `examples/Jot/Jot.Web`, `examples/Split/Jot.Split.Api` and `examples/Club/Club.Web`, which a build of the solution builds.
 
 ```sh
 mise run build     # clean + compile
@@ -19,7 +19,7 @@ mise run docs      # build the docs-builder site with its theme and landing page
 mise run format    # format the repository with curb
 mise run check     # formatting drift (curb) and workflow security checks (zizmor)
 mise run release   # show the release draft; `mise run release publish` releases
-./build.sh aot     # publish examples/Jot/Jot.Web and Jot.Split.Api NativeAOT, run them and send them requests
+./build.sh aot     # publish examples/Jot/Jot.Web, Jot.Split.Api and Club.Web NativeAOT, run them and send them requests
 ```
 
 To sign in to `Jot.Web`, give it a GitHub OAuth app whose callback URL is `http://localhost:5000/signin-github`
@@ -38,6 +38,7 @@ GitHub__ClientId=<id> GitHub__ClientSecret=<secret> dotnet run --project example
 | `src/Nullean.Plumb.Templates` | `dotnet new plumb`: files only; `build/scripts/TemplateSmoke.fs` builds and runs an app made from it |
 | `src/*.SourceGenerators` | `netstandard2.0`, each packed into its package; `Discovery.cs` is compiled into both |
 | `examples/Jot/` | one app answering HTML and JSON, its pages enhanced by a Vite build; with GitHub configured, notes belong to who wrote them |
+| `examples/Club/` | a members' directory for what Plumb does in the browser: validation, htmx, search and infinite scroll, default styles |
 | `examples/Split/` | Jot's domain and services as shared modules, an API host with a Vite single-page app, and an HTML host |
 | `examples/SingleFile/` | a whole app in one `.cs` file and its stylesheet, on the published packages rather than `src/`, cut off from the repository's build settings |
 | `docs/`, `scripts/` | the site at plumb.nullean.net: docs-builder pages, `plumb-landing.html` (replaces the generated home page), `plumb-docs.css` (the theme, appended to the design system's `ds.css`) and `images/` (the mark and lockups, with animated variants for the header and landing page). `scripts/docs-finish.sh` applies the theme, header lockup, landing page and fonts after docs-builder; `mise run docs` and the workflows both run it |

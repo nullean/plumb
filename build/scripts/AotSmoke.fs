@@ -167,3 +167,43 @@ let runSpa (binary: string) =
         expect "the API still answers" (response.StatusCode = HttpStatusCode.OK)
     finally
         if not app.HasExited then app.Kill()
+
+/// The members' directory: what the browser features do with no reflection to fall back on.
+let runClub (binary: string) =
+    let url = "http://127.0.0.1:5939"
+    let start = ProcessStartInfo(binary, UseShellExecute = false)
+    start.Environment["ASPNETCORE_URLS"] <- url
+    start.WorkingDirectory <- string (IO.Path.GetDirectoryName binary)
+    use app =
+        match Process.Start start with
+        | null -> failwithf "could not start %s" binary
+        | p -> p
+    try
+        use client = new HttpClient(BaseAddress = Uri url, Timeout = TimeSpan.FromSeconds 10.0)
+
+        let send (method: HttpMethod) (path: string) (accept: string) (content: HttpContent option) =
+            use request = new HttpRequestMessage(method, path)
+            request.Headers.Add("Accept", accept)
+            content |> Option.iter (fun c -> request.Content <- c)
+            let response = client.Send request
+            response.StatusCode, response.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+
+        let rec ready attempts =
+            try send HttpMethod.Get "/members" "text/html" None
+            with _ when attempts > 0 && not app.HasExited ->
+                Threading.Thread.Sleep 200
+                ready (attempts - 1)
+
+        let status, body = ready 100
+        expect "the list has a search form with every choice, and the default styles"
+            (status = HttpStatusCode.OK && body.Contains "class=\"search\"" && body.Contains "name=\"Suspended\"" && body.Contains "@layer plumb")
+
+        let status, body =
+            send HttpMethod.Post "/members/_validate" "application/json"
+                (Some(new StringContent("""{"name":"Ada","nickname":"admin","email":"a@example.test","joined":"2026-01-01"}""", Encoding.UTF8, "application/json")))
+        expect "a validate route refuses what a rule refuses" (status = HttpStatusCode.BadRequest && body.Contains "the club's own")
+
+        let status, body = send HttpMethod.Get "/members/new" "text/html" None
+        expect "the join form asks the server as it is filled in" (status = HttpStatusCode.OK && body.Contains "/members/_validate?field=Nickname")
+    finally
+        if not app.HasExited then app.Kill()

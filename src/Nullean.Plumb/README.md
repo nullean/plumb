@@ -187,6 +187,11 @@ builder.Services.AddSingleton<IIdSource, RandomIdSource>();
 builder.Services.AddSingleton<INoteStore, InMemoryNoteStore>(); // takes an IIdSource
 ```
 
+## Validate routes
+
+`AddModules().AddJson().AddValidateRoutes()` maps `POST /notes/_validate`, `/notes/{id}/_validate` and
+`/notes/{id}/{action}/_validate`: the write's checks and permissions, without the write.
+
 ## OpenAPI
 
 Plumb describes each JSON route to ASP.NET. Add `Microsoft.AspNetCore.OpenApi` and `MapOpenApi()` for the document;

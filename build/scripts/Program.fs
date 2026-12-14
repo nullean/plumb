@@ -65,13 +65,15 @@ let main argv =
         | Aot -> target [Build] {
               sh $"dotnet publish examples/Jot/Jot.Web -c Release -f net11.0"
               sh $"dotnet publish examples/Split/Jot.Split.Api -c Release -f net11.0"
+              sh $"dotnet publish examples/Club/Club.Web -c Release -f net11.0"
               let binary (name: string) =
                   Path.Combine(
                       Paths.Root.FullName, ".artifacts", "publish", name, "release_net11.0",
                       if OperatingSystem.IsWindows() then name + ".exe" else name)
               // anything a native binary gets wrong fails the target
               AotSmoke.run (binary "Jot.Web")
-              AotSmoke.runSpa (binary "Jot.Split.Api") }
+              AotSmoke.runSpa (binary "Jot.Split.Api")
+              AotSmoke.runClub (binary "Club.Web") }
         | Docs -> target [] {
               // Builds docs/ the way the workflow does and serves the result.
               Documentation.build ()

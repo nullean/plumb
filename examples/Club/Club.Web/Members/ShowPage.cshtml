@@ -1,0 +1,39 @@
+@inherits Slice<ShowModel<Member>>
+<main id="main">
+	<h1>@Model.Item.Name</h1>
+	<dl>
+		<dt>Nickname</dt><dd>@Model.Item.Nickname</dd>
+		<dt>Email</dt><dd>@Model.Item.Email</dd>
+		<dt>Joined</dt><dd>@Model.Item.Joined.ToString("yyyy-MM-dd")</dd>
+		<dt>Experience</dt><dd>@Model.Item.Experience out of 10</dd>
+		<dt>Instruments</dt><dd>@(string.Join(", ", Model.Item.Instruments.Select(i => $"{i.Name} ({i.Years} years)")))</dd>
+		<dt>Status</dt><dd>@(Model.Item.Suspended ? "Suspended" : "Active")</dd>
+	</dl>
+	@if (Model.Item.Bio is { } bio)
+	{
+		<p>@bio</p>
+	}
+	<div class="actions">
+		<a class="btn" href="@MemberRoutes.Edit(Model.Item.Id)">Edit</a>
+		@if (Model.Can("suspend"))
+		{
+			@Model.Button(MemberRoutes.Suspend(Model.Item.Id), "Suspend", region: "main")
+		}
+		@if (Model.Can("restore"))
+		{
+			@Model.Button(MemberRoutes.Restore(Model.Item.Id), "Restore", region: "main")
+		}
+		<a href="@MemberRoutes.List()">All members</a>
+	</div>
+
+	@* an action with a record of its own is a form like any other; a refusal shows that record's form with its messages *@
+	<form method="post" action="@MemberRoutes.SetPassword(Model.Item.Id)">
+		<input type="hidden" name="@Model.Csrf.FieldName" value="@Model.Csrf.Value">
+		<fieldset>
+			<legend>Set a password</legend>
+			<p><label for="password">Password</label><input type="password" id="password" name="Password" required minlength="8" maxlength="100" autocomplete="new-password"></p>
+			<p><label for="repeat">Repeat</label><input type="password" id="repeat" name="Repeat" required autocomplete="new-password"></p>
+			<button class="btn" type="submit">Set password</button>
+		</fieldset>
+	</form>
+</main>

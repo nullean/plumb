@@ -1,0 +1,23 @@
+@inherits Slice<FormModel<Member>>
+<main id="main">
+	<h1>@(Model.Form.IsNew ? "Join the club" : "Edit member")</h1>
+	@using (var f = BeginForm(Model.Form))
+	{
+		@f.Errors()
+		@f.Input(m => m.Name)
+		@f.Input(m => m.Nickname)
+		@f.Input(m => m.Email)
+		@f.Input(m => m.Joined, "Joined on")
+		<range-value>@f.Input(m => m.Experience)</range-value>
+		@f.TextArea(m => m.Bio)
+		<fieldset id="instruments">
+			<legend>Instruments</legend>
+			@foreach (var row in f.Rows(m => m.Instruments))
+			{
+				<div class="row">@row.Input(i => i.Name)@row.Input(i => i.Years)@row.Remove()</div>
+			}
+			@f.AddRow(m => m.Instruments)
+		</fieldset>
+		<p>@f.Submit(Model.Form.IsNew ? "Join" : "Save") <a href="@Model.Form.Cancel">Cancel</a></p>
+	}
+</main>

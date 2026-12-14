@@ -48,7 +48,7 @@ internal static class Styles
 		.notices { background: var(--plumb-soft); border-left: 3px solid var(--plumb-accent); border-radius: .375rem; padding: 0 1rem; margin: 1rem 0; }
 		.notices-error { border-left-color: var(--plumb-bad); }
 		.empty { opacity: .7; }
-		.search { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: end; margin: 1rem 0; }
+		.search { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; margin: 1rem 0; }
 		.search label { margin: 0; }
 		.search input:not([type=checkbox]), .search select { width: auto; }
 		[data-plumb-more] td, [data-plumb-more]:is(li, div) { text-align: center; }
