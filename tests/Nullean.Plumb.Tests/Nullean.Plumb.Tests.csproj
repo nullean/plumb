@@ -1,13 +1,18 @@
-<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk.Razor">
   <!-- The paths the example apps do not reach, over modules declared here, on both target frameworks. -->
+  <PropertyGroup>
+    <!-- for Leaflets/ListPage.cshtml, the page an app puts over a library's -->
+    <AddRazorSupportForMvc>true</AddRazorSupportForMvc>
+  </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="TUnit" />
+    <PackageReference Include="RazorSlices" />
     <PackageReference Include="AwesomeAssertions" />
     <PackageReference Include="Microsoft.AspNetCore.TestHost" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
     <ProjectReference Include="../../src/Nullean.Plumb.Html/Nullean.Plumb.Html.csproj" />
-    <ProjectReference Include="../Nullean.Plumb.Tests.Views/Nullean.Plumb.Tests.Views.csproj" />
+    <ProjectReference Include="../Fixtures.Views/Fixtures.Views.csproj" />
     <ProjectReference Include="../../src/Nullean.Plumb.Proxy/Nullean.Plumb.Proxy.csproj" />
     <ProjectReference Include="../../src/Nullean.Plumb.Assets/Nullean.Plumb.Assets.csproj" />
     <ProjectReference Include="../../src/Nullean.Plumb.Auth/Nullean.Plumb.Auth.csproj" />

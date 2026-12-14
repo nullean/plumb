@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Html;
 using Microsoft.AspNetCore.Http;
 using Nullean.Plumb.Html;
 using RazorSlices;
-using Views = Nullean.Plumb.Tests.Views;
+using Views = Fixtures.Views;
 
 namespace Nullean.Plumb.Tests;
 
@@ -124,6 +124,31 @@ public sealed class LayoutTests
 		var html = await Get(host, location, ("Cookie", cookie), ("HX-Request", "true"));
 
 		html.Should().Contain("That is a lot of widgets.").And.Contain("<main>Many</main>").And.NotContain("data-layout");
+	}
+
+	// LeafletsModule, its pages, its layout and both composers are all in the other assembly; nothing here registers them
+	[Test]
+	public async Task A_librarys_module_is_shown_with_the_librarys_pages_composers_and_layout()
+	{
+		await using var host = await Host.Start(json: false);
+
+		var show = await Get(host, "/leaflets/1");
+		var missing = await Get(host, "/leaflets/2");
+
+		Layouts(show).Should().Equal("chrome", "section");
+		show.Should().Contain("<title>Welcome</title>").And.Contain("<main>Welcome</main>");
+		Layouts(missing).Should().Equal("chrome", "library");
+	}
+
+	[Test]
+	public async Task The_apps_page_wins_over_the_librarys()
+	{
+		await using var host = await Host.Start(json: false);
+
+		var list = await Get(host, "/leaflets");
+
+		list.Should().Contain("data-page=\"app-list\"").And.NotContain("library-list");
+		Layouts(list).Should().Equal("chrome", "library");
 	}
 
 	private static async Task<(string Location, string Cookie)> CreateWithAWarning(Host host)

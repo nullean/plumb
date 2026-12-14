@@ -77,16 +77,17 @@ public sealed class PlumbHtmlGenerator : IIncrementalGenerator
 		source.AppendLine("\t{");
 		var composers = new Composers(spc, compilation);
 		var views = new StringBuilder();
+		var library = new LibraryViews();
 		var shapes = new Shapes(spc);
 		var done = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
 		foreach (var module in modules.Where(m => done.Add(m.Entity)))
 		{
 			var folder = Folder(module.Module);
 			var title = Words(Discovery.Pattern(module.Entity.Name).Substring(1).Replace('-', ' '));
-			View(shapes, views, module.Entity, title, hasId: true, folder, slices, compilation, composers);
+			View(shapes, views, module.Entity, title, hasId: true, folder, slices, compilation, composers, library);
 		}
 		foreach (var input in inputs.Where(done.Add))
-			View(shapes, views, input, Words(input.Name), hasId: false, null, slices, compilation, composers);
+			View(shapes, views, input, Words(input.Name), hasId: false, null, slices, compilation, composers, library);
 
 		foreach (var module in modules)
 		{
@@ -94,8 +95,9 @@ public sealed class PlumbHtmlGenerator : IIncrementalGenerator
 			var own = slices.FirstOrDefault(s => s.Folder == folder && s.Name == "Layout");
 			if (folder == "Common" || own.Type is null)
 				continue;
-			var composer = composers.ModuleLayout(module.Module);
-			views.AppendLine($"\t\t\t\tviews.AddLayout(typeof({Discovery.Full(module.Module)}), {Layout(own.Type, composer)});");
+			var factory = Layout(own.Type, composers.ModuleLayout(module.Module));
+			views.AppendLine($"\t\t\t\tviews.AddLayout(typeof({Discovery.Full(module.Module)}), {factory});");
+			library.Layout(Discovery.Full(module.Module), factory);
 		}
 
 		var layout = slices.FirstOrDefault(s => s.Folder == "Common" && s.Name == "Layout");
@@ -105,6 +107,8 @@ public sealed class PlumbHtmlGenerator : IIncrementalGenerator
 			views.AppendLine($"\t\t\t\tviews.Layout = {Layout(layout.Type, composers.Layout)};");
 		}
 		composers.ReportUnused();
+		library.Write(spc, compilation, composers.Registrations);
+		var referenced = LibraryViews.Referenced(spc, compilation, library.Own);
 
 		source.AppendLine("\t\t/// <summary>Answers and reads HTML: default pages, replaced by the .cshtml files next to each module.</summary>");
 		source.AppendLine("\t\tpublic static global::Nullean.Plumb.PlumbBuilder AddHtml(this global::Nullean.Plumb.PlumbBuilder builder)");
@@ -113,9 +117,14 @@ public sealed class PlumbHtmlGenerator : IIncrementalGenerator
 			source.AppendLine(
 				$"\t\t\tglobal::Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddScoped<{registration}>(builder.Services);"
 			);
+		foreach (var registration in referenced)
+			source.AppendLine($"\t\t\t{registration}.AddServices(builder.Services);");
 		source.AppendLine("\t\t\treturn global::Nullean.Plumb.Html.HtmlRegistration.AddHtml(builder, static views =>");
 		source.AppendLine("\t\t\t{");
 		source.Append(views);
+		// after the app's own, which these leave alone
+		foreach (var registration in referenced)
+			source.AppendLine($"\t\t\t\t{registration}.AddViews(views);");
 		source.AppendLine("\t\t\t});");
 		source.AppendLine("\t\t}");
 		source.Append(shapes.Methods);
@@ -145,6 +154,18 @@ public sealed class PlumbHtmlGenerator : IIncrementalGenerator
 			result.Add(new SliceFile(folders.LastOrDefault() ?? "", name, $"global::{space}.{Identifier(name)}"));
 		}
 		return result;
+	}
+
+	private static string Factory(string slice, Composer? composer)
+	{
+		if (composer is null)
+			return $"static (model, _) => new(new global::Nullean.Plumb.Html.PageView({slice}.Create(model), model))";
+		var factory = new StringBuilder("static async (model, context) =>\n");
+		factory.Append("\t\t\t\t\t{\n");
+		factory.Append($"\t\t\t\t\t\tvar view = {composer.Call("model")};\n");
+		factory.Append($"\t\t\t\t\t\treturn new global::Nullean.Plumb.Html.PageView({slice}.Create(view), view);\n");
+		factory.Append("\t\t\t\t\t}");
+		return factory.ToString();
 	}
 
 	private static string Layout(string slice, Composer? composer) =>
@@ -182,7 +203,8 @@ public sealed class PlumbHtmlGenerator : IIncrementalGenerator
 		string? folder,
 		List<SliceFile> slices,
 		Compilation compilation,
-		Composers composers
+		Composers composers,
+		LibraryViews library
 	)
 	{
 		var full = Discovery.Full(type);
@@ -211,16 +233,9 @@ public sealed class PlumbHtmlGenerator : IIncrementalGenerator
 			if (slice.Type is null)
 				continue;
 			var composer = composers.Page(compilation.GetTypeByMetadataName($"Nullean.Plumb.Html.{model}")!.Construct(type));
-			if (composer is null)
-			{
-				source.AppendLine($"\t\t\t\t\t{page} = static (model, _) => new(new global::Nullean.Plumb.Html.PageView({slice.Type}.Create(model), model)),");
-				continue;
-			}
-			source.AppendLine($"\t\t\t\t\t{page} = static async (model, context) =>");
-			source.AppendLine("\t\t\t\t\t{");
-			source.AppendLine($"\t\t\t\t\t\tvar view = {composer.Call("model")};");
-			source.AppendLine($"\t\t\t\t\t\treturn new global::Nullean.Plumb.Html.PageView({slice.Type}.Create(view), view);");
-			source.AppendLine("\t\t\t\t\t},");
+			var factory = Factory(slice.Type, composer);
+			source.AppendLine($"\t\t\t\t\t{page} = {factory},");
+			library.Page(page, full, factory);
 		}
 		source.AppendLine("\t\t\t\t});");
 	}

@@ -135,6 +135,19 @@ in the page's composer.
 - A page whose `@inherits` does not match what its composer returns does not compile.
 - `PLMB010`: two composers for one model. `PLMB011`: a composer nothing calls.
 
+## Pages from a library
+
+A library can carry its modules' pages with them. Make it a Razor class library that references `Nullean.Plumb.Html` and
+`RazorSlices`, and lay it out like an app: `ListPage.cshtml`, `ShowPage.cshtml`, `FormPage.cshtml` and `Layout.cshtml`
+in the folder named after the module, with composers beside them. The app's `AddHtml()` finds them through its
+reference; there is nothing to call.
+
+- What the app has wins: its own page or module layout is used instead of the library's.
+- Only the app's `Common/Layout.cshtml` is used. An outer layout that several libraries share is one a page or a
+  module's layout declares with `IUsesLayout`, and it can live in a library of its own.
+- A generic composer in a library is for that library's pages, and the app's for the app's.
+- `PLMB012`: two libraries have the same page, and the app has none of its own.
+
 ## Forms
 
 A rejected post comes back as the form with a 422, each message beside its field. A successful one redirects with a 303.

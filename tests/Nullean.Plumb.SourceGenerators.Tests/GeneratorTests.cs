@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using Microsoft.CodeAnalysis;
 
 namespace Nullean.Plumb.SourceGenerators.Tests;
 
@@ -229,6 +230,83 @@ public class GeneratorTests
 		var run = Host.Generate(App + Composer("Lonely", contract, view));
 
 		run.Ids.Should().Equal("PLMB011");
+		await Task.CompletedTask;
+	}
+
+	// these tests compile a library, which is what writes a registration for the app
+	[Test]
+	public async Task A_library_with_pages_writes_a_registration_for_them()
+	{
+		var run = Host.Generate(App, ["/app/BlogEntry/ShowPage.cshtml", "/app/BlogEntry/Layout.cshtml", "/app/Common/Layout.cshtml"]);
+
+		run.Diagnostics.Should().BeEmpty();
+		run.Errors.Should().BeEmpty();
+		run
+			.Generated
+			.Should()
+			.Contain(
+				"[assembly: global::Nullean.Plumb.Html.PlumbViewsAttribute(typeof(global::Nullean.Plumb.Generated.AppPlumbViews), " +
+					"\"Layout|global::App.Features.BlogEntry.BlogEntryModule\", \"ShowPage|global::App.Features.BlogEntry.BlogEntry\")]"
+			)
+			.And
+			.Contain("views.TryAddShowPage<global::App.Features.BlogEntry.BlogEntry>(")
+			.And
+			.Contain("views.TryAddLayout(typeof(global::App.Features.BlogEntry.BlogEntryModule)")
+			// only the app's own Common/Layout counts
+			.And
+			.NotContain("views.TryAddLayout(typeof(global::App.Common");
+		await Task.CompletedTask;
+	}
+
+	[Test]
+	public async Task A_library_with_nothing_to_show_writes_no_registration()
+	{
+		Host.Generate(App).Generated.Should().NotContain("PlumbViewsAttribute");
+		await Task.CompletedTask;
+	}
+
+	private static MetadataReference Pages(string assembly, string page) =>
+		Host.Library(
+			$$"""
+			[assembly: Nullean.Plumb.Html.PlumbViewsAttribute(typeof({{assembly}}.Views), "{{page}}")]
+			namespace {{assembly}}
+			{
+				public static class Views
+				{
+					public static void AddServices(Microsoft.Extensions.DependencyInjection.IServiceCollection services) { }
+					public static void AddViews(Nullean.Plumb.Html.HtmlViews views) { }
+				}
+			}
+			""",
+			assembly
+		);
+
+	[Test]
+	public async Task An_app_adds_what_the_libraries_it_references_have()
+	{
+		var run = Host.Generate(App, null, Pages("One", "ShowPage|global::Some.Thing"), Pages("Two", "ListPage|global::Some.Thing"));
+
+		run.Diagnostics.Should().BeEmpty();
+		run.Errors.Should().BeEmpty();
+		run
+			.Generated
+			.Should()
+			.Contain("global::One.Views.AddServices(builder.Services);")
+			.And
+			.Contain("global::One.Views.AddViews(views);")
+			.And
+			.Contain("global::Two.Views.AddViews(views);");
+		await Task.CompletedTask;
+	}
+
+	[Test]
+	public async Task Two_libraries_with_one_page_are_PLMB012_unless_the_app_has_its_own()
+	{
+		const string page = "ShowPage|global::App.Features.BlogEntry.BlogEntry";
+		MetadataReference[] libraries = [Pages("One", page), Pages("Two", page)];
+
+		Host.Generate(App, null, libraries).Ids.Should().Equal("PLMB012");
+		Host.Generate(App, ["/app/BlogEntry/ShowPage.cshtml"], libraries).Ids.Should().BeEmpty();
 		await Task.CompletedTask;
 	}
 
