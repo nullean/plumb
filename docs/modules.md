@@ -66,6 +66,35 @@ Services stay free of HTTP types.
 f.Show.Use((notes, id, request) => notes.FindFor(request.User, id));
 ```
 
+## Not now, not you
+
+`When` says which items an update, a delete or an action applies to. Anything else is a 409, and the default pages do
+not offer it. It needs `Show`, which loads the item.
+
+```csharp
+f.Delete.When(note => note.Archived).Use((notes, id) => notes.Remove(id));
+f.Action("publish").When((post, request) => post.Author == request.User.Identity?.Name).Use(...);
+```
+
+Default pages also leave out what the endpoint's authorization would refuse (policies are evaluated without a
+resource). In your own page, ask `Model.Can("delete")` or `Model.Can("publish")`.
+
+## Changes that collide
+
+```csharp
+f.Version(note => note.Version);
+f.Update.UseResult((notes, id, note, request) => notes.Replace(id, note, request.ExpectedVersion));
+```
+
+Show answers the version as an `ETag`. Update and delete have to send it back, as `If-Match` or in the hidden field
+the forms carry: 412 when the item has changed since, 428 when nothing was sent. Actions are not checked.
+
+Plumb's check alone cannot stop two writes that arrive together. Compare and write in one step in the service, and
+refuse with a violation whose `ConstraintId` is `"conflict"`, which is answered with a 409. Mark the property
+`[Editable(false)]` so no form edits it.
+
+A delete can refuse with reasons too: `f.Delete.UseResult(...)`.
+
 ## Lists
 
 `Query<T>()` reads the query string into a record, by property name and whatever the casing. It fills strings, numbers,

@@ -17,7 +17,7 @@
 	}
 	<div class="actions">
 		<a class="btn" href="@NoteRoutes.Edit(Model.Item.Id)">Edit</a>
-		@if (!Model.Item.Archived)
+		@if (Model.Can("archive"))
 		{
 			@Model.Button(NoteRoutes.Archive(Model.Item.Id), "Archive")
 		}

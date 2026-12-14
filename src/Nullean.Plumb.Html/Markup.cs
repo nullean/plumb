@@ -14,6 +14,10 @@ internal static class Markup
 				$"<input type=\"hidden\" name=\"{Encode(csrf.FieldName)}\" value=\"{Encode(csrf.Value)}\">"
 		);
 
+	// the version a form was filled from, so a change made meanwhile is not overwritten
+	public static IHtmlContent Version(string? version) =>
+		new HtmlString(version is null ? "" : $"<input type=\"hidden\" name=\"_version\" value=\"{Encode(version)}\">");
+
 	public static IHtmlContent Submit(string text, string css) => new HtmlString($"<button class=\"{Encode(css)}\" type=\"submit\">{Encode(text)}</button>");
 
 	public static IHtmlContent Button(CsrfToken csrf, string action, string text, string css) =>

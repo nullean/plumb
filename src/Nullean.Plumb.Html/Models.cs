@@ -25,7 +25,7 @@ public sealed record Page(string Title, RazorSlice Body)
 	/// </summary>
 	public IHtmlContent Head { get; } = new HtmlString(
 		"<meta name=\"htmx-config\" content='{\"responseHandling\":[{\"code\":\"204\",\"swap\":false},{\"code\":\"[23]..\",\"swap\":true}," +
-			"{\"code\":\"422\",\"swap\":true},{\"code\":\"[45]..\",\"swap\":false,\"error\":true}]}'>"
+			"{\"code\":\"422\",\"swap\":true},{\"code\":\"409\",\"swap\":true},{\"code\":\"412\",\"swap\":true},{\"code\":\"[45]..\",\"swap\":false,\"error\":true}]}'>"
 	);
 }
 
@@ -33,6 +33,18 @@ public abstract record PageModel(CsrfToken Csrf)
 {
 	/// <summary>A button that posts to <paramref name="action"/>: how a page offers Delete or an action.</summary>
 	public IHtmlContent Button(string action, string text, string css = "btn") => Markup.Button(Csrf, action, text, css);
+
+	/// <summary>What this user may do here: by each endpoint's authorization and, on an item's page, its When.</summary>
+	public ModuleOperations Allowed { get; init; } = new(false, false, false, [], []);
+
+	/// <summary><c>"update"</c>, <c>"delete"</c>, <c>"create"</c> or the name of an action.</summary>
+	public bool Can(string operation) => operation switch
+	{
+		"create" => Allowed.Create,
+		"update" => Allowed.Update,
+		"delete" => Allowed.Delete,
+		_ => Allowed.ItemActions.Contains(operation) || Allowed.CollectionActions.Contains(operation)
+	};
 }
 
 public sealed record ListModel<T>(IReadOnlyList<T> Items, CsrfToken Csrf) : PageModel(Csrf)

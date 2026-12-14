@@ -6,7 +6,11 @@ using Microsoft.AspNetCore.Http;
 namespace Nullean.Plumb;
 
 /// <summary>What a call can know about the request it answers, without a service ever seeing HTTP.</summary>
-public sealed record RequestContext(ClaimsPrincipal User, TimeProvider Time, CancellationToken Cancellation);
+public sealed record RequestContext(ClaimsPrincipal User, TimeProvider Time, CancellationToken Cancellation)
+{
+	/// <summary>The version the client changed or deleted, when the module declares one.</summary>
+	public string? ExpectedVersion { get; init; }
+}
 
 /// <summary>One page of a list, and what to ask with for the next: null on the last page.</summary>
 public sealed record Paged<T>(IReadOnlyList<T> Items, string? Next = null);

@@ -208,7 +208,7 @@ public sealed class PlumbHtmlGenerator : IIncrementalGenerator
 			var assignments = new List<string>();
 			foreach (var property in Properties(type))
 			{
-				if (property.Name == "Id" || property.SetMethod is not { DeclaredAccessibility: Accessibility.Public })
+				if (property.Name == "Id" || property.SetMethod is not { DeclaredAccessibility: Accessibility.Public } || ReadOnly(property))
 					continue;
 				var name = property.Name;
 				var label = Attribute(property, "DisplayAttribute")?.NamedArguments.FirstOrDefault(a => a.Key == "Name").Value.Value as string ?? Words(name);
@@ -284,6 +284,11 @@ public sealed class PlumbHtmlGenerator : IIncrementalGenerator
 			_known[type] = number;
 			return number;
 		}
+
+		// [Editable(false)] or [ReadOnly(true)]: the service's to set, so the form leaves it as it was
+		private static bool ReadOnly(IPropertySymbol property) =>
+			Attribute(property, "EditableAttribute")?.ConstructorArguments.FirstOrDefault().Value is false ||
+				Attribute(property, "ReadOnlyAttribute")?.ConstructorArguments.FirstOrDefault().Value is true;
 
 		// a record a form can build, and not one that contains itself
 		private INamedTypeSymbol? Record(ITypeSymbol type) =>

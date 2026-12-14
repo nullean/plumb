@@ -2,6 +2,7 @@ using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
@@ -15,6 +16,7 @@ namespace Nullean.Plumb.Tests;
 [JsonSerializable(typeof(Book))]
 [JsonSerializable(typeof(IReadOnlyList<Book>))]
 [JsonSerializable(typeof(Reading))]
+[JsonSerializable(typeof(Memo))]
 [JsonSerializable(typeof(IReadOnlyList<Widget>))]
 internal sealed partial class TestJson : JsonSerializerContext;
 
@@ -29,6 +31,8 @@ public sealed partial class Host(WebApplication app) : IAsyncDisposable
 
 	public BookStore Books => app.Services.GetRequiredService<BookStore>();
 
+	public MemoStore Memos => app.Services.GetRequiredService<MemoStore>();
+
 	public static async Task<Host> Start(bool json = true, bool html = true, string prefix = "")
 	{
 		var builder = WebApplication.CreateBuilder();
@@ -37,12 +41,17 @@ public sealed partial class Host(WebApplication app) : IAsyncDisposable
 		builder.Services.AddSingleton<WidgetService>();
 		builder.Services.AddSingleton<OrderStore>();
 		builder.Services.AddSingleton<BookStore>();
+		builder.Services.AddSingleton<MemoStore>();
+		builder.Services.AddAuthentication("header").AddScheme<AuthenticationSchemeOptions, HeaderSignIn>("header", null);
+		builder.Services.AddAuthorization();
 		var modules = builder.Services.AddModules();
 		if (json)
 			_ = modules.AddJson();
 		if (html)
 			_ = modules.AddHtml();
 		var app = builder.Build();
+		app.UseAuthentication();
+		app.UseAuthorization();
 		app.MapModules(prefix).Traced("all");
 		await app.StartAsync();
 		return new Host(app);

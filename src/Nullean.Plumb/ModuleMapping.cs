@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Reflection;
 using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -67,6 +68,17 @@ internal sealed class ModuleMapper<T, TId, TService>(
 		if (_f.Update.HasCall && _f.Show.Call is null)
 			throw new InvalidOperationException($"{module.GetType().Name} declares Update without Show: an update starts from the stored value.");
 
+		var named = new (string Name, Operation Declared)[]
+		{
+			(ModuleRequest.Create, _f.Create),
+			(ModuleRequest.Update, _f.Update),
+			(ModuleRequest.Delete, _f.Delete)
+		}.Concat(_f.Actions.Select(a => (a.Name, Declared: (Operation)a)));
+		var guards = named.ToDictionary(o => o.Name, o => new OperationGuard { Allows = o.Declared.Allows });
+		var needsItem = guards.Values.Any(g => g.Allows is not null) || _f.VersionOf is not null;
+		if (needsItem && _f.Show.Call is null)
+			throw new InvalidOperationException($"{module.GetType().Name} declares When or Version without Show, which is what loads the item.");
+
 		var moduleType = module.GetType();
 		var pattern = module.Pattern;
 		var operations = new ModuleOperations(
@@ -84,7 +96,13 @@ internal sealed class ModuleMapper<T, TId, TService>(
 			var literal = raw.IndexOf('{') is var brace and >= 0 ? raw[..brace] : raw;
 			var at = literal.LastIndexOf(pattern, StringComparison.Ordinal);
 			var basePath = at < 0 ? pattern : raw[..(at + pattern.Length)];
-			endpoint.Metadata.Add(new ModuleEndpoint(moduleType, basePath, operations));
+			if (endpoint.Metadata.OfType<OperationName>().LastOrDefault() is { } operation && guards.TryGetValue(operation.Name, out var guard))
+			{
+				var anonymous = endpoint.Metadata.OfType<IAllowAnonymous>().Any();
+				guard.Authorize = anonymous ? [] : [.. endpoint.Metadata.OfType<IAuthorizeData>()];
+				guard.Policies = anonymous ? [] : [.. endpoint.Metadata.OfType<AuthorizationPolicy>()];
+			}
+			endpoint.Metadata.Add(new ModuleEndpoint(moduleType, basePath, operations) { Guards = guards });
 			paths[moduleType] = basePath;
 		});
 		foreach (var configure in _f.GroupConventions)
@@ -155,6 +173,7 @@ internal sealed class ModuleMapper<T, TId, TService>(
 					await NotFound(context, representation).ConfigureAwait(false);
 					return;
 				}
+				Tag(context, item);
 				await representation.WriteAsync(context, new Reply<T>.Shown(item)).ConfigureAwait(false);
 			}),
 			id: true,
@@ -202,6 +221,7 @@ internal sealed class ModuleMapper<T, TId, TService>(
 					return;
 				}
 				var location = $"{ModulePath(context)}/{Segment(shape.Id(created))}";
+				Tag(context, created);
 				await representation.WriteAsync(context, new Reply<T>.Created(created, location, [.. violations, .. outcome.Notices])).ConfigureAwait(false);
 			}),
 			accepts: BodyShape<T>.Parameter,
@@ -222,10 +242,15 @@ internal sealed class ModuleMapper<T, TId, TService>(
 				await NotFound(context, representation).ConfigureAwait(false);
 				return;
 			}
+			if (!await Permitted(context, representation, _f.Update, current).ConfigureAwait(false))
+				return;
+			var (fresh, expected) = await Precondition(context, representation, current).ConfigureAwait(false);
+			if (!fresh)
+				return;
 			if (await Read(context, representation, current).ConfigureAwait(false) is not { } bound)
 				return;
 			var next = shape.WithId(bound.Value!, id);
-			var target = Existing(context, id);
+			var target = Existing(context, id) with { Version = expected };
 			if (await Redisplayed(context, representation, bound, next, target).ConfigureAwait(false))
 				return;
 			// Check rather than Validate: the rules about a change see what it was before
@@ -233,7 +258,8 @@ internal sealed class ModuleMapper<T, TId, TService>(
 			if (await Rejected(context, representation, violations, next, target).ConfigureAwait(false))
 				return;
 
-			var result = await Guard(context, representation, next, target, () => call(Service(context), id, next, Request(context))).ConfigureAwait(false);
+			var request = Request(context) with { ExpectedVersion = expected };
+			var result = await Guard(context, representation, next, target, () => call(Service(context), id, next, request)).ConfigureAwait(false);
 			if (result is not { } outcome)
 				return;
 			if (outcome.Value is null)
@@ -241,6 +267,8 @@ internal sealed class ModuleMapper<T, TId, TService>(
 				await NotFound(context, representation).ConfigureAwait(false);
 				return;
 			}
+			if (outcome.Value is T changed)
+				Tag(context, changed);
 			await representation.WriteAsync(context, new Reply<T>.Changed(outcome.Value, target.Action, [.. violations, .. outcome.Notices])).ConfigureAwait(
 				false
 			);
@@ -258,7 +286,10 @@ internal sealed class ModuleMapper<T, TId, TService>(
 				await NotFound(context, representation).ConfigureAwait(false);
 				return;
 			}
-			await representation.WriteAsync(context, new Reply<T>.Editing(current, Existing(context, id))).ConfigureAwait(false);
+			if (!await Permitted(context, representation, _f.Update, current).ConfigureAwait(false))
+				return;
+			var target = Existing(context, id) with { Version = _f.VersionOf?.Invoke(current) };
+			await representation.WriteAsync(context, new Reply<T>.Editing(current, target)).ConfigureAwait(false);
 		}));
 	}
 
@@ -268,7 +299,30 @@ internal sealed class ModuleMapper<T, TId, TService>(
 			return;
 		var handler = Handler(false, async (context, representation) =>
 		{
-			if (!TryId(context, out var id) || !await call(Service(context), id, Request(context)).ConfigureAwait(false))
+			if (!TryId(context, out var id))
+			{
+				await NotFound(context, representation).ConfigureAwait(false);
+				return;
+			}
+			var request = Request(context);
+			if (_f.Delete.Allows is not null || _f.VersionOf is not null)
+			{
+				if (await _f.Show.Call!(Service(context), id, request).ConfigureAwait(false) is not { } current)
+				{
+					await NotFound(context, representation).ConfigureAwait(false);
+					return;
+				}
+				if (!await Permitted(context, representation, _f.Delete, current).ConfigureAwait(false))
+					return;
+				var (fresh, expected) = await Precondition(context, representation, current).ConfigureAwait(false);
+				if (!fresh)
+					return;
+				request = request with { ExpectedVersion = expected };
+			}
+			var target = new FormTarget(ModulePath(context), Existing(context, id).Action, false);
+			if (await Guard<T>(context, representation, null, target, () => call(Service(context), id, request)).ConfigureAwait(false) is not { } outcome)
+				return;
+			if (outcome.Value is null or false)
 			{
 				await NotFound(context, representation).ConfigureAwait(false);
 				return;
@@ -289,8 +343,11 @@ internal sealed class ModuleMapper<T, TId, TService>(
 				await NotFound(context, representation).ConfigureAwait(false);
 				return;
 			}
+			if (!await Permitted(context, representation, _f.Delete, current).ConfigureAwait(false))
+				return;
 			var item = Existing(context, id);
-			await representation.WriteAsync(context, new Reply<T>.Confirming(current, item with { Action = item.Cancel + "/delete" })).ConfigureAwait(false);
+			var target = item with { Action = item.Cancel + "/delete", Version = _f.VersionOf?.Invoke(current) };
+			await representation.WriteAsync(context, new Reply<T>.Confirming(current, target)).ConfigureAwait(false);
 		}));
 	}
 
@@ -316,7 +373,7 @@ internal sealed class ModuleMapper<T, TId, TService>(
 						() => call(Service(context), Request(context))
 					).ConfigureAwait(false)
 				),
-			ItemAction<TId, TService> { Call: { } call } =>
+			ItemAction<T, TId, TService> { Call: { } call } =>
 				Handler(false, async (context, representation) =>
 				{
 					if (!TryId(context, out var id))
@@ -324,12 +381,14 @@ internal sealed class ModuleMapper<T, TId, TService>(
 						await NotFound(context, representation).ConfigureAwait(false);
 						return;
 					}
+					if (!await PermittedFor(context, representation, action, id).ConfigureAwait(false))
+						return;
 					await Complete(context, representation, Existing(context, id).Action, () => call(Service(context), id, Request(context))).ConfigureAwait(
 						false
 					);
 				}),
 			IInputAction<TId, TService> input =>
-				Handler(false, (context, representation) => input.RunAsync(new InputRunner(this, context, representation, action.Name))),
+				Handler(false, (context, representation) => input.RunAsync(new InputRunner(this, context, representation, action))),
 			_ => throw new InvalidOperationException($"{module.GetType().Name}: the action '{action.Name}' has no call. Give it one with Use or UseAsync.")
 		};
 
@@ -340,7 +399,7 @@ internal sealed class ModuleMapper<T, TId, TService>(
 		ModuleMapper<T, TId, TService> mapper,
 		HttpContext context,
 		IRepresentation representation,
-		string name
+		ActionOperation<TId, TService> action
 	) : IInputRunner<TId, TService>
 	{
 		public async Task RunAsync<TInput>(Func<TService, TId, TInput, RequestContext, ValueTask<object?>> call) where TInput : class
@@ -350,10 +409,12 @@ internal sealed class ModuleMapper<T, TId, TService>(
 				await NotFound(context, representation).ConfigureAwait(false);
 				return;
 			}
+			if (!await mapper.PermittedFor(context, representation, action, id).ConfigureAwait(false))
+				return;
 			if (await mapper.Read<TInput>(context, representation, null).ConfigureAwait(false) is not { } bound)
 				return;
 			var item = mapper.Existing(context, id).Action;
-			var target = new FormTarget($"{item}/{name}", item, false);
+			var target = new FormTarget($"{item}/{action.Name}", item, false);
 			if (await Redisplayed(context, representation, bound, bound.Value!, target).ConfigureAwait(false))
 				return;
 			var violations = Check(context, bound, set => set.Validate(bound.Value!, TimeProviderOf(context)));
@@ -375,6 +436,56 @@ internal sealed class ModuleMapper<T, TId, TService>(
 		}
 		var value = outcome.Value is true ? null : outcome.Value;
 		await representation.WriteAsync(context, new Reply<T>.Changed(value, location, outcome.Notices)).ConfigureAwait(false);
+	}
+
+	// ---- state and versions
+
+	private static async Task<bool> Permitted(HttpContext context, IRepresentation representation, Operation operation, T current)
+	{
+		if (operation.Allows is not { } allows || allows(current, Request(context)))
+			return true;
+		var problem = Problems.Of(StatusCodes.Status409Conflict, $"That is not possible for this {typeof(T).Name.ToLowerInvariant()} now.");
+		await representation.WriteAsync(context, new Reply<T>.Failed(problem)).ConfigureAwait(false);
+		return false;
+	}
+
+	// an action has no other reason to load the item
+	private async Task<bool> PermittedFor(HttpContext context, IRepresentation representation, Operation action, TId id)
+	{
+		if (action.Allows is null)
+			return true;
+		if (await _f.Show.Call!(Service(context), id, Request(context)).ConfigureAwait(false) is { } current)
+			return await Permitted(context, representation, action, current).ConfigureAwait(false);
+		await NotFound(context, representation).ConfigureAwait(false);
+		return false;
+	}
+
+	/// <summary>Whether the client changed what is there now, and the version it said it was changing.</summary>
+	private async Task<(bool Fresh, string? Expected)> Precondition(HttpContext context, IRepresentation representation, T current)
+	{
+		if (_f.VersionOf is not { } versionOf)
+			return (true, null);
+		var version = versionOf(current);
+		var sent = context.Request.HasFormContentType
+			? (await context.Request.ReadFormAsync(context.RequestAborted).ConfigureAwait(false))[FormVersionField].ToString()
+			: context.Request.Headers.IfMatch.ToString();
+		if (sent == "*" || sent == version || sent == ETag(version))
+			return (true, version);
+		var problem = sent.Length == 0
+			? Problems.Of(StatusCodes.Status428PreconditionRequired, "Say which version you are changing.", "Send the ETag you were given as If-Match.")
+			: Problems.Of(StatusCodes.Status412PreconditionFailed, "This has changed since you read it.", "Read it again, then make your change.");
+		await representation.WriteAsync(context, new Reply<T>.Failed(problem)).ConfigureAwait(false);
+		return (false, null);
+	}
+
+	private const string FormVersionField = "_version";
+
+	private static string ETag(string version) => $"\"{Uri.EscapeDataString(version)}\"";
+
+	private void Tag(HttpContext context, T item)
+	{
+		if (_f.VersionOf is { } versionOf)
+			context.Response.Headers.ETag = ETag(versionOf(item));
 	}
 
 	// ---- what every handler goes through
@@ -556,6 +667,16 @@ internal sealed class ModuleMapper<T, TId, TService>(
 	private IEndpointConventionBuilder Add(Operation operation, string method, string template, RequestDelegate handler)
 	{
 		var endpoint = group.MapMethods(template, [method], handler);
+		var name = operation switch
+		{
+			_ when ReferenceEquals(operation, _f.Create) => ModuleRequest.Create,
+			_ when ReferenceEquals(operation, _f.Update) => ModuleRequest.Update,
+			_ when ReferenceEquals(operation, _f.Delete) => ModuleRequest.Delete,
+			ActionOperation<TId, TService> action => action.Name,
+			_ => null
+		};
+		if (name is not null)
+			_ = endpoint.WithMetadata(new OperationName(name));
 		foreach (var convention in operation.Conventions)
 			convention(endpoint);
 		return endpoint;

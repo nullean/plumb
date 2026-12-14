@@ -11,6 +11,7 @@ public abstract class Operation
 {
 	internal Action<IEndpointRouteBuilder>? Replacement;
 	internal List<Action<IEndpointConventionBuilder>> Conventions { get; } = [];
+	internal Func<object, RequestContext, bool>? Allows;
 	internal abstract bool HasCall { get; }
 
 	/// <summary>Adds conventions (authorization, filters, rate limits) to the endpoints this operation maps.</summary>
@@ -175,6 +176,17 @@ public sealed class UpdateOperation<T, TId, TService> : Operation where T : clas
 	internal Func<TService, TId, T, RequestContext, ValueTask<object?>>? Call;
 	internal override bool HasCall => Call is not null;
 
+	/// <summary>
+	/// Only for an item in this state: otherwise a 409, and the default pages do not offer it. Needs Show, which loads the item.
+	/// </summary>
+	public UpdateOperation<T, TId, TService> When(Func<T, bool> allows) => When((item, _) => allows(item));
+
+	public UpdateOperation<T, TId, TService> When(Func<T, RequestContext, bool> allows)
+	{
+		Allows = (item, request) => allows((T)item, request);
+		return this;
+	}
+
 	/// <summary>Null is a 404.</summary>
 	public UpdateOperation<T, TId, TService> Use(Func<TService, TId, T, T?> call) => Set((s, id, v, _) => new(call(s, id, v)));
 
@@ -197,23 +209,37 @@ public sealed class UpdateOperation<T, TId, TService> : Operation where T : clas
 	}
 }
 
-public sealed class DeleteOperation<TId, TService> : Operation where TService : class
+public sealed class DeleteOperation<T, TId, TService> : Operation where T : class where TService : class
 {
-	internal Func<TService, TId, RequestContext, ValueTask<bool>>? Call;
+	internal Func<TService, TId, RequestContext, ValueTask<object?>>? Call;
 	internal override bool HasCall => Call is not null;
 
+	/// <inheritdoc cref="UpdateOperation{T,TId,TService}.When(Func{T,bool})"/>
+	public DeleteOperation<T, TId, TService> When(Func<T, bool> allows) => When((item, _) => allows(item));
+
+	public DeleteOperation<T, TId, TService> When(Func<T, RequestContext, bool> allows)
+	{
+		Allows = (item, request) => allows((T)item, request);
+		return this;
+	}
+
 	/// <summary>False is a 404.</summary>
-	public DeleteOperation<TId, TService> Use(Func<TService, TId, bool> call) => Set((s, id, _) => new(call(s, id)));
+	public DeleteOperation<T, TId, TService> Use(Func<TService, TId, bool> call) => Set((s, id, _) => new(call(s, id)));
 
-	public DeleteOperation<TId, TService> Use(Func<TService, TId, RequestContext, bool> call) => Set((s, id, r) => new(call(s, id, r)));
+	public DeleteOperation<T, TId, TService> Use(Func<TService, TId, RequestContext, bool> call) => Set((s, id, r) => new(call(s, id, r)));
 
-	public DeleteOperation<TId, TService> UseAsync(Func<TService, TId, CancellationToken, ValueTask<bool>> call) =>
-		Set((s, id, r) => call(s, id, r.Cancellation));
+	/// <summary>A delete that can say why not: a failed result is a 400 (409 for <see cref="Problems.Conflict"/>), null is a 404.</summary>
+	public DeleteOperation<T, TId, TService> UseResult(Func<TService, TId, Result<T>?> call) => Set((s, id, _) => new(call(s, id)));
 
-	public DeleteOperation<TId, TService> UseAsync(Func<TService, TId, RequestContext, CancellationToken, ValueTask<bool>> call) =>
-		Set((s, id, r) => call(s, id, r, r.Cancellation));
+	public DeleteOperation<T, TId, TService> UseResult(Func<TService, TId, RequestContext, Result<T>?> call) => Set((s, id, r) => new(call(s, id, r)));
 
-	private DeleteOperation<TId, TService> Set(Func<TService, TId, RequestContext, ValueTask<bool>> call)
+	public DeleteOperation<T, TId, TService> UseAsync(Func<TService, TId, CancellationToken, ValueTask<bool>> call) =>
+		Set(async (s, id, r) => await call(s, id, r.Cancellation).ConfigureAwait(false));
+
+	public DeleteOperation<T, TId, TService> UseAsync(Func<TService, TId, RequestContext, CancellationToken, ValueTask<bool>> call) =>
+		Set(async (s, id, r) => await call(s, id, r, r.Cancellation).ConfigureAwait(false));
+
+	private DeleteOperation<T, TId, TService> Set(Func<TService, TId, RequestContext, ValueTask<object?>> call)
 	{
 		Call = call;
 		return this;
@@ -232,75 +258,93 @@ public abstract class ActionOperation<TId, TService>(string name) : Operation wh
 	internal override bool HasCall => true;
 }
 
-public sealed class ItemAction<TId, TService>(string name) : ActionOperation<TId, TService>(name) where TService : class
+public sealed class ItemAction<T, TId, TService>(string name) : ActionOperation<TId, TService>(name) where T : class where TService : class
 {
+	/// <inheritdoc cref="UpdateOperation{T,TId,TService}.When(Func{T,bool})"/>
+	public ItemAction<T, TId, TService> When(Func<T, bool> allows) => When((item, _) => allows(item));
+
+	public ItemAction<T, TId, TService> When(Func<T, RequestContext, bool> allows)
+	{
+		Allows = (item, request) => allows((T)item, request);
+		return this;
+	}
+
 	internal Func<TService, TId, RequestContext, ValueTask<object?>>? Call;
 
-	public ItemAction<TId, TService> Use(Action<TService, TId> call) =>
+	public ItemAction<T, TId, TService> Use(Action<TService, TId> call) =>
 		Set((s, id, _) =>
 		{
 			call(s, id);
 			return new(true);
 		});
 
-	public ItemAction<TId, TService> Use<TResult>(Func<TService, TId, TResult> call) => Set((s, id, _) => new(call(s, id)));
+	public ItemAction<T, TId, TService> Use<TResult>(Func<TService, TId, TResult> call) => Set((s, id, _) => new(call(s, id)));
 
-	public ItemAction<TId, TService> Use(Action<TService, TId, RequestContext> call) =>
+	public ItemAction<T, TId, TService> Use(Action<TService, TId, RequestContext> call) =>
 		Set((s, id, r) =>
 		{
 			call(s, id, r);
 			return new(true);
 		});
 
-	public ItemAction<TId, TService> Use<TResult>(Func<TService, TId, RequestContext, TResult> call) => Set((s, id, r) => new(call(s, id, r)));
+	public ItemAction<T, TId, TService> Use<TResult>(Func<TService, TId, RequestContext, TResult> call) => Set((s, id, r) => new(call(s, id, r)));
 
-	public ItemAction<TId, TService> UseAsync<TResult>(Func<TService, TId, CancellationToken, ValueTask<TResult>> call) =>
+	public ItemAction<T, TId, TService> UseAsync<TResult>(Func<TService, TId, CancellationToken, ValueTask<TResult>> call) =>
 		Set(async (s, id, r) => await call(s, id, r.Cancellation).ConfigureAwait(false));
 
-	public ItemAction<TId, TService> UseAsync<TResult>(Func<TService, TId, RequestContext, CancellationToken, ValueTask<TResult>> call) =>
+	public ItemAction<T, TId, TService> UseAsync<TResult>(Func<TService, TId, RequestContext, CancellationToken, ValueTask<TResult>> call) =>
 		Set(async (s, id, r) => await call(s, id, r, r.Cancellation).ConfigureAwait(false));
 
-	private ItemAction<TId, TService> Set(Func<TService, TId, RequestContext, ValueTask<object?>> call)
+	private ItemAction<T, TId, TService> Set(Func<TService, TId, RequestContext, ValueTask<object?>> call)
 	{
 		Call = call;
 		return this;
 	}
 }
 
-public sealed class InputAction<TInput, TId, TService>(string name) : ActionOperation<TId, TService>(
+public sealed class InputAction<T, TInput, TId, TService>(string name) : ActionOperation<TId, TService>(
 	name
-), IInputAction<TId, TService> where TInput : class where TService : class
+), IInputAction<TId, TService> where T : class where TInput : class where TService : class
 {
+	/// <inheritdoc cref="UpdateOperation{T,TId,TService}.When(Func{T,bool})"/>
+	public InputAction<T, TInput, TId, TService> When(Func<T, bool> allows) => When((item, _) => allows(item));
+
+	public InputAction<T, TInput, TId, TService> When(Func<T, RequestContext, bool> allows)
+	{
+		Allows = (item, request) => allows((T)item, request);
+		return this;
+	}
+
 	private Func<TService, TId, TInput, RequestContext, ValueTask<object?>>? _call;
 
 	internal override ParameterInfo InputParameter => BodyShape<TInput>.Parameter;
 
-	public InputAction<TInput, TId, TService> Use(Action<TService, TId, TInput> call) =>
+	public InputAction<T, TInput, TId, TService> Use(Action<TService, TId, TInput> call) =>
 		Set((s, id, i, _) =>
 		{
 			call(s, id, i);
 			return new(true);
 		});
 
-	public InputAction<TInput, TId, TService> Use<TResult>(Func<TService, TId, TInput, TResult> call) => Set((s, id, i, _) => new(call(s, id, i)));
+	public InputAction<T, TInput, TId, TService> Use<TResult>(Func<TService, TId, TInput, TResult> call) => Set((s, id, i, _) => new(call(s, id, i)));
 
-	public InputAction<TInput, TId, TService> Use(Action<TService, TId, TInput, RequestContext> call) =>
+	public InputAction<T, TInput, TId, TService> Use(Action<TService, TId, TInput, RequestContext> call) =>
 		Set((s, id, i, r) =>
 		{
 			call(s, id, i, r);
 			return new(true);
 		});
 
-	public InputAction<TInput, TId, TService> Use<TResult>(Func<TService, TId, TInput, RequestContext, TResult> call) =>
+	public InputAction<T, TInput, TId, TService> Use<TResult>(Func<TService, TId, TInput, RequestContext, TResult> call) =>
 		Set((s, id, i, r) => new(call(s, id, i, r)));
 
-	public InputAction<TInput, TId, TService> UseAsync<TResult>(Func<TService, TId, TInput, CancellationToken, ValueTask<TResult>> call) =>
+	public InputAction<T, TInput, TId, TService> UseAsync<TResult>(Func<TService, TId, TInput, CancellationToken, ValueTask<TResult>> call) =>
 		Set(async (s, id, i, r) => await call(s, id, i, r.Cancellation).ConfigureAwait(false));
 
-	public InputAction<TInput, TId, TService> UseAsync<TResult>(Func<TService, TId, TInput, RequestContext, CancellationToken, ValueTask<TResult>> call) =>
+	public InputAction<T, TInput, TId, TService> UseAsync<TResult>(Func<TService, TId, TInput, RequestContext, CancellationToken, ValueTask<TResult>> call) =>
 		Set(async (s, id, i, r) => await call(s, id, i, r, r.Cancellation).ConfigureAwait(false));
 
-	private InputAction<TInput, TId, TService> Set(Func<TService, TId, TInput, RequestContext, ValueTask<object?>> call)
+	private InputAction<T, TInput, TId, TService> Set(Func<TService, TId, TInput, RequestContext, ValueTask<object?>> call)
 	{
 		_call = call;
 		return this;
