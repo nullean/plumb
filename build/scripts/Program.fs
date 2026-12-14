@@ -106,7 +106,7 @@ let main argv =
               // each package carries its source generator as an analyzer; without it the package restores and builds, and then AddModules()
               // or AddHtml() does not exist for whoever installs it. The validator does not look at what else a package holds, so check here.
               // Nullean.Plumb.Assets has no generator: it carries the targets that build and embed a frontend, lost the same quiet way
-              for name in expected |> List.filter (fun n -> n <> "Nullean.Plumb.Proxy" && n <> "Nullean.Plumb.Auth") do
+              for name in Paths.Libraries |> List.filter (fun n -> n <> "Nullean.Plumb.Proxy" && n <> "Nullean.Plumb.Auth") do
                   // "Nullean.Plumb.0.1.0" and not "Nullean.Plumb.Html.0.1.0"
                   let path = packages |> Array.find (packedAs name)
                   use zip = Compression.ZipFile.OpenRead path
@@ -122,9 +122,11 @@ let main argv =
               // withEnv scopes the two variables to these commands; they no longer stay set for the rest of the build.
               shell {
                   use! _ = withEnv [ "DOTNET_ROLL_FORWARD", "LatestMajor"; "DOTNET_ROLL_FORWARD_TO_PRERELEASE", "1" ]
-                  for package in packages do
+                  for package in packages |> Array.filter (packedAs Paths.TemplatePackage >> not) do
                       sh $"dotnet nupkg-validator validate {package} -v {version} -k {Paths.SignKey}"
-              } }
+              }
+              // the template has no assembly to validate: use it instead
+              TemplateSmoke.run Paths.Output.FullName (version.Split('+').[0]) }
         | Pack -> command {
               requires [Test; Generatepackages; Validatepackages] }
                   |> executes { printfn "Pack complete" }
@@ -132,7 +134,7 @@ let main argv =
               Versions.restoreTools.Value
               let version = Versions.current.Value
               let output = Paths.RootRelative Paths.Output.FullName
-              for package in Paths.mapProjectToNuget |> Map.toList |> List.map fst do
+              for package in Paths.Libraries do
                   if not (isOnNuget package) then
                       printfn "%s: not on nuget.org yet, no previous public API to compare with" package
                   else

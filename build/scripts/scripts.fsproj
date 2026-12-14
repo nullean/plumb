@@ -16,6 +16,7 @@
     <Compile Include="Documentation.fs" />
     <Compile Include="Versions.fs" />
     <Compile Include="AotSmoke.fs" />
+    <Compile Include="TemplateSmoke.fs" />
     <Compile Include="Program.fs" />
   </ItemGroup>
   <ItemGroup>

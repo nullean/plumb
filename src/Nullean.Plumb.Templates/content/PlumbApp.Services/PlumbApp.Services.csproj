@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- plain services over the domain: no web reference -->
+  <ItemGroup>
+    <ProjectReference Include="../PlumbApp.Domain/PlumbApp.Domain.csproj" />
+  </ItemGroup>
+</Project>

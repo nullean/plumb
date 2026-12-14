@@ -1,0 +1,11 @@
+<Project>
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageVersion Include="Nullean.Plumb.Html" Version="PLUMB_VERSION" />
+    <PackageVersion Include="Nullean.Entities" Version="ENTITIES_VERSION" />
+    <PackageVersion Include="RazorSlices" Version="SLICES_VERSION" />
+    <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="OPENAPI_VERSION" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>dotnet new template for a Nullean.Plumb app: a domain, services and a web host that answers HTML and JSON.</Description>
+    <PackageTags>dotnet-new templates aspnetcore vertical-slice aot</PackageTags>
+    <PackageType>Template</PackageType>
+    <!-- files only: nothing here is compiled. The one framework says which versions the generated app gets -->
+    <TargetFrameworks></TargetFrameworks>
+    <TargetFramework>net11.0</TargetFramework>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <IsAotCompatible>false</IsAotCompatible>
+    <SignAssembly>false</SignAssembly>
+    <EnablePackageValidation>false</EnablePackageValidation>
+    <!-- or NuGet leaves .template.config and .gitignore out -->
+    <NoDefaultExcludes>true</NoDefaultExcludes>
+    <NoWarn>$(NoWarn);NU5128</NoWarn>
+  </PropertyGroup>
+
+  <!-- the generated app gets this release of Plumb, and the versions this repository builds with -->
+  <Target Name="StageTemplate" DependsOnTargets="MinVer" BeforeTargets="_GetPackageFiles">
+    <PropertyGroup>
+      <StagedPackages>$(BaseIntermediateOutputPath)$(Configuration)/Directory.Packages.props</StagedPackages>
+      <PlumbVersion>$(PackageVersion.Split('+')[0])</PlumbVersion>
+      <EntitiesVersion>@(PackageVersion->WithMetadataValue('Identity', 'Nullean.Entities')->'%(Version)')</EntitiesVersion>
+      <SlicesVersion>@(PackageVersion->WithMetadataValue('Identity', 'RazorSlices')->'%(Version)')</SlicesVersion>
+      <OpenApiVersion>@(PackageVersion->WithMetadataValue('Identity', 'Microsoft.AspNetCore.OpenApi')->'%(Version)')</OpenApiVersion>
+      <StagedText>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)content/Directory.Packages.props').Replace('PLUMB_VERSION', '$(PlumbVersion)').Replace('ENTITIES_VERSION', '$(EntitiesVersion)').Replace('SLICES_VERSION', '$(SlicesVersion)').Replace('OPENAPI_VERSION', '$(OpenApiVersion)'))</StagedText>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(StagedPackages)" Lines="$([MSBuild]::Escape('$(StagedText)'))" Overwrite="true" />
+    <ItemGroup>
+      <TemplateContent Include="content/**/*" Exclude="content/**/bin/**;content/**/obj/**;content/Directory.Packages.props" />
+      <None Include="@(TemplateContent)" Pack="true" PackagePath="content/%(RecursiveDir)%(Filename)%(Extension)" />
+      <None Include="$(StagedPackages)" Pack="true" PackagePath="content/Directory.Packages.props" />
+    </ItemGroup>
+  </Target>
+</Project>
