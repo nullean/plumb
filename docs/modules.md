@@ -144,6 +144,44 @@ A scheme that signs in by redirecting (cookies, OpenID Connect, OAuth) suits a b
 
 `Location` stays on a 401 or 403 for a client that can use it. Routes you map yourself are left alone, and
 `.AllowCookieRedirect()` on an endpoint leaves that one alone too.
+## Retries
+
+```csharp
+f.Create.Use((payments, payment) => payments.Add(payment)).Idempotent();
+f.Action("refund").Use((payments, id) => payments.Refund(id)).Idempotent();
+f.Idempotent();                                             // or create and every action of the module
+```
+
+```csharp
+builder.Services.AddSingleton<IIdempotencyStore, MyStore>(); // yours: Plumb ships none
+```
+
+A `POST` with an `Idempotency-Key` header then runs once. The same key again gets the stored status, headers and body,
+with `Idempotency-Replayed: true`. A request without the header runs as usual.
+
+| The key | Answer |
+|---|---|
+| again, while the first request still runs | 409 |
+| again, with another path, body, `If-Match` or representation | 422 |
+| longer than 255 characters | 400 |
+
+Keys are scoped to the user; anonymous callers share one scope, so their keys should be random. Only a success is kept:
+a 4xx, a 5xx or an exception releases the key and the retry runs. A keyed request is not cancelled when its client goes
+away, so that the retry finds the answer. Uploads and replaced operations do not honour keys.
+
+Cookies are not stored, so a replay sets none.
+
+`IIdempotencyStore` has three methods:
+
+| Method | Does |
+|---|---|
+| `ClaimAsync(key, fingerprint)` | takes the key and returns null, or returns the entry that already holds it |
+| `CompleteAsync(key, entry)` | keeps the answer |
+| `ReleaseAsync(key)` | gives the key up, so the next request with it runs |
+
+`ClaimAsync` must be one atomic step, or two requests that arrive together both run. Expiry is the store's, claims
+included: a process that dies mid-request leaves its key claimed. The OpenAPI document does not describe the header or
+these answers.
 
 ## State machines
 

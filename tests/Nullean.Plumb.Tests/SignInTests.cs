@@ -39,6 +39,8 @@ public partial class SignInTests
 			builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.TypeInfoResolver = TestJson.Default);
 			builder.Services.AddSingleton<WidgetService>();
 			builder.Services.AddSingleton<OrderStore>();
+			builder.Services.AddSingleton<PaymentStore>();
+			builder.Services.AddSingleton<IIdempotencyStore, MemoryIdempotency>();
 			builder.Services.AddSingleton<BookStore>();
 			builder.Services.AddSingleton<MemoStore>();
 			builder.Services.AddSingleton<AssetStore>();

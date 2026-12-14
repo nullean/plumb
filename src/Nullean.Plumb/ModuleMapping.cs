@@ -69,6 +69,7 @@ internal sealed class ModuleMapper<T, TId, TService>(
 ) where T : class where TId : IParsable<TId> where TService : class
 {
 	private readonly ModuleBuilder<T, TId, TService> _f = module.Build();
+	private readonly bool _hasStore = services.GetService<IServiceProviderIsService>()?.IsService(typeof(IIdempotencyStore)) ?? true;
 	private readonly IRepresentation[] _forms = [.. representations.Where(r => r.HandlesForms)];
 	private readonly bool _describe = representations.Any(r => r is JsonRepresentation);
 	private readonly string _tag = typeof(T).Name;
@@ -90,6 +91,10 @@ internal sealed class ModuleMapper<T, TId, TService>(
 		var needsItem = guards.Values.Any(g => g.Allows is not null || g.Policy is not null) || _f.VersionOf is not null;
 		if (needsItem && _f.Show.Call is null)
 			throw new InvalidOperationException($"{module.GetType().Name} declares When, Authorize or Version without Show, which is what loads the item.");
+
+		var once = new Operation[] { _f.Create }.Concat(_f.Actions.Where(a => a is not UploadAction<T, TId, TService>)).Any(Once);
+		if (once && !_hasStore)
+			throw new InvalidOperationException($"{module.GetType().Name} honours Idempotency-Key and no IIdempotencyStore is registered.");
 
 		var moduleType = module.GetType();
 		var pattern = module.Pattern;
@@ -224,35 +229,41 @@ internal sealed class ModuleMapper<T, TId, TService>(
 			_f.Create,
 			"POST",
 			"",
-			Handler(false, async (context, representation) =>
-			{
-				if (await Read<T>(context, representation, null).ConfigureAwait(false) is not { } bound)
-					return;
-				var target = New(context);
-				if (await Redisplayed(context, representation, bound, bound.Value!, target).ConfigureAwait(false))
-					return;
-				var violations = Check(context, bound, set => set.Validate(bound.Value!, TimeProviderOf(context)));
-				if (await Rejected(context, representation, violations, bound.Value, target).ConfigureAwait(false))
-					return;
-
-				var result = await Guard(
-					context,
-					representation,
-					bound.Value,
-					target,
-					() => call(Service(context), bound.Value!, Request(context))
-				).ConfigureAwait(false);
-				if (result is not { } outcome)
-					return;
-				if (outcome.Value is not T created)
+			Handler(
+				false,
+				async (context, representation) =>
 				{
-					await NotFound(context, representation).ConfigureAwait(false);
-					return;
-				}
-				var location = $"{ModulePath(context)}/{Segment(shape.Id(created))}";
-				Tag(context, created);
-				await representation.WriteAsync(context, new Reply<T>.Created(created, location, [.. violations, .. outcome.Notices])).ConfigureAwait(false);
-			}),
+					if (await Read<T>(context, representation, null).ConfigureAwait(false) is not { } bound)
+						return;
+					var target = New(context);
+					if (await Redisplayed(context, representation, bound, bound.Value!, target).ConfigureAwait(false))
+						return;
+					var violations = Check(context, bound, set => set.Validate(bound.Value!, TimeProviderOf(context)));
+					if (await Rejected(context, representation, violations, bound.Value, target).ConfigureAwait(false))
+						return;
+
+					var result = await Guard(
+						context,
+						representation,
+						bound.Value,
+						target,
+						() => call(Service(context), bound.Value!, Request(context))
+					).ConfigureAwait(false);
+					if (result is not { } outcome)
+						return;
+					if (outcome.Value is not T created)
+					{
+						await NotFound(context, representation).ConfigureAwait(false);
+						return;
+					}
+					var location = $"{ModulePath(context)}/{Segment(shape.Id(created))}";
+					Tag(context, created);
+					await representation.WriteAsync(context, new Reply<T>.Created(created, location, [.. violations, .. outcome.Notices])).ConfigureAwait(
+						false
+					);
+				},
+				Once(_f.Create)
+			),
 			id: false,
 			accepts: BodyShape<T>.Parameter,
 			answer: new Answer(StatusCodes.Status201Created, typeof(T), Noticed: true),
@@ -420,6 +431,7 @@ internal sealed class ModuleMapper<T, TId, TService>(
 		var onCollection = action.OnCollection;
 		var template = onCollection ? "/" + action.Name : "/{id}/" + action.Name;
 
+		var once = Once(action);
 		var handler = action switch
 		{
 			CollectionAction<TId, TService> { Call: { } call } =>
@@ -430,24 +442,32 @@ internal sealed class ModuleMapper<T, TId, TService>(
 						representation,
 						ModulePath(context),
 						() => call(Service(context), Request(context))
-					).ConfigureAwait(false)
+					).ConfigureAwait(false),
+					once
 				),
 			ItemAction<T, TId, TService> { Call: { } call } =>
-				Handler(false, async (context, representation) =>
-				{
-					if (!TryId(context, out var id))
+				Handler(
+					false,
+					async (context, representation) =>
 					{
-						await NotFound(context, representation).ConfigureAwait(false);
-						return;
-					}
-					if (!await PermittedFor(context, representation, action, id).ConfigureAwait(false))
-						return;
-					await Complete(context, representation, Existing(context, id).Action, () => call(Service(context), id, Request(context))).ConfigureAwait(
-						false
-					);
-				}),
+						if (!TryId(context, out var id))
+						{
+							await NotFound(context, representation).ConfigureAwait(false);
+							return;
+						}
+						if (!await PermittedFor(context, representation, action, id).ConfigureAwait(false))
+							return;
+						await Complete(
+							context,
+							representation,
+							Existing(context, id).Action,
+							() => call(Service(context), id, Request(context))
+						).ConfigureAwait(false);
+					},
+					once
+				),
 			IInputAction<TId, TService> input =>
-				Handler(false, (context, representation) => input.RunAsync(new InputRunner(this, context, representation, action))),
+				Handler(false, (context, representation) => input.RunAsync(new InputRunner(this, context, representation, action)), once),
 			_ => throw new InvalidOperationException($"{module.GetType().Name}: the action '{action.Name}' has no call. Give it one with Use or UseAsync.")
 		};
 
@@ -734,9 +754,12 @@ internal sealed class ModuleMapper<T, TId, TService>(
 	// ---- what every handler goes through
 
 	/// <summary>Negotiates and checks the antiforgery token before anything runs, so a refused request changes nothing.</summary>
-	private RequestDelegate Handler(bool formsOnly, Func<HttpContext, IRepresentation, Task> run) =>
+	private RequestDelegate Handler(bool formsOnly, Func<HttpContext, IRepresentation, Task> run, bool once = false) =>
 		async context =>
 		{
+			// the whole body is compared with what the key was first sent with, so it is kept from before anything reads it
+			if (once && context.Request.Headers.ContainsKey(Idempotency.Header))
+				context.Request.EnableBuffering();
 			context.Response.Headers.Append("Vary", "Accept");
 			var offered = formsOnly ? _forms : representations;
 			if (Negotiation.Pick(context.Request, offered) is not { } representation)
@@ -761,7 +784,10 @@ internal sealed class ModuleMapper<T, TId, TService>(
 					await representation.WriteAsync(context, new Reply<T>.Failed(problem)).ConfigureAwait(false);
 					return;
 				}
-				await run(context, representation).ConfigureAwait(false);
+				if (once)
+					await Idempotency.Run<T>(context, representation, run).ConfigureAwait(false);
+				else
+					await run(context, representation).ConfigureAwait(false);
 			}
 			catch (ConstraintViolationException e)
 			{
@@ -911,6 +937,8 @@ internal sealed class ModuleMapper<T, TId, TService>(
 	}
 
 	// ---- endpoints
+
+	private bool Once(Operation operation) => operation.Once || _f.Once;
 
 	private bool Replaced(Operation operation)
 	{
