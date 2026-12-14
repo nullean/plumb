@@ -16,12 +16,18 @@
 		</ul>
 	}
 	<div class="actions">
-		<a class="btn" href="@NoteRoutes.Edit(Model.Item.Id)">Edit</a>
+		@if (Model.Can("update"))
+		{
+			<a class="btn" href="@NoteRoutes.Edit(Model.Item.Id)">Edit</a>
+		}
 		@if (Model.Can("archive"))
 		{
 			@Model.Button(NoteRoutes.Archive(Model.Item.Id), "Archive")
 		}
-		<a class="btn btn-danger" href="@NoteRoutes.Delete(Model.Item.Id)">Delete</a>
+		@if (Model.Can("delete"))
+		{
+			<a class="btn btn-danger" href="@NoteRoutes.Delete(Model.Item.Id)">Delete</a>
+		}
 		<a href="@NoteRoutes.AsText(Model.Item.Id)" hx-boost="false">As text</a>
 		<a href="@NoteRoutes.List()">All notes</a>
 	</div>

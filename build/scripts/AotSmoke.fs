@@ -80,6 +80,12 @@ let run (binary: string) =
         let status, body = send HttpMethod.Get $"/notes/{id}" "text/html" None
         expect "the replaced page renders" (status = HttpStatusCode.OK && body.Contains "class=\"note-body\"")
 
+        let _, body = send HttpMethod.Get "/notes/new" "text/html" None
+        expect "the last note read is linked from a cookie" (body.Contains "Last read: ")
+
+        let status, _ = send HttpMethod.Post $"/notes/{id}/rename" "application/json" (json """{"title":"renamed"}""")
+        expect "a policy is asked about the note" (status = HttpStatusCode.OK || status = HttpStatusCode.NoContent)
+
         let status, body = send HttpMethod.Get "/notes?q=nothing-is-called-this" "application/json" None
         expect "a query record is bound" (status = HttpStatusCode.OK && body = "[]")
 

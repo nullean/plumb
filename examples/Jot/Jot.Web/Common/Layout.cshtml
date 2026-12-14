@@ -1,4 +1,6 @@
 @inherits RazorSlice<Page>
+@using Jot.Services
+@using Jot.Web.Common
 @using Nullean.Plumb.Auth
 <!DOCTYPE html>
 <html lang="en">
@@ -13,6 +15,10 @@
 	<nav>
 		<div class="actions">
 			<a href="/notes">Notes</a>
+			@if (HttpContext is { } request && LastRead.Of(request) is { } id && request.RequestServices.GetRequiredService<INoteStore>().Find(id) is { } last)
+			{
+				<a href="@NoteRoutes.Show(last.Id)">Last read: @last.Title</a>
+			}
 			@if (HttpContext?.User.Identity is { IsAuthenticated: true } user)
 			{
 				<span>@user.Name</span>
