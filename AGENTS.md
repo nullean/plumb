@@ -34,9 +34,9 @@ GitHub__ClientId=<id> GitHub__ClientSecret=<secret> dotnet run --project example
 | Path | What |
 |---|---|
 | `src/Nullean.Plumb`, `.Html`, `.Proxy`, `.Auth` | the packages (`.Proxy` forwards over YARP, `.Auth` signs users in), `net10.0;net11.0`, trim/AOT clean |
-| `src/Nullean.Plumb.Assets` | the package and the MSBuild targets (`build/`) that build and embed a frontend |
+| `src/Nullean.Plumb.Assets` | the package and the MSBuild targets (`build/`) that build and embed a frontend and the `PlumbStatic` files |
 | `src/Nullean.Plumb.Templates` | `dotnet new plumb`: files only; `build/scripts/TemplateSmoke.fs` builds and runs an app made from it |
-| `src/*.SourceGenerators` | `netstandard2.0`, each packed into its package; `Discovery.cs` is compiled into both |
+| `src/*.SourceGenerators` | `netstandard2.0`, each packed into its package; `Discovery.cs` is compiled into the base and HTML ones |
 | `examples/Jot/` | one app answering HTML and JSON, its pages enhanced by a Vite build; with GitHub configured, notes belong to who wrote them |
 | `examples/Split/` | Jot's domain and services as shared modules, an API host with a Vite single-page app, and an HTML host |
 | `examples/SingleFile/` | a whole app in one `.cs` file and its stylesheet, on the published packages rather than `src/`, cut off from the repository's build settings |

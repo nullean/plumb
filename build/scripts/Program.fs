@@ -105,15 +105,16 @@ let main argv =
               if not missing.IsEmpty then failwithf "These packages were not packed: %s" (String.concat ", " missing)
               // each package carries its source generator as an analyzer; without it the package restores and builds, and then AddModules()
               // or AddHtml() does not exist for whoever installs it. The validator does not look at what else a package holds, so check here.
-              // Nullean.Plumb.Assets has no generator: it carries the targets that build and embed a frontend, lost the same quiet way
+              // Nullean.Plumb.Assets also carries the targets that build and embed a frontend, lost the same quiet way
               for name in Paths.Libraries |> List.filter (fun n -> n <> "Nullean.Plumb.Proxy" && n <> "Nullean.Plumb.Auth") do
                   // "Nullean.Plumb.0.1.0" and not "Nullean.Plumb.Html.0.1.0"
                   let path = packages |> Array.find (packedAs name)
                   use zip = Compression.ZipFile.OpenRead path
                   let required =
-                      if name = "Nullean.Plumb.Assets" then
-                          [ $"build/{name}.targets"; $"buildMultiTargeting/{name}.targets" ]
-                      else [ $"analyzers/dotnet/cs/{name}.SourceGenerators.dll" ]
+                      [ $"analyzers/dotnet/cs/{name}.SourceGenerators.dll"
+                        if name = "Nullean.Plumb.Assets" then
+                            $"build/{name}.targets"
+                            $"buildMultiTargeting/{name}.targets" ]
                   for file in required do
                       if not (zip.Entries |> Seq.exists (fun e -> e.FullName = file)) then
                           failwithf "%s does not contain %s" (Path.GetFileName path) file
