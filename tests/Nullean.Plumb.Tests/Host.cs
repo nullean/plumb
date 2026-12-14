@@ -14,6 +14,7 @@ namespace Nullean.Plumb.Tests;
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, UseStringEnumConverter = true)]
 [JsonSerializable(typeof(Widget))]
+[JsonSerializable(typeof(Meeting))]
 #if NET11_0_OR_GREATER
 [JsonSerializable(typeof(Wallet))]
 #endif
@@ -72,6 +73,8 @@ public sealed partial class Host(WebApplication app) : IAsyncDisposable
 
 	public OrderStore Orders => app.Services.GetRequiredService<OrderStore>();
 
+	public MeetingStore Meetings => app.Services.GetRequiredService<MeetingStore>();
+
 	public BookStore Books => app.Services.GetRequiredService<BookStore>();
 
 	public MemoStore Memos => app.Services.GetRequiredService<MemoStore>();
@@ -89,6 +92,7 @@ public sealed partial class Host(WebApplication app) : IAsyncDisposable
 		builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.TypeInfoResolver = TestJson.Default);
 		builder.Services.AddSingleton<WidgetService>();
 		builder.Services.AddSingleton<OrderStore>();
+		builder.Services.AddSingleton<MeetingStore>();
 #if NET11_0_OR_GREATER
 		builder.Services.AddSingleton<WalletStore>();
 #endif
