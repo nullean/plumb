@@ -13,13 +13,13 @@ need. With the .NET 11 SDK:
 dotnet run notes.cs -- --urls http://localhost:5080
 ```
 
-Then open `http://localhost:5080/notes`.
+Then open `http://localhost:5080`, which redirects to `/notes`.
 
 ## The packages
 
 ```csharp
 #:sdk Microsoft.NET.Sdk.Web
-#:package Nullean.Plumb.Html@0.1.1
+#:package Nullean.Plumb.Html@0.2.0
 #:package Nullean.Entities@0.6.1
 ```
 
@@ -51,13 +51,20 @@ var builder = WebApplication.CreateSlimBuilder(args);
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.TypeInfoResolver = AppJson.Default);
 builder.Services.AddSingleton<NoteService>();
 builder.Services.AddModules().AddJson().AddHtml();
+builder.Services.AddSingleton<IHeadContent, Styles>();
 
 var app = builder.Build();
 app.MapModules();
+app.MapGet("/", () => Results.Redirect("/notes"));
 app.Run();
 ```
 
 A file-based app publishes NativeAOT, so JSON needs a source-generated `JsonSerializerContext`, `AppJson` here.
+
+## Style the pages
+
+The default pages come unstyled. An `IHeadContent` adds to the `<head>` of every page, so `Styles` returns a `<style>`
+element: no `.cshtml` and no static files.
 
 ## Ask for JSON
 
