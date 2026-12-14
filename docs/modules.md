@@ -102,6 +102,29 @@ f.Action("publish").When((post, request) => post.Author == request.User.Identity
 Default pages also leave out what the endpoint's authorization would refuse (policies are evaluated without a
 resource). In your own page, ask `Model.Can("delete")` or `Model.Can("publish")`.
 
+## Signing in
+
+Authentication and authorization are ASP.NET's: register a scheme and require it on a module, an operation or the lot.
+
+```csharp
+f.Group(g => g.RequireAuthorization());                                              // every route of this module
+f.Delete.Use(...).Endpoint(e => e.RequireAuthorization(p => p.RequireClaim("role", "admin")));
+```
+
+A list is narrowed by the service, from `request.User`. Returning null from `Show` for someone else's item is a 404,
+which does not say that it exists.
+
+A scheme that signs in by redirecting (cookies, OpenID Connect, OAuth) suits a browser only, so on a module's routes:
+
+| Client | Not signed in | Not allowed |
+| --- | --- | --- |
+| A browser | redirected, as the scheme says | redirected, or a page if the scheme only says 403 |
+| htmx | 401 with `HX-Redirect`, so the whole page goes | 403 with `HX-Redirect` |
+| JSON, events | 401 problem details | 403 problem details |
+
+`Location` stays on a 401 or 403 for a client that can use it. Routes you map yourself are left alone, and
+`.AllowCookieRedirect()` on an endpoint leaves that one alone too.
+
 ## Changes that collide
 
 ```csharp

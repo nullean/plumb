@@ -1,5 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization.Policy;
 using Microsoft.AspNetCore.Http.Json;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
@@ -33,11 +35,35 @@ public sealed class PlumbBuilder
 			services.AddSingleton(options);
 			services.AddSingleton<ModulePaths>();
 			services.AddProblemDetails();
+			AdaptChallenges(services);
 			// appended after the app's own configuration, so replacing the resolver does not lose the problem types
 			services.PostConfigure<JsonOptions>(o => o.SerializerOptions.TypeInfoResolverChain.Add(PlumbJsonContext.Default));
 		}
 		return new PlumbBuilder(services, options);
 	}
+
+	// wraps whatever handles authorization results by now, or the default one; AddAuthorization() only adds where there is none
+	private static void AdaptChallenges(IServiceCollection services)
+	{
+		var previous = services.LastOrDefault(d => d.ServiceType == typeof(IAuthorizationMiddlewareResultHandler) && !d.IsKeyedService);
+		if (previous is not null)
+			_ = services.Remove(previous);
+		services.Add(
+			new ServiceDescriptor(
+				typeof(IAuthorizationMiddlewareResultHandler),
+				provider => new ChallengeResultHandler(Inner(provider, previous)),
+				previous?.Lifetime ?? ServiceLifetime.Singleton
+			)
+		);
+	}
+
+	private static IAuthorizationMiddlewareResultHandler Inner(IServiceProvider provider, ServiceDescriptor? previous) => previous switch
+	{
+		{ ImplementationInstance: IAuthorizationMiddlewareResultHandler instance } => instance,
+		{ ImplementationFactory: { } factory } => (IAuthorizationMiddlewareResultHandler)factory(provider),
+		{ ImplementationType: { } type } => (IAuthorizationMiddlewareResultHandler)ActivatorUtilities.CreateInstance(provider, type),
+		_ => new AuthorizationMiddlewareResultHandler()
+	};
 
 	/// <summary>Answers and reads <c>application/json</c>.</summary>
 	public PlumbBuilder AddJson() => AddRepresentation<JsonRepresentation>();
