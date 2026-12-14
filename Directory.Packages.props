@@ -11,8 +11,8 @@
 
   <ItemGroup>
     <!-- the rules a module validates with, and AddConstraints<T>() for the generated registrations -->
-    <PackageVersion Include="Nullean.Entities" Version="0.6.0" />
-    <PackageVersion Include="Nullean.Entities.Extensions.DependencyInjection" Version="0.6.0" />
+    <PackageVersion Include="Nullean.Entities" Version="0.6.1" />
+    <PackageVersion Include="Nullean.Entities.Extensions.DependencyInjection" Version="0.6.1" />
     <!-- the slices Nullean.Plumb.Html renders -->
     <PackageVersion Include="RazorSlices" Version="0.12.2" />
     <!-- Pinned to the Roslyn compiler of the SDK in global.json: a generator built against a newer compiler than the host is
