@@ -1,7 +1,9 @@
 using System.ComponentModel;
 using System.Globalization;
+using System.Reflection;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 
 namespace Nullean.Plumb;
 
@@ -88,4 +90,35 @@ public sealed class QueryReader(IQueryCollection query)
 
 /// <summary>How one query record is read. The generated <c>AddModules()</c> registers one per <c>Query&lt;T&gt;()</c>.</summary>
 [EditorBrowsable(EditorBrowsableState.Never)]
-public sealed record QueryBinder<TQuery>(Func<QueryReader, TQuery> Bind) where TQuery : class;
+public sealed record QueryBinder<TQuery>(Func<QueryReader, TQuery> Bind) where TQuery : class
+{
+	/// <summary>What <see cref="Bind"/> reads, for the description of the route.</summary>
+	public IReadOnlyList<QueryParameter> Parameters { get; init; } = [];
+}
+
+/// <summary>One field of a query record, as a description names it. The generated <c>AddModules()</c> writes these.</summary>
+[EditorBrowsable(EditorBrowsableState.Never)]
+public sealed class QueryParameter
+{
+	private QueryParameter(string name, ParameterInfo parameter) => (Name, Parameter) = (name, parameter);
+
+	public string Name { get; }
+
+	internal ParameterInfo Parameter { get; }
+
+	internal Action<DescribedTypes>? Register { get; private init; }
+
+	public static QueryParameter Of<TValue>(string name) => new(name, Shape<TValue>.Parameter);
+
+	public static QueryParameter Choice<TEnum>(string name) where TEnum : struct, Enum =>
+		new(name, Shape<TEnum>.Parameter) { Register = static types => types.Choice<TEnum>() };
+
+	// ApiExplorer describes a parameter by the one that would have bound it
+	private static class Shape<TValue>
+	{
+		public static ParameterInfo Parameter { get; } = ((Action<TValue>)Query).Method.GetParameters()[0];
+
+		private static void Query([FromQuery] TValue value)
+		{ }
+	}
+}

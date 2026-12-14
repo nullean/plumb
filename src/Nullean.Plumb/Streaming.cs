@@ -124,12 +124,14 @@ public sealed class UploadAction<T, TId, TService>(string name) : ActionOperatio
 
 	public UploadAction<T, TId, TService> UseAsync<TResult>(Func<TService, TId, Upload, CancellationToken, ValueTask<TResult>> call)
 	{
+		Returns = typeof(TResult);
 		Call = async (s, id, upload, request) => await call(s, id, upload, request.Cancellation).ConfigureAwait(false);
 		return this;
 	}
 
 	public UploadAction<T, TId, TService> UseAsync<TResult>(Func<TService, TId, Upload, RequestContext, CancellationToken, ValueTask<TResult>> call)
 	{
+		Returns = typeof(TResult);
 		Call = async (s, id, upload, request) => await call(s, id, upload, request, request.Cancellation).ConfigureAwait(false);
 		return this;
 	}

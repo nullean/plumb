@@ -158,8 +158,6 @@ f.List.Query<NoteSearch>().UsePaged((notes, search) => notes.Page(search.Q, sear
 | `UsePaged`, returning `Paged<T>(Items, Next)` | `{"items": [...], "next": "..."}` | a table with a Next link (`?cursor=`) |
 | `UseStream`, returning `IAsyncEnumerable<T>` | an array, sent item by item | a table, once all have arrived |
 
-A query record is not yet described in OpenAPI, nor is the shape of a paged answer.
-
 ## Streams and files
 
 ```csharp
@@ -192,6 +190,22 @@ Anything you register first wins. A singleton of yours can only take singletons,
 builder.Services.AddSingleton<IIdSource, RandomIdSource>();
 builder.Services.AddSingleton<INoteStore, InMemoryNoteStore>(); // takes an IIdSource
 ```
+
+## OpenAPI
+
+Plumb describes each JSON route to ASP.NET. Add `Microsoft.AspNetCore.OpenApi` and `MapOpenApi()` for the document;
+a browsable page over it is not included.
+
+- **Operation ids** are endpoint names: `listNotes`, `getNote`, `createNote`, `updateNote`, `deleteNote`,
+  `archiveNote`, `removeArchivedNotes`. A module mapped twice is numbered (`getNote2`). Endpoint names are unique in an
+  app, so give your own routes other names. Set one with `.Endpoint(e => e.WithName("..."))`.
+- **Errors** are problem details, per route. 401, 403 and 406 are not listed.
+- **Actions** are described by what the call returns: nothing or `bool` is a 204, a value or a `Result<T>` is a 200.
+- **Lists** have the fields of their query record and, when paged, the `items` and `next` shape.
+- **Warnings** wrap the value as `{ "value": ..., "notices": [...] }`. On net11.0 a status that can do that is
+  described as either shape. net10.0 allows one shape per status, so it describes the value alone.
+
+A client posting an action without a body needs no `Content-Type` and no token, also in a host with HTML.
 
 ## What a request gets
 

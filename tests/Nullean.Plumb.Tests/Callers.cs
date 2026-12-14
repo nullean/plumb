@@ -67,6 +67,7 @@ public sealed class CallersModule : Module<Caller, int, CallerStore>
 		f.Download("later").UseAsync((_, _, request, _) => ValueTask.FromResult<Download?>(CallerStore.File(request)));
 		f.Download("guarded").When((_, request) => request.Headers.ContainsKey("X-Tenant")).Use((_, _, request) => CallerStore.File(request));
 		f.Upload("guarded-upload").When((_, request) => request.Headers.ContainsKey("X-Tenant")).UseAsync((_, _, _, _) => ValueTask.FromResult(true));
+		f.Upload("seen").UseAsync((_, _, _, request, _) => ValueTask.FromResult(CallerStore.Seen(request)));
 	}
 }
 

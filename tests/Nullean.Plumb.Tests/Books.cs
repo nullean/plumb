@@ -14,6 +14,12 @@ public sealed record Reading
 	public int Id { get; init; }
 }
 
+public enum Shelf
+{
+	Front,
+	Back
+}
+
 [Constraints]
 public sealed partial record BookQuery
 {
@@ -22,6 +28,9 @@ public sealed partial record BookQuery
 	public string? Cursor { get; init; }
 	public Colour? Colour { get; init; }
 	public string[] Tag { get; init; } = [];
+
+	/// <summary>An enum nothing but the query names, so the app's JSON context does not know it.</summary>
+	public Shelf Shelf { get; init; }
 
 	public static readonly ConstraintSet<BookQuery> Rules = Constraints<BookQuery>.Define.Must(
 		q => q.Size,

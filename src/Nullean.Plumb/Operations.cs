@@ -33,6 +33,7 @@ public sealed class ListOperation<T, TService> : Operation where T : class where
 	internal Func<TService, object?, RequestContext, ValueTask<Paged<T>>>? Call;
 	internal Func<TService, object?, RequestContext, IAsyncEnumerable<T>>? Stream;
 	internal ReadQuery? Reader;
+	internal Func<IServiceProvider, IReadOnlyList<QueryParameter>>? Parameters;
 	internal bool IsPaged;
 	internal override bool HasCall => Call is not null || Stream is not null;
 
@@ -49,6 +50,7 @@ public sealed class ListOperation<T, TService> : Operation where T : class where
 			var rules = context.RequestServices.GetService<ConstraintSet<TQuery>>();
 			return (query, Checked(rules, query, reader, context.RequestServices.GetService<TimeProvider>()));
 		};
+		Parameters = static services => services.GetRequiredService<QueryBinder<TQuery>>().Parameters;
 		return new ListQueryOperation<T, TQuery, TService>(this);
 	}
 
@@ -270,6 +272,8 @@ public abstract class ActionOperation<TId, TService>(string name) : Operation wh
 	public string Name { get; } = name;
 	internal virtual bool OnCollection => false;
 	internal virtual ParameterInfo? InputParameter => null;
+	// what the call returns, for the description
+	internal Type Returns = typeof(void);
 	internal override bool HasCall => true;
 }
 
@@ -293,7 +297,7 @@ public sealed class ItemAction<T, TId, TService>(string name) : ActionOperation<
 			return new(true);
 		});
 
-	public ItemAction<T, TId, TService> Use<TResult>(Func<TService, TId, TResult> call) => Set((s, id, _) => new(call(s, id)));
+	public ItemAction<T, TId, TService> Use<TResult>(Func<TService, TId, TResult> call) => Returning<TResult>().Set((s, id, _) => new(call(s, id)));
 
 	public ItemAction<T, TId, TService> Use(Action<TService, TId, RequestContext> call) =>
 		Set((s, id, r) =>
@@ -302,13 +306,20 @@ public sealed class ItemAction<T, TId, TService>(string name) : ActionOperation<
 			return new(true);
 		});
 
-	public ItemAction<T, TId, TService> Use<TResult>(Func<TService, TId, RequestContext, TResult> call) => Set((s, id, r) => new(call(s, id, r)));
+	public ItemAction<T, TId, TService> Use<TResult>(Func<TService, TId, RequestContext, TResult> call) =>
+		Returning<TResult>().Set((s, id, r) => new(call(s, id, r)));
 
 	public ItemAction<T, TId, TService> UseAsync<TResult>(Func<TService, TId, CancellationToken, ValueTask<TResult>> call) =>
-		Set(async (s, id, r) => await call(s, id, r.Cancellation).ConfigureAwait(false));
+		Returning<TResult>().Set(async (s, id, r) => await call(s, id, r.Cancellation).ConfigureAwait(false));
 
 	public ItemAction<T, TId, TService> UseAsync<TResult>(Func<TService, TId, RequestContext, CancellationToken, ValueTask<TResult>> call) =>
-		Set(async (s, id, r) => await call(s, id, r, r.Cancellation).ConfigureAwait(false));
+		Returning<TResult>().Set(async (s, id, r) => await call(s, id, r, r.Cancellation).ConfigureAwait(false));
+
+	private ItemAction<T, TId, TService> Returning<TResult>()
+	{
+		Returns = typeof(TResult);
+		return this;
+	}
 
 	private ItemAction<T, TId, TService> Set(Func<TService, TId, RequestContext, ValueTask<object?>> call)
 	{
@@ -341,7 +352,8 @@ public sealed class InputAction<T, TInput, TId, TService>(string name) : ActionO
 			return new(true);
 		});
 
-	public InputAction<T, TInput, TId, TService> Use<TResult>(Func<TService, TId, TInput, TResult> call) => Set((s, id, i, _) => new(call(s, id, i)));
+	public InputAction<T, TInput, TId, TService> Use<TResult>(Func<TService, TId, TInput, TResult> call) =>
+		Returning<TResult>().Set((s, id, i, _) => new(call(s, id, i)));
 
 	public InputAction<T, TInput, TId, TService> Use(Action<TService, TId, TInput, RequestContext> call) =>
 		Set((s, id, i, r) =>
@@ -351,13 +363,19 @@ public sealed class InputAction<T, TInput, TId, TService>(string name) : ActionO
 		});
 
 	public InputAction<T, TInput, TId, TService> Use<TResult>(Func<TService, TId, TInput, RequestContext, TResult> call) =>
-		Set((s, id, i, r) => new(call(s, id, i, r)));
+		Returning<TResult>().Set((s, id, i, r) => new(call(s, id, i, r)));
 
 	public InputAction<T, TInput, TId, TService> UseAsync<TResult>(Func<TService, TId, TInput, CancellationToken, ValueTask<TResult>> call) =>
-		Set(async (s, id, i, r) => await call(s, id, i, r.Cancellation).ConfigureAwait(false));
+		Returning<TResult>().Set(async (s, id, i, r) => await call(s, id, i, r.Cancellation).ConfigureAwait(false));
 
 	public InputAction<T, TInput, TId, TService> UseAsync<TResult>(Func<TService, TId, TInput, RequestContext, CancellationToken, ValueTask<TResult>> call) =>
-		Set(async (s, id, i, r) => await call(s, id, i, r, r.Cancellation).ConfigureAwait(false));
+		Returning<TResult>().Set(async (s, id, i, r) => await call(s, id, i, r, r.Cancellation).ConfigureAwait(false));
+
+	private InputAction<T, TInput, TId, TService> Returning<TResult>()
+	{
+		Returns = typeof(TResult);
+		return this;
+	}
 
 	private InputAction<T, TInput, TId, TService> Set(Func<TService, TId, TInput, RequestContext, ValueTask<object?>> call)
 	{
@@ -391,7 +409,7 @@ public sealed class CollectionAction<TId, TService>(string name) : ActionOperati
 			return new(true);
 		});
 
-	public CollectionAction<TId, TService> Use<TResult>(Func<TService, TResult> call) => Set((s, _) => new(call(s)));
+	public CollectionAction<TId, TService> Use<TResult>(Func<TService, TResult> call) => Returning<TResult>().Set((s, _) => new(call(s)));
 
 	public CollectionAction<TId, TService> Use(Action<TService, RequestContext> call) =>
 		Set((s, r) =>
@@ -400,13 +418,19 @@ public sealed class CollectionAction<TId, TService>(string name) : ActionOperati
 			return new(true);
 		});
 
-	public CollectionAction<TId, TService> Use<TResult>(Func<TService, RequestContext, TResult> call) => Set((s, r) => new(call(s, r)));
+	public CollectionAction<TId, TService> Use<TResult>(Func<TService, RequestContext, TResult> call) => Returning<TResult>().Set((s, r) => new(call(s, r)));
 
 	public CollectionAction<TId, TService> UseAsync<TResult>(Func<TService, CancellationToken, ValueTask<TResult>> call) =>
-		Set(async (s, r) => await call(s, r.Cancellation).ConfigureAwait(false));
+		Returning<TResult>().Set(async (s, r) => await call(s, r.Cancellation).ConfigureAwait(false));
 
 	public CollectionAction<TId, TService> UseAsync<TResult>(Func<TService, RequestContext, CancellationToken, ValueTask<TResult>> call) =>
-		Set(async (s, r) => await call(s, r, r.Cancellation).ConfigureAwait(false));
+		Returning<TResult>().Set(async (s, r) => await call(s, r, r.Cancellation).ConfigureAwait(false));
+
+	private CollectionAction<TId, TService> Returning<TResult>()
+	{
+		Returns = typeof(TResult);
+		return this;
+	}
 
 	private CollectionAction<TId, TService> Set(Func<TService, RequestContext, ValueTask<object?>> call)
 	{

@@ -104,7 +104,9 @@ public class NotesTests
 		using var create = await server.Client.PostAsync("/notes", new FormUrlEncodedContent([new("Title", "no token")]));
 		using var edit = await server.Client.PostAsync($"/notes/{seeded}", new FormUrlEncodedContent([new("Title", "no token")]));
 		using var delete = await server.Client.PostAsync($"/notes/{seeded}/delete", new FormUrlEncodedContent([]));
-		using var action = await server.Client.PostAsync($"/notes/{seeded}/archive", null);
+		// a browser names where a POST came from, even one with no body and no content type
+		using var bare = new HttpRequestMessage(HttpMethod.Post, $"/notes/{seeded}/archive") { Headers = { { "Origin", "https://evil.example" } } };
+		using var action = await server.Client.SendAsync(bare);
 
 		new[] { create, edit, delete, action }.Select(r => r.StatusCode).Should().AllBeEquivalentTo(HttpStatusCode.BadRequest);
 		var notes = await server.Notes();

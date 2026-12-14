@@ -61,11 +61,12 @@ public sealed partial class Host(WebApplication app) : IAsyncDisposable
 		builder.Services.AddAuthorization();
 	}
 
-	public static async Task<Host> Start(bool json = true, bool html = true, string prefix = "", string upstream = "http://127.0.0.1:1")
+	public static async Task<Host> Start(bool json = true, bool html = true, string prefix = "", string upstream = "http://127.0.0.1:1", string? also = null)
 	{
 		var builder = WebApplication.CreateBuilder();
 		builder.WebHost.UseTestServer();
 		Services(builder, upstream);
+		builder.Services.AddOpenApi();
 		var modules = builder.Services.AddModules();
 		if (json)
 			_ = modules.AddJson();
@@ -75,6 +76,9 @@ public sealed partial class Host(WebApplication app) : IAsyncDisposable
 		app.UseAuthentication();
 		app.UseAuthorization();
 		app.MapModules(prefix).Traced("all");
+		if (also is not null)
+			_ = app.MapModules(also);
+		_ = app.MapOpenApi();
 		await app.StartAsync();
 		return new Host(app);
 	}

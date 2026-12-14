@@ -2,6 +2,9 @@ using System.ComponentModel;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
+using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.Http.Metadata;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
@@ -45,7 +48,7 @@ public static class ModuleMapping
 			throw new InvalidOperationException("Nothing would answer: call AddModules().AddJson() and/or .AddHtml().");
 
 		var group = app.MapGroup(module.Pattern);
-		new ModuleMapper<T, TId, TService>(module, shape, group, representations, services.GetRequiredService<ModulePaths>()).Map();
+		new ModuleMapper<T, TId, TService>(module, shape, group, representations, services).Map();
 
 		foreach (var (type, configure) in services.GetRequiredService<PlumbOptions>().Groups)
 		{
@@ -61,13 +64,15 @@ internal sealed class ModuleMapper<T, TId, TService>(
 	EntityShape<T, TId> shape,
 	RouteGroupBuilder group,
 	IRepresentation[] representations,
-	ModulePaths paths
+	IServiceProvider services
 ) where T : class where TId : IParsable<TId> where TService : class
 {
 	private readonly ModuleBuilder<T, TId, TService> _f = module.Build();
 	private readonly IRepresentation[] _forms = [.. representations.Where(r => r.HandlesForms)];
 	private readonly bool _describe = representations.Any(r => r is JsonRepresentation);
 	private readonly string _tag = typeof(T).Name;
+	private readonly ModulePaths _paths = services.GetRequiredService<ModulePaths>();
+	private readonly DescribedTypes _described = services.GetRequiredService<DescribedTypes>();
 
 	public void Map()
 	{
@@ -109,7 +114,7 @@ internal sealed class ModuleMapper<T, TId, TService>(
 				guard.Policies = anonymous ? [] : [.. endpoint.Metadata.OfType<AuthorizationPolicy>()];
 			}
 			endpoint.Metadata.Add(new ModuleEndpoint(moduleType, basePath, operations) { Guards = guards });
-			paths[moduleType] = basePath;
+			_paths[moduleType] = basePath;
 		});
 		foreach (var configure in _f.GroupConventions)
 			configure(group);
@@ -135,6 +140,13 @@ internal sealed class ModuleMapper<T, TId, TService>(
 		var list = _f.List;
 		if (Replaced(list) || !list.HasCall)
 			return;
+		if (list.IsPaged)
+			_described.Paged<T>();
+		if (list.Stream is not null)
+			_described.List<T>();
+		if (_describe)
+			foreach (var parameter in list.Parameters?.Invoke(services) ?? [])
+				parameter.Register?.Invoke(_described);
 		Described(
 			list,
 			"GET",
@@ -160,8 +172,11 @@ internal sealed class ModuleMapper<T, TId, TService>(
 				var page = await list.Call!(Service(context), query, Request(context)).ConfigureAwait(false);
 				await representation.WriteAsync(context, new Reply<T>.Listed(page.Items) { Paged = list.IsPaged, Next = page.Next }).ConfigureAwait(false);
 			}),
-			// a page is an object around the items, which the app's JSON context does not name
-			produces: list.IsPaged ? null : typeof(IReadOnlyList<T>)
+			id: false,
+			accepts: null,
+			answer: new Answer(StatusCodes.Status200OK, list.IsPaged ? typeof(Paged<T>) : typeof(IReadOnlyList<T>)),
+			errors: list.Reader is null ? [] : [StatusCodes.Status400BadRequest],
+			query: list.Parameters?.Invoke(services)
 		);
 	}
 
@@ -186,7 +201,9 @@ internal sealed class ModuleMapper<T, TId, TService>(
 				await representation.WriteAsync(context, new Reply<T>.Shown(item)).ConfigureAwait(false);
 			}),
 			id: true,
-			produces: typeof(T)
+			accepts: null,
+			answer: new Answer(StatusCodes.Status200OK, typeof(T)),
+			errors: [StatusCodes.Status404NotFound]
 		);
 	}
 
@@ -233,9 +250,10 @@ internal sealed class ModuleMapper<T, TId, TService>(
 				Tag(context, created);
 				await representation.WriteAsync(context, new Reply<T>.Created(created, location, [.. violations, .. outcome.Notices])).ConfigureAwait(false);
 			}),
+			id: false,
 			accepts: BodyShape<T>.Parameter,
-			produces: typeof(T),
-			status: StatusCodes.Status201Created
+			answer: new Answer(StatusCodes.Status201Created, typeof(T), Noticed: true),
+			errors: [StatusCodes.Status400BadRequest, StatusCodes.Status409Conflict, StatusCodes.Status415UnsupportedMediaType]
 		);
 	}
 
@@ -283,7 +301,22 @@ internal sealed class ModuleMapper<T, TId, TService>(
 			);
 		});
 
-		Described(_f.Update, "PUT", "/{id}", handler, id: true, accepts: BodyShape<T>.Parameter, produces: typeof(T));
+		Described(
+			_f.Update,
+			"PUT",
+			"/{id}",
+			handler,
+			id: true,
+			accepts: BodyShape<T>.Parameter,
+			answer: new Answer(StatusCodes.Status200OK, typeof(T), Noticed: true),
+			errors: [
+				StatusCodes.Status400BadRequest,
+				StatusCodes.Status404NotFound,
+				StatusCodes.Status409Conflict,
+				StatusCodes.Status415UnsupportedMediaType,
+				.. Preconditions
+			]
+		);
 
 		if (_forms.Length == 0)
 			return;
@@ -338,7 +371,16 @@ internal sealed class ModuleMapper<T, TId, TService>(
 			}
 			await representation.WriteAsync(context, new Reply<T>.Removed(ModulePath(context))).ConfigureAwait(false);
 		});
-		Described(_f.Delete, "DELETE", "/{id}", handler, id: true, status: StatusCodes.Status204NoContent);
+		Described(
+			_f.Delete,
+			"DELETE",
+			"/{id}",
+			handler,
+			id: true,
+			accepts: null,
+			answer: new Answer(StatusCodes.Status204NoContent, null),
+			errors: [StatusCodes.Status400BadRequest, StatusCodes.Status404NotFound, StatusCodes.Status409Conflict, .. Preconditions]
+		);
 		if (_forms.Length == 0)
 			return;
 		// a browser form can only GET and POST
@@ -406,7 +448,14 @@ internal sealed class ModuleMapper<T, TId, TService>(
 			_ => throw new InvalidOperationException($"{module.GetType().Name}: the action '{action.Name}' has no call. Give it one with Use or UseAsync.")
 		};
 
-		Described(action, "POST", template, handler, id: !onCollection, accepts: action.InputParameter);
+		var answer = AnswerOf(action.Returns);
+		List<int> errors = [StatusCodes.Status400BadRequest, StatusCodes.Status409Conflict];
+		// an item may not be there; a collection action says so only with what it returns
+		if (!onCollection || action.Returns != typeof(void))
+			errors.Add(StatusCodes.Status404NotFound);
+		if (action.InputParameter is not null)
+			errors.Add(StatusCodes.Status415UnsupportedMediaType);
+		Described(action, "POST", template, handler, id: !onCollection, accepts: action.InputParameter, answer, [.. errors]);
 	}
 
 	private sealed class InputRunner(
@@ -510,7 +559,8 @@ internal sealed class ModuleMapper<T, TId, TService>(
 	{
 		var call = upload.Call ??
 			throw new InvalidOperationException($"{module.GetType().Name}: the upload '{upload.Name}' has no call. Give it one with UseAsync.");
-		RequestDelegate handler = async context =>
+
+		async Task Receiving(HttpContext context)
 		{
 			context.Response.Headers.Append("Vary", "Accept");
 			if (Negotiation.Pick(context.Request, representations) is not { } representation)
@@ -539,15 +589,18 @@ internal sealed class ModuleMapper<T, TId, TService>(
 				var problem = Problems.Of(e.StatusCode, e.StatusCode == StatusCodes.Status413PayloadTooLarge ? "That is too large." : e.Message);
 				await representation.WriteAsync(context, new Reply<T>.Failed(problem)).ConfigureAwait(false);
 			}
-		};
-		var endpoint = Add(upload, HttpMethods.Post, "/{id}/" + upload.Name, handler);
-		if (_describe)
-			_ = endpoint.WithMetadata(
-				handler.Method,
-				new TagsAttribute(_tag),
-				new ResponseDescription(null, StatusCodes.Status204NoContent),
-				new IdDescription(IdParameter())
-			);
+		}
+
+		Described(
+			upload,
+			"POST",
+			"/{id}/" + upload.Name,
+			Receiving,
+			id: true,
+			accepts: null,
+			answer: AnswerOf(upload.Returns),
+			errors: [StatusCodes.Status400BadRequest, StatusCodes.Status404NotFound, StatusCodes.Status409Conflict, StatusCodes.Status413PayloadTooLarge]
+		);
 	}
 
 	// The body, once its sender is known to be allowed to send it. The usual antiforgery check reads a whole form to find the
@@ -671,7 +724,7 @@ internal sealed class ModuleMapper<T, TId, TService>(
 			{
 				// a JSON body cannot be sent cross-origin without a preflight; anything else a form could send needs the token
 				if (
-					_forms.Length > 0 && HttpMethods.IsPost(context.Request.Method) && !context.Request.HasJsonContentType() &&
+					_forms.Length > 0 && HttpMethods.IsPost(context.Request.Method) && !context.Request.HasJsonContentType() && !BareClient(context) &&
 					!await context.RequestServices.GetRequiredService<IAntiforgery>().IsRequestValidAsync(context).ConfigureAwait(false)
 				)
 				{
@@ -697,6 +750,15 @@ internal sealed class ModuleMapper<T, TId, TService>(
 				await representation.WriteAsync(context, new Reply<T>.Failed(problem)).ConfigureAwait(false);
 			}
 		};
+
+	// A form always names a content type, and a browser names where any other POST came from (Origin, Sec-Fetch-Site). With
+	// none of those and no body, no page sent this: there is nothing to forge, so a client needs no token and no header.
+	private static bool BareClient(HttpContext context)
+	{
+		var request = context.Request;
+		return string.IsNullOrEmpty(request.ContentType) && request.Headers.Origin.Count == 0 && request.Headers["Sec-Fetch-Site"].Count == 0 &&
+			(request.ContentLength == 0 || context.Features.Get<IHttpRequestBodyDetectionFeature>() is { CanHaveBody: false });
+	}
 
 	private async Task<Bound<TValue>?> Read<TValue>(HttpContext context, IRepresentation representation, TValue? current) where TValue : class
 	{
@@ -844,11 +906,42 @@ internal sealed class ModuleMapper<T, TId, TService>(
 	}
 
 	// a page only a browser asks for, or the POST alias of PUT and DELETE: not part of the described API
-	private void Page(Operation operation, string template, RequestDelegate handler) =>
-		Add(operation, HttpMethods.Get, template, handler).WithMetadata(new ExcludeFromDescriptionAttribute());
+	private void Page(Operation operation, string template, RequestDelegate handler) => Undescribed(Add(operation, HttpMethods.Get, template, handler));
 
-	private void Alias(Operation operation, string template, RequestDelegate handler) =>
-		Add(operation, HttpMethods.Post, template, handler).WithMetadata(new ExcludeFromDescriptionAttribute());
+	private void Alias(Operation operation, string template, RequestDelegate handler) => Undescribed(Add(operation, HttpMethods.Post, template, handler));
+
+	// what names the operation's own route would be a duplicate on these
+	private static void Undescribed(IEndpointConventionBuilder endpoint)
+	{
+		_ = endpoint.WithMetadata(new ExcludeFromDescriptionAttribute());
+		endpoint.Add(static builder =>
+		{
+			foreach (var name in builder.Metadata.Where(m => m is IEndpointNameMetadata or IRouteNameMetadata).ToArray())
+				_ = builder.Metadata.Remove(name);
+		});
+	}
+
+	/// <summary>What a success looks like: <paramref name="Noticed"/> when warnings can wrap the value.</summary>
+	private readonly record struct Answer(int Status, Type? Type, bool Noticed = false);
+
+	private IReadOnlyList<int> Preconditions =>
+		_f.VersionOf is null ? [] : [StatusCodes.Status412PreconditionFailed, StatusCodes.Status428PreconditionRequired];
+
+	// what the call's return type says will be answered, matching what Guard and Complete do with it
+	private Answer AnswerOf(Type returns)
+	{
+		if (returns == typeof(void) || returns == typeof(bool) || returns == typeof(bool?))
+			return new(StatusCodes.Status204NoContent, null);
+		if (typeof(Result<T>).IsAssignableFrom(returns))
+			return new(StatusCodes.Status200OK, typeof(T));
+		if (typeof(ApplyOutcome<T>).IsAssignableFrom(returns))
+			return new(StatusCodes.Status200OK, typeof(T), Noticed: true);
+		var type = Nullable.GetUnderlyingType(returns) ?? returns;
+		// a type the app's JSON context does not know would fail the whole document
+		var options = services.GetRequiredService<IOptions<JsonOptions>>().Value.SerializerOptions;
+		var known = type != typeof(object) && options.TypeInfoResolver?.GetTypeInfo(type, options) is not null;
+		return new(StatusCodes.Status200OK, known ? type : null);
+	}
 
 	// a RequestDelegate endpoint carries no description of itself, so ApiExplorer (and OpenAPI) is told by hand
 	private void Described(
@@ -856,22 +949,67 @@ internal sealed class ModuleMapper<T, TId, TService>(
 		string method,
 		string template,
 		RequestDelegate handler,
-		bool id = false,
-		ParameterInfo? accepts = null,
-		Type? produces = null,
-		int status = StatusCodes.Status200OK
+		bool id,
+		ParameterInfo? accepts,
+		Answer answer,
+		IReadOnlyList<int> errors,
+		IReadOnlyList<QueryParameter>? query = null
 	)
 	{
 		var endpoint = Add(operation, method, template, handler);
 		if (!_describe)
 			return;
-		var metadata = new List<object> { handler.Method, new TagsAttribute(_tag), new ResponseDescription(produces, status) };
+		var metadata = new List<object> { handler.Method, new TagsAttribute(_tag) };
+		if (answer is { Noticed: true, Type: not null })
+		{
+			_described.Noticed<T>();
+			// first: net10.0 keeps only the last shape of a status, and the value itself is the usual one
+			metadata.Add(new ResponseDescription(typeof(Noticed<T>), answer.Status));
+		}
+		metadata.Add(new ResponseDescription(answer.Type, answer.Status));
 		if (id)
 			metadata.Add(new IdDescription(IdParameter()));
+		foreach (var parameter in query ?? [])
+			metadata.Add(new QueryDescription(parameter));
 		if (accepts is not null)
 			metadata.Add(new BodyDescription(accepts));
-		endpoint.WithMetadata([.. metadata]);
+
+		var name = _paths.OperationName(OperationId(operation));
+		// added after the operation's own conventions, so what they declare wins
+		endpoint.Add(builder =>
+		{
+			var declared = builder.Metadata.OfType<IProducesResponseTypeMetadata>().Select(r => r.StatusCode).ToHashSet();
+			foreach (var item in metadata)
+				builder.Metadata.Add(item);
+			foreach (var status in errors.Where(s => !declared.Contains(s)).Order())
+			{
+				var problem = status == StatusCodes.Status400BadRequest ? typeof(HttpValidationProblemDetails) : typeof(ProblemDetails);
+				builder.Metadata.Add(new ResponseDescription(problem, status, "application/problem+json"));
+			}
+			if (!builder.Metadata.OfType<IEndpointNameMetadata>().Any())
+				builder.Metadata.Add(new EndpointNameMetadata(name));
+		});
 	}
+
+	// listNotes, getNote, archiveNote, removeArchivedNotes
+	private string OperationId(Operation operation)
+	{
+		var one = typeof(T).Name;
+		var many = Pascal(ModuleNames.Pattern(one).TrimStart('/'));
+		return operation switch
+		{
+			_ when ReferenceEquals(operation, _f.List) => "list" + many,
+			_ when ReferenceEquals(operation, _f.Show) => "get" + one,
+			_ when ReferenceEquals(operation, _f.Create) => "create" + one,
+			_ when ReferenceEquals(operation, _f.Update) => "update" + one,
+			_ when ReferenceEquals(operation, _f.Delete) => "delete" + one,
+			ActionOperation<TId, TService> action => JsonNamingPolicy.CamelCase.ConvertName(Pascal(action.Name)) + (action.OnCollection ? many : one),
+			_ => throw new InvalidOperationException($"No operation id for {operation.GetType().Name}.")
+		};
+	}
+
+	private static string Pascal(string name) =>
+		string.Concat(name.Split('-', StringSplitOptions.RemoveEmptyEntries).Select(word => char.ToUpperInvariant(word[0]) + word[1..]));
 
 	private static ParameterInfo IdParameter() => ((Action<TId>)IdShape).Method.GetParameters()[0];
 
