@@ -39,7 +39,7 @@ GitHub__ClientId=<id> GitHub__ClientSecret=<secret> dotnet run --project example
 | `src/*.SourceGenerators` | `netstandard2.0`, each packed into its package; `Discovery.cs` is compiled into both |
 | `examples/Jot/` | one app answering HTML and JSON, its pages enhanced by a Vite build; with GitHub configured, notes belong to who wrote them |
 | `examples/Split/` | Jot's domain and services as shared modules, an API host with a Vite single-page app, and an HTML host |
-| `examples/SingleFile/` | a whole app in one `.cs` file, on the published packages rather than `src/`, cut off from the repository's build settings |
+| `examples/SingleFile/` | a whole app in one `.cs` file and its stylesheet, on the published packages rather than `src/`, cut off from the repository's build settings |
 | `tests/` | module behaviour, generator output and diagnostics, the example apps over HTTP (TUnit) |
 
 ## Non-negotiables
