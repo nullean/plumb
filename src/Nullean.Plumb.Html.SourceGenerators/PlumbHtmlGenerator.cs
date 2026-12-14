@@ -29,6 +29,15 @@ public sealed class PlumbHtmlGenerator : IIncrementalGenerator
 		isEnabledByDefault: true
 	);
 
+	public static readonly DiagnosticDescriptor NoSlider = new(
+		"PLMB013",
+		"A slider needs a range and a value",
+		"'{0}.{1}' cannot be a slider: that takes a number that is not nullable and a [Range(min, max)], so it is a number input",
+		"Nullean.Plumb",
+		DiagnosticSeverity.Warning,
+		isEnabledByDefault: true
+	);
+
 	public void Initialize(IncrementalGeneratorInitializationContext context)
 	{
 		var pages = context
@@ -282,16 +291,21 @@ public sealed class PlumbHtmlGenerator : IIncrementalGenerator
 				var required = requiredAttribute is not null ? "true" : "false";
 				var field = $"new global::Nullean.Plumb.Html.FieldInfo<{full}>({Literal(name)}, {Literal(label)}, global::Nullean.Plumb.Html.InputKind.";
 
-				if (Scalar(property.Type, $"current.{Escape(name)}", Literal(name), property) is { } scalar)
+				// a password anything but a string would be shown back, so it is left off the form like any other it cannot edit
+				var password = IsPassword(property);
+				if (
+					(!password || property.Type.SpecialType == SpecialType.System_String) &&
+					Scalar(property.Type, $"current.{Escape(name)}", Literal(name), property) is { } scalar
+				)
 				{
+					if (Slider(property) && scalar.Kind != "Range")
+						context.ReportDiagnostic(Diagnostic.Create(NoSlider, property.Locations.FirstOrDefault(l => l.IsInSource), type.Name, name));
 					assignments.Add($"{Escape(name)} = {scalar.Read}");
 					var options = scalar.Options is null ? "" : $", new string[] {{ {string.Join(", ", scalar.Options.Select(Literal))} }}";
 					var rules = Rules(property, scalar.Kind, requiredAttribute);
-					fields.AppendLine(
-						$"\t\t\t{field}{scalar.Kind}, {required}, static x => global::Nullean.Plumb.Html.FormReader.Format(x.{Escape(name)}){options}){rules},"
-					);
+					fields.AppendLine($"\t\t\t{field}{scalar.Kind}, {required}, {Shown(property, scalar.Kind)}{options}){rules},");
 				}
-				else if (Record(property.Type) is { } child)
+				else if (!password && Record(property.Type) is { } child)
 				{
 					var shape = Of(child);
 					var childFull = Discovery.Full(child);
@@ -306,7 +320,7 @@ public sealed class PlumbHtmlGenerator : IIncrementalGenerator
 							$"static x => x.{Escape(name)}, static () => new {childFull}(), Fields{shape}(){(optional ? ", optional: true" : "")}) }},"
 					);
 				}
-				else if (Item(property.Type) is { } union && Cases(union) is { } cases && Variants(union, cases) is { } variants)
+				else if (!password && Item(property.Type) is { } union && Cases(union) is { } cases && Variants(union, cases) is { } variants)
 				{
 					var itemFull = Discovery.Full(union);
 					var (current, source) = Collection(property, itemFull);
@@ -319,7 +333,7 @@ public sealed class PlumbHtmlGenerator : IIncrementalGenerator
 							$"static x => {source}, Variants{variants}()) }},"
 					);
 				}
-				else if (Item(property.Type) is { } item && Cases(item) is null && Rows(property, item) is { } rows)
+				else if (!password && Item(property.Type) is { } item && Cases(item) is null && Rows(property, item) is { } rows)
 				{
 					var itemFull = Discovery.Full(item);
 					var (current, source) = Collection(property, itemFull);
@@ -360,6 +374,20 @@ public sealed class PlumbHtmlGenerator : IIncrementalGenerator
 			return number;
 		}
 
+		// what an input is given: never a password, and only the day of a date that is edited as one
+		private static string Shown(IPropertySymbol property, string kind)
+		{
+			var value = $"x.{Escape(property.Name)}";
+			const string format = "global::Nullean.Plumb.Html.FormReader.Format";
+			if (kind == "Password")
+				return "static _ => null";
+			if (kind != "Date" || Value(property.Type).SpecialType != SpecialType.System_DateTime)
+				return $"static x => {format}({value})";
+			return property.Type.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T
+				? $"static x => {value} is {{ }} day ? {format}(global::System.DateOnly.FromDateTime(day)) : null"
+				: $"static x => {format}(global::System.DateOnly.FromDateTime({value}))";
+		}
+
 		// what a browser can check for itself, as far as the annotations say; the server checks again whatever is posted
 		private static string Rules(IPropertySymbol property, string kind, AttributeData? required)
 		{
@@ -368,7 +396,7 @@ public sealed class PlumbHtmlGenerator : IIncrementalGenerator
 			if (required?.NamedArguments.Any(a => a.Key == "AllowEmptyStrings" && a.Value.Value is true) == true)
 				rules.Add("AllowsEmpty: true");
 
-			if (kind is "Text" or "TextArea" or "Email" or "Url" && property.Type.SpecialType == SpecialType.System_String)
+			if (kind is "Text" or "TextArea" or "Email" or "Url" or "Password" && property.Type.SpecialType == SpecialType.System_String)
 			{
 				var length = Attribute(property, "StringLengthAttribute");
 				var min = Attribute(property, "MinLengthAttribute")?.ConstructorArguments.FirstOrDefault().Value as int? ?? length?.NamedArguments
@@ -388,12 +416,9 @@ public sealed class PlumbHtmlGenerator : IIncrementalGenerator
 					rules.Add($"Pattern: {Literal(pattern)}");
 			}
 
-			if (kind == "Number")
+			if (kind is "Number" or "Range")
 			{
-				var value = property.Type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } n
-					? n.TypeArguments[0]
-					: property.Type;
-				var whole = value.SpecialType is >= SpecialType.System_SByte and <= SpecialType.System_UInt64;
+				var whole = Value(property.Type).SpecialType is >= SpecialType.System_SByte and <= SpecialType.System_UInt64;
 				// [Range(1, 5)] and [Range(0.5, 1)]; the one that takes a type and two strings is left to the server
 				if (Attribute(property, "RangeAttribute")?.ConstructorArguments is { Length: 2 } range)
 				{
@@ -569,6 +594,28 @@ public sealed class PlumbHtmlGenerator : IIncrementalGenerator
 	private static AttributeData? Attribute(IPropertySymbol property, string name) =>
 		property.GetAttributes().FirstOrDefault(a => a.AttributeClass?.Name == name);
 
+	// the type without its Nullable<>
+	private static ITypeSymbol Value(ITypeSymbol type) =>
+		type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } n ? n.TypeArguments[0] : type;
+
+	// System.ComponentModel.DataAnnotations.DataType, which a generator cannot name
+	private const int DateData = 2;
+	private const int MultilineData = 9;
+	private const int EmailData = 10;
+	private const int PasswordData = 11;
+	private const int UrlData = 12;
+
+	private static int? DataType(IPropertySymbol? property) =>
+		property is null ? null : Attribute(property, "DataTypeAttribute")?.ConstructorArguments.FirstOrDefault().Value as int?;
+
+	private static bool IsPassword(IPropertySymbol property) => DataType(property) == PasswordData;
+
+	private static bool Slider(IPropertySymbol? property) =>
+		property is not null && Attribute(property, "UIHintAttribute")?.ConstructorArguments.FirstOrDefault().Value is string hint && hint.Equals(
+			"range",
+			System.StringComparison.OrdinalIgnoreCase
+		);
+
 	private static string Literal(string value) => SymbolDisplay.FormatLiteral(value, quote: true);
 
 	private static string Escape(string name) => SyntaxFacts.GetKeywordKind(name) == SyntaxKind.None ? name : "@" + name;
@@ -582,13 +629,22 @@ public sealed class PlumbHtmlGenerator : IIncrementalGenerator
 
 		if (type.SpecialType == SpecialType.System_String)
 		{
-			var read = nullable ? $"reader.OptionalText({name}, {current})" : $"reader.Text({name}, {current})";
+			var data = DataType(property);
+			// left blank on an edit, a password stays as it is
+			var method = data == PasswordData ? (nullable ? "OptionalSecret" : "Secret") : nullable ? "OptionalText" : "Text";
 			var length = property is null ? null : Attribute(property, "StringLengthAttribute") ?? Attribute(property, "MaxLengthAttribute");
 			var max = length?.ConstructorArguments.FirstOrDefault().Value as int?;
-			var kind = property is not null && Attribute(property, "EmailAddressAttribute") is not null
-				? "Email"
-				: property is not null && Attribute(property, "UrlAttribute") is not null ? "Url" : max > 200 ? "TextArea" : "Text";
-			return (read, kind, null);
+			var kind = data switch
+			{
+				PasswordData => "Password",
+				EmailData => "Email",
+				UrlData => "Url",
+				MultilineData => "TextArea",
+				_ when property is not null && Attribute(property, "EmailAddressAttribute") is not null => "Email",
+				_ when property is not null && Attribute(property, "UrlAttribute") is not null => "Url",
+				_ => max > 200 ? "TextArea" : "Text"
+			};
+			return ($"reader.{method}({name}, {current})", kind, null);
 		}
 
 		if (value.SpecialType == SpecialType.System_Boolean)
@@ -619,6 +675,11 @@ public sealed class PlumbHtmlGenerator : IIncrementalGenerator
 		};
 		if (inputKind is null)
 			return null;
+		if (inputKind == "DateTime" && value.SpecialType == SpecialType.System_DateTime && DataType(property) == DateData)
+			inputKind = "Date";
+		// a slider always has a value and needs both its ends
+		if (inputKind == "Number" && !optional && Slider(property) && Attribute(property!, "RangeAttribute")?.ConstructorArguments.Length == 2)
+			inputKind = "Range";
 		var parse = optional ? "Optional" : "Value";
 		return ($"reader.{parse}<{Discovery.Full(value)}>({name}, {current})", inputKind, null);
 	}

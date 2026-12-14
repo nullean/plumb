@@ -58,7 +58,7 @@ public class FormScope<T> : IDisposable where T : class
 			form.Fields,
 			"",
 			"",
-			new FormContext(form.IsNew, new Rendering(form.Errors, form.Rows, [])),
+			new FormContext(form.IsNew, new Rendering(form.Errors, form.Rows, []) { Existing = !form.IsNew }),
 			write,
 			close
 		)

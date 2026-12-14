@@ -17,7 +17,9 @@ public enum InputKind
 	Email,
 	Url,
 	Group,
-	List
+	List,
+	Password,
+	Range
 }
 
 /// <summary>One property a form can edit. The generator describes each from the property and its DataAnnotations.</summary>

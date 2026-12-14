@@ -207,6 +207,60 @@ annotations it reads, so give the type `[Constraints]`: without it the browser i
 - `[Range(typeof(DateOnly), …)]` and the other typed ranges are left to the server.
 - `<form novalidate>` turns the browser's checks off for a form of your own.
 
+## Which input a property gets
+
+The type picks the input: a number, a checkbox, a select for an enum, and the browser's own pickers for `DateOnly`,
+`TimeOnly`, `DateTime` and `DateTimeOffset`. Annotations pick the others.
+
+| Annotation | Input |
+| --- | --- |
+| `[EmailAddress]`, `[DataType(DataType.EmailAddress)]` | `email` |
+| `[Url]`, `[DataType(DataType.Url)]` | `url` |
+| `[DataType(DataType.MultilineText)]`, or a length over 200 | `textarea` |
+| `[DataType(DataType.Password)]` on a string | `password` |
+| `[DataType(DataType.Date)]` on a `DateTime` | `date`: the day changes, the time stays |
+| `[UIHint("range")]` with `[Range(min, max)]` on a number | `range`, a slider |
+
+```csharp
+[DataType(DataType.Password), MinLength(12)]
+public string Password { get; init; } = "";
+
+[DataType(DataType.Date)]
+public DateTime Born { get; init; }
+
+[UIHint("range"), Range(0, 10)]
+public int Experience { get; init; }
+```
+
+A password is never written into a page: not into its input, not after a rejected post, and not on a show page or a
+list. Left blank on an edit it keeps the stored value, and it is `required` only for something new.
+
+That has a consequence. The service is then handed the stored value, which it cannot tell from a new one, so hashing it
+again would break it. For credentials, give the change an action with a record of its own, such as
+`f.Action<SetPassword>("set-password")`. The JSON side serializes the property like any other.
+
+A slider always has a value, so a nullable number, or one with no `[Range]`, stays a number input (`PLMB013`). It shows
+no number beside it, which would take script:
+
+```js
+customElements.define('range-value', class extends HTMLElement {
+	connectedCallback() {
+		const input = this.querySelector('input[type=range]'), output = document.createElement('output')
+		const show = () => (output.value = input.value)
+		input.addEventListener('input', show)
+		this.append(output)
+		show()
+	}
+})
+```
+
+```html
+<range-value>@f.Input(m => m.Experience)</range-value>
+```
+
+`Nullean.Entities` does not check `[EmailAddress]` or `[Url]` (`NECG010`), so the server accepts what a browser refuses.
+Where that matters, use `[RegularExpression]` or a constraint.
+
 ## Nested records and lists
 
 A nested record is a group of fields; a nullable one left blank is null. A list is a row per item with buttons that add
