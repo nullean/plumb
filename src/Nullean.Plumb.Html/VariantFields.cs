@@ -93,7 +93,7 @@ public sealed class VariantField<T, TItem>(Func<T, IEnumerable<TItem>?> get, IRe
 					.AppendHtml(Markup.RowKind(rowName, variant.Key))
 					.AppendHtml(Markup.TypeSelect(rowName, variants.Select(v => (v.Key, v.Label)), variant.Key))
 					.AppendHtml(Markup.ChangeType(name, keys[i]))
-					.AppendHtml(variant.Render(items[i], rowName + ".", rowPath + ".", context));
+					.AppendHtml(variant.Render(items[i], rowName + ".", rowPath + ".", context with { MayBeBlank = true }));
 			}
 			_ = group.AppendHtml(Markup.Messages(context.Claim(rowPath) ?? [])).AppendHtml(Markup.RemoveRow(name, keys[i])).AppendHtml("</div>");
 		}

@@ -25,7 +25,21 @@ public sealed record FieldInfo<T>(string Name, string Label, InputKind Kind, boo
 {
 	/// <summary>Set for a record or a collection, which is made of fields of its own.</summary>
 	public NestedField<T>? Nested { get; init; }
+
+	/// <summary>What a browser checks before it posts.</summary>
+	public FieldRules? Rules { get; init; }
 }
+
+/// <summary>What an input asks of the browser, from the property's DataAnnotations. The server checks what is posted all the same.</summary>
+public sealed record FieldRules(
+	int? MinLength = null,
+	int? MaxLength = null,
+	string? Min = null,
+	string? Max = null,
+	string? Pattern = null,
+	bool Whole = false,
+	bool AllowsEmpty = false
+);
 
 /// <summary>A posted form applied onto a value, with what could not be parsed.</summary>
 public sealed record FormRead<T>(T Value, IReadOnlyList<Violation> Errors)
