@@ -68,7 +68,9 @@ internal static class Markup
 		bool required,
 		string? value,
 		IReadOnlyList<string>? options,
-		IReadOnlyList<string>? messages
+		IReadOnlyList<string>? messages,
+		FieldRules? rules,
+		bool mayBeBlank
 	)
 	{
 		var id = Id(name);
@@ -78,18 +80,20 @@ internal static class Markup
 		var invalid = messages is { Count: > 0 };
 		var common = $"id=\"{id}\" name=\"{Encode(name)}\" aria-invalid=\"{(invalid ? "true" : "false")}\" aria-describedby=\"{id}-error\"" +
 			(required ? " aria-required=\"true\"" : "");
+		// a box that must be checked is not what [Required] says, and a row or group left blank is dropped rather than refused
+		var enforced = common + (required && !mayBeBlank && kind != InputKind.Checkbox && rules?.AllowsEmpty != true ? " required" : "") + Attributes(rules);
 		var control = kind switch
 		{
-			InputKind.TextArea => $"<textarea {common} rows=\"5\">{Encode(value)}</textarea>",
+			InputKind.TextArea => $"<textarea {enforced} rows=\"5\">{Encode(value)}</textarea>",
 			InputKind.Select =>
-				$"<select {common}>" + string.Concat(
+				$"<select {enforced}>" + string.Concat(
 					(options ?? []).Select(o => $"<option value=\"{Encode(o)}\"{(o == value ? " selected" : "")}>{Encode(o)}</option>")
 				) + "</select>",
 			// the hidden "false" says the box was on the form, so an unchecked box is not mistaken for a field that was never sent
 			InputKind.Checkbox =>
 				$"<input type=\"hidden\" name=\"{Encode(name)}\" value=\"false\">" +
 					$"<input type=\"checkbox\" {common} value=\"true\"{(value == "true" ? " checked" : "")}>",
-			_ => $"<input type=\"{Type(kind)}\" {common} value=\"{Encode(value)}\" autocomplete=\"off\">"
+			_ => $"<input type=\"{Type(kind, rules)}\" {enforced} value=\"{Encode(value)}\" autocomplete=\"off\">"
 		};
 		return new HtmlString(
 			$"<p><label for=\"{id}\">{Encode(label)}</label>{control}" +
@@ -97,9 +101,16 @@ internal static class Markup
 		);
 	}
 
-	private static string Type(InputKind kind) => kind switch
+	private static string Attributes(FieldRules? rules) =>
+		rules is null
+			? ""
+			: (rules.MinLength is { } shortest ? $" minlength=\"{shortest}\"" : "") + (rules.MaxLength is { } longest ? $" maxlength=\"{longest}\"" : "") +
+				(rules.Min is { } min ? $" min=\"{Encode(min)}\"" : "") + (rules.Max is { } max ? $" max=\"{Encode(max)}\"" : "") +
+				(rules.Pattern is { } pattern ? $" pattern=\"{Encode(pattern)}\"" : "");
+
+	private static string Type(InputKind kind, FieldRules? rules) => kind switch
 	{
-		InputKind.Number => "number\" step=\"any",
+		InputKind.Number => rules?.Whole == true ? "number\" step=\"1" : "number\" step=\"any",
 		InputKind.Date => "date",
 		InputKind.DateTime => "datetime-local",
 		InputKind.Time => "time",

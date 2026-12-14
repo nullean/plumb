@@ -183,6 +183,30 @@ and times, records made of those, and lists and arrays of either. Anything else 
 `PLMB003`, as is a record inside itself. `[Constraints]` on a nested record puts its errors beside the field, under the
 same path the API reports (`Lines[0].Sku`).
 
+## Validation in the browser
+
+Inputs carry what the property's DataAnnotations say, so a browser checks it before anything is posted. No JavaScript is
+needed.
+
+| Annotation | On the input |
+| --- | --- |
+| `[Required]` | `required` |
+| `[StringLength]`, `[MinLength]`, `[MaxLength]` on a string | `minlength`, `maxlength` |
+| `[Range]` on a number | `min`, `max` |
+| `[RegularExpression]` | `pattern` |
+| a whole number type | `step="1"` |
+
+The server checks everything again, with the rules of `Nullean.Entities`. Those are `[Constraints]` on the type and the
+annotations it reads, so give the type `[Constraints]`: without it the browser is the only one that checks.
+
+- A list row and an optional record are dropped or read as null when left blank, so their inputs are never `required`.
+  Their other rules still hold for what is typed in them.
+- A checkbox is never `required`: `[Required]` on a `bool` does not mean "must be checked".
+- A `pattern` is written in the browser's dialect, and only when it means the same there. `\w`, `\b`, `\p`, named groups,
+  inline options and class subtraction are left to the server.
+- `[Range(typeof(DateOnly), …)]` and the other typed ranges are left to the server.
+- `<form novalidate>` turns the browser's checks off for a form of your own.
+
 ## Nested records and lists
 
 A nested record is a group of fields; a nullable one left blank is null. A list is a row per item with buttons that add

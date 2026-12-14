@@ -6,6 +6,9 @@ namespace Nullean.Plumb.Html;
 // what rendering a form needs to know wherever it is in the value
 internal sealed record Rendering(IReadOnlyDictionary<string, string[]> Errors, IReadOnlyDictionary<string, IReadOnlyList<string>> Rows, HashSet<string> Placed)
 {
+	/// <summary>Inside a row or an optional record: left blank it is nothing, so the browser does not insist on it.</summary>
+	public bool MayBeBlank { get; init; }
+
 	public IReadOnlyList<string>? Claim(string path)
 	{
 		_ = Placed.Add(path);
@@ -39,7 +42,17 @@ internal static class FieldRendering
 		var path = pathPrefix + field.Name;
 		return field.Nested is { } nested
 			? nested.Render(owner, name, path, label ?? field.Label, context)
-			: Markup.Field(name, label ?? field.Label, kind ?? field.Kind, field.Required, field.Value(owner), field.Options, context.Claim(path));
+			: Markup.Field(
+				name,
+				label ?? field.Label,
+				kind ?? field.Kind,
+				field.Required,
+				field.Value(owner),
+				field.Options,
+				context.Claim(path),
+				field.Rules,
+				context.MayBeBlank
+			);
 	}
 
 	public static IHtmlContent Find<T>(
@@ -70,20 +83,23 @@ internal static class FieldRendering
 public sealed class ObjectField<T, TChild>(
 	Func<T, TChild?> get,
 	Func<TChild> empty,
-	IReadOnlyList<FieldInfo<TChild>> fields
+	IReadOnlyList<FieldInfo<TChild>> fields,
+	bool optional = false
 ) : NestedField<T> where TChild : class
 {
+	private Rendering Inside(Rendering context) => optional ? context with { MayBeBlank = true } : context;
+
 	internal override IHtmlContent Render(T owner, string name, string path, string label, Rendering context)
 	{
 		var value = get(owner) ?? empty();
 		var group = new HtmlContentBuilder().AppendHtml($"<fieldset id=\"{Markup.Id(name)}\"><legend>{Markup.Encode(label)}</legend>");
 		foreach (var field in fields)
-			_ = group.AppendHtml(FieldRendering.Render(field, value, name + ".", path + ".", context, null, null));
+			_ = group.AppendHtml(FieldRendering.Render(field, value, name + ".", path + ".", Inside(context), null, null));
 		return group.AppendHtml(Markup.Messages(context.Claim(path) ?? [])).AppendHtml("</fieldset>");
 	}
 
 	internal override IHtmlContent Descend(T owner, string name, string path, string rest, string? label, InputKind? kind, Rendering context) =>
-		FieldRendering.Find(fields, get(owner) ?? empty(), name + ".", path + ".", rest, label, kind, context);
+		FieldRendering.Find(fields, get(owner) ?? empty(), name + ".", path + ".", rest, label, kind, Inside(context));
 
 	internal override string? Display(T owner) =>
 		get(owner) is { } value ? string.Join(", ", fields.Select(f => FieldRendering.Display(f, value)).Where(text => !string.IsNullOrEmpty(text))) : null;
@@ -112,7 +128,9 @@ public sealed class ListField<T, TItem>(Func<T, IEnumerable<TItem>?> get, IReadO
 			var (childName, childPath) = scalar ? (rowName, rowPath) : (rowName + ".", rowPath + ".");
 			_ = group.AppendHtml("<div class=\"row\">").AppendHtml(Markup.RowIndex(name, keys[i]));
 			foreach (var field in fields)
-				_ = group.AppendHtml(FieldRendering.Render(field, items[i], childName, childPath, context, scalar ? $"{label} {i + 1}" : null, null));
+				_ = group.AppendHtml(
+					FieldRendering.Render(field, items[i], childName, childPath, context with { MayBeBlank = true }, scalar ? $"{label} {i + 1}" : null, null)
+				);
 			// a rule about the whole row; a scalar row's own input has already claimed its errors
 			if (!scalar)
 				_ = group.AppendHtml(Markup.Messages(context.Claim(rowPath) ?? []));

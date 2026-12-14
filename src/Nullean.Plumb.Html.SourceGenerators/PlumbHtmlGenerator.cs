@@ -278,15 +278,17 @@ public sealed class PlumbHtmlGenerator : IIncrementalGenerator
 					continue;
 				var name = property.Name;
 				var label = Attribute(property, "DisplayAttribute")?.NamedArguments.FirstOrDefault(a => a.Key == "Name").Value.Value as string ?? Words(name);
-				var required = Attribute(property, "RequiredAttribute") is not null ? "true" : "false";
+				var requiredAttribute = Attribute(property, "RequiredAttribute");
+				var required = requiredAttribute is not null ? "true" : "false";
 				var field = $"new global::Nullean.Plumb.Html.FieldInfo<{full}>({Literal(name)}, {Literal(label)}, global::Nullean.Plumb.Html.InputKind.";
 
 				if (Scalar(property.Type, $"current.{Escape(name)}", Literal(name), property) is { } scalar)
 				{
 					assignments.Add($"{Escape(name)} = {scalar.Read}");
 					var options = scalar.Options is null ? "" : $", new string[] {{ {string.Join(", ", scalar.Options.Select(Literal))} }}";
+					var rules = Rules(property, scalar.Kind, requiredAttribute);
 					fields.AppendLine(
-						$"\t\t\t{field}{scalar.Kind}, {required}, static x => global::Nullean.Plumb.Html.FormReader.Format(x.{Escape(name)}){options}),"
+						$"\t\t\t{field}{scalar.Kind}, {required}, static x => global::Nullean.Plumb.Html.FormReader.Format(x.{Escape(name)}){options}){rules},"
 					);
 				}
 				else if (Record(property.Type) is { } child)
@@ -301,7 +303,7 @@ public sealed class PlumbHtmlGenerator : IIncrementalGenerator
 					);
 					fields.AppendLine(
 						$"\t\t\t{field}Group, {required}, static _ => null) {{ Nested = new global::Nullean.Plumb.Html.ObjectField<{full}, {childFull}>(" +
-							$"static x => x.{Escape(name)}, static () => new {childFull}(), Fields{shape}()) }},"
+							$"static x => x.{Escape(name)}, static () => new {childFull}(), Fields{shape}(){(optional ? ", optional: true" : "")}) }},"
 					);
 				}
 				else if (Item(property.Type) is { } union && Cases(union) is { } cases && Variants(union, cases) is { } variants)
@@ -356,6 +358,69 @@ public sealed class PlumbHtmlGenerator : IIncrementalGenerator
 			_ = _building.Remove(type);
 			_known[type] = number;
 			return number;
+		}
+
+		// what a browser can check for itself, as far as the annotations say; the server checks again whatever is posted
+		private static string Rules(IPropertySymbol property, string kind, AttributeData? required)
+		{
+			var rules = new List<string>();
+			// a required string that may be empty is not one an input has to fill
+			if (required?.NamedArguments.Any(a => a.Key == "AllowEmptyStrings" && a.Value.Value is true) == true)
+				rules.Add("AllowsEmpty: true");
+
+			if (kind is "Text" or "TextArea" or "Email" or "Url" && property.Type.SpecialType == SpecialType.System_String)
+			{
+				var length = Attribute(property, "StringLengthAttribute");
+				var min = Attribute(property, "MinLengthAttribute")?.ConstructorArguments.FirstOrDefault().Value as int? ?? length?.NamedArguments
+					.FirstOrDefault(a => a.Key == "MinimumLength")
+					.Value
+					.Value as int?;
+				var max = (length ?? Attribute(property, "MaxLengthAttribute"))?.ConstructorArguments.FirstOrDefault().Value as int?;
+				if (min > 0)
+					rules.Add($"MinLength: {min}");
+				// [MaxLength] without a number means no limit
+				if (max >= 0)
+					rules.Add($"MaxLength: {max}");
+				if (
+					Attribute(property, "RegularExpressionAttribute")?.ConstructorArguments.FirstOrDefault().Value is string expression &&
+					Patterns.ForBrowser(expression) is { } pattern
+				)
+					rules.Add($"Pattern: {Literal(pattern)}");
+			}
+
+			if (kind == "Number")
+			{
+				var value = property.Type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } n
+					? n.TypeArguments[0]
+					: property.Type;
+				var whole = value.SpecialType is >= SpecialType.System_SByte and <= SpecialType.System_UInt64;
+				// [Range(1, 5)] and [Range(0.5, 1)]; the one that takes a type and two strings is left to the server
+				if (Attribute(property, "RangeAttribute")?.ConstructorArguments is { Length: 2 } range)
+				{
+					if (Bound(range[0].Value, whole, System.Math.Ceiling) is { } min)
+						rules.Add($"Min: {Literal(min)}");
+					if (Bound(range[1].Value, whole, System.Math.Floor) is { } max)
+						rules.Add($"Max: {Literal(max)}");
+				}
+				if (whole)
+					rules.Add("Whole: true");
+			}
+
+			return rules.Count == 0 ? "" : $" {{ Rules = new global::Nullean.Plumb.Html.FieldRules({string.Join(", ", rules)}) }}";
+		}
+
+		// a whole number's bounds are whole, or a browser counts its steps from the bound and refuses every whole number
+		private static string? Bound(object? value, bool whole, System.Func<double, double> round)
+		{
+			var number = value switch
+			{
+				int i => i,
+				double d => d,
+				_ => double.NaN
+			};
+			if (double.IsNaN(number) || double.IsInfinity(number))
+				return null;
+			return (whole ? round(number) : number).ToString("R", System.Globalization.CultureInfo.InvariantCulture);
 		}
 
 		// a collection property as the reader is given it, and as a field gets it from the value

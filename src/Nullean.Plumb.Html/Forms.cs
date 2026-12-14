@@ -210,7 +210,10 @@ public class FormScope<T> : IDisposable where T : class
 }
 
 // what a form and its rows share
-internal sealed record FormContext(bool IsNew, Rendering Rendering);
+internal sealed record FormContext(bool IsNew, Rendering Rendering)
+{
+	public FormContext InARow() => this with { Rendering = Rendering with { MayBeBlank = true } };
+}
 
 /// <summary>One row of a collection: the same field helpers, over the item.</summary>
 public sealed class RowScope<TItem> : FormScope<TItem> where TItem : class
@@ -226,7 +229,7 @@ public sealed class RowScope<TItem> : FormScope<TItem> where TItem : class
 		string path,
 		FormContext context,
 		Action<IHtmlContent> write
-	) : base(item, fields, $"{list}[{key}].", path + ".", context, write, static () =>
+	) : base(item, fields, $"{list}[{key}].", path + ".", context.InARow(), write, static () =>
 		{ }) => (_list, _key) = (list, key);
 
 	/// <summary>The button that removes this row.</summary>
