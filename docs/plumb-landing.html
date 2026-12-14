@@ -335,6 +335,25 @@
     border: 1px solid var(--line); border-radius: 4px; padding: 0.3rem 0.7rem; }
   .step-code span { color: var(--dim); }
   .cta h2 { line-height: 1.1; }
+
+  /* the mark, large, behind the hero. data-bg picks where; the panels turn translucent so it shows through them */
+  .hero { position: relative; overflow-x: clip; }
+  .hero .inner { position: relative; z-index: 1; }
+  .hero-bg { position: absolute; z-index: 0; pointer-events: none; display: block; overflow: visible; --bg-op: 0.16; }
+  .hero-bg .glyph { opacity: var(--bg-op); }
+  .hero-bg .hang { display: none; }
+  .hero .terminal, .hero .code-panel { background: rgba(13,16,19,0.62); }
+  .hero[data-bg="none"] .hero-bg { display: none; }
+  /* v1: the whole mark, centred in the gap between the headline and the code */
+  .hero[data-bg="v1"] .hero-bg { left: 52%; top: 3%; height: 94%; transform: translateX(-50%); --bg-op: 0.20; }
+  /* v2: huge and centred, behind everything */
+  .hero[data-bg="v2"] .hero-bg { left: 50%; top: -22%; height: 160%; transform: translateX(-50%); --bg-op: 0.10; }
+  /* v3: the whole mark at the right, hung from the top of the page: a hairline runs up out of the hero, through the nav */
+  .hero[data-bg="v3"] .hero-bg { right: 5%; top: 4%; height: 88%; --bg-op: 0.26; }
+  .hero[data-bg="v3"] .hero-bg .hang { display: block; }
+  /* v4: bleeding off the left edge, under the headline */
+  .hero[data-bg="v4"] .hero-bg { left: -3%; top: -8%; height: 125%; --bg-op: 0.13; }
+  @media (max-width: 900px) { .hero-bg { --bg-op: 0.09; right: -20%; left: auto !important; height: 70% !important; top: 4% !important; transform: none !important; } } }
   .hero .inner { grid-template-columns: 1.25fr 1fr; }
   .hero h1 { font-size: clamp(2rem, 3.2vw, 2.9rem); text-wrap: balance; }
   .hero-code .terminal-body, .hero-code .code-panel pre { font-size: 0.72rem; }
@@ -375,8 +394,9 @@
             </svg>
     </a>
     <ul class="nav-links">
+      <li><a href="#why">why</a></li>
       <li><a href="#features">features</a></li>
-      <li><a href="#slices">one slice</a></li>
+      <li><a href="#projects">projects</a></li>
       <li><a href="#quickstart">quick start</a></li>
       <li><a href="getting-started/">docs</a></li>
     </ul>
@@ -385,14 +405,20 @@
 </nav>
 
 <!-- ══════════════  HERO  ══════════════ -->
-<section class="hero">
+<section class="hero" data-bg="v3">
+  <!-- docs/images/plumb-mark-animated.svg, the glyph only, inlined so it settles in on load -->
+  <svg class="hero-bg" xmlns="http://www.w3.org/2000/svg" viewBox="40 14 112 164" aria-hidden="true" focusable="false">
+    <defs><linearGradient id="plbbg-hang" gradientUnits="userSpaceOnUse" x1="0" y1="-900" x2="0" y2="28"><stop offset="0" stop-color="#5cc8ff" stop-opacity="0"/><stop offset="1" stop-color="#ffffff" stop-opacity="0.8"/></linearGradient></defs>
+    <line class="hang" x1="96" y1="-900" x2="96" y2="28" stroke="url(#plbbg-hang)" stroke-width="2" vector-effect="non-scaling-stroke"/>
+    <g class="glyph"><defs><linearGradient id="plbbg-sT1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d4f1ff"/><stop offset="1" stop-color="#8fdcff"/></linearGradient><linearGradient id="plbbg-sT2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a8e4ff"/><stop offset="1" stop-color="#6fcfff"/></linearGradient><linearGradient id="plbbg-sT3" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#86d8ff"/><stop offset="1" stop-color="#4dbdf5"/></linearGradient><linearGradient id="plbbg-sL" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4aa8d8"/><stop offset="1" stop-color="#2f7fae"/></linearGradient><linearGradient id="plbbg-sR" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f84b4"/><stop offset="1" stop-color="#1d5a80"/></linearGradient></defs><g class="plb-bob"><path d="M81,172.88 A15,8.66 0 0 0 96,181.54 L96,200.88 Z" fill="#ffffff"/><path d="M111,172.88 A15,8.66 0 0 1 96,181.54 L96,200.88 Z" fill="#b3dcf3"/><line x1="96" y1="181.54" x2="96" y2="200.88" stroke="#7fb9d9" stroke-width="1"/><ellipse cx="96" cy="172.88" rx="15" ry="8.66" fill="#f4fbff"/><path d="M81,172.88 A15,8.66 0 0 0 111,172.88" fill="none" stroke="#fff" stroke-width="1.2"/></g><rect x="93.5" y="142.94" width="5" height="29.939999999999998" rx="2.5" fill="#fff"/><g class="plb-slab" style="--i:2"><polygon points="58,133.94 96,155.88 96,164.88 58,142.94" fill="url(#plbbg-sL)"/><polygon points="134,133.94 96,155.88 96,164.88 134,142.94" fill="url(#plbbg-sR)"/><polygon points="58,133.94 96,112.0 134,133.94 96,155.88" fill="url(#plbbg-sT3)"/><polyline points="58,142.94 96,164.88 134,142.94" fill="none" stroke="#06202f" stroke-opacity=".55" stroke-width="1"/><polyline points="58,133.94 96,155.88 134,133.94" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="1.2" stroke-linejoin="round"/><line x1="96" y1="155.88" x2="96" y2="164.88" stroke="#fff" stroke-opacity=".22" stroke-width="1"/></g><rect x="93.75" y="115.94" width="4.5" height="18.0" rx="2.25" fill="#fff"/><g class="plb-slab" style="--i:1"><polygon points="58,115.94 96,137.88 96,146.88 58,124.94" fill="url(#plbbg-sL)"/><polygon points="134,115.94 96,137.88 96,146.88 134,124.94" fill="url(#plbbg-sR)"/><polygon points="58,115.94 96,94.0 134,115.94 96,137.88" fill="url(#plbbg-sT2)"/><polyline points="58,124.94 96,146.88 134,124.94" fill="none" stroke="#06202f" stroke-opacity=".55" stroke-width="1"/><polyline points="58,115.94 96,137.88 134,115.94" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="1.2" stroke-linejoin="round"/><line x1="96" y1="137.88" x2="96" y2="146.88" stroke="#fff" stroke-opacity=".22" stroke-width="1"/></g><rect x="93.75" y="97.94" width="4.5" height="18.0" rx="2.25" fill="#fff"/><g class="plb-slab" style="--i:0"><polygon points="58,97.94 96,119.88 96,128.88 58,106.94" fill="url(#plbbg-sL)"/><polygon points="134,97.94 96,119.88 96,128.88 134,106.94" fill="url(#plbbg-sR)"/><polygon points="58,97.94 96,76.0 134,97.94 96,119.88" fill="url(#plbbg-sT1)"/><polyline points="58,106.94 96,128.88 134,106.94" fill="none" stroke="#06202f" stroke-opacity=".55" stroke-width="1"/><polyline points="58,97.94 96,119.88 134,97.94" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="1.2" stroke-linejoin="round"/><line x1="96" y1="119.88" x2="96" y2="128.88" stroke="#fff" stroke-opacity=".22" stroke-width="1"/><ellipse cx="96" cy="97.94" rx="6.46" ry="3.73" fill="#06202f"/></g><rect class="plb-ln" x="93.5" y="48.0" width="5" height="49.94" rx="2.5" fill="#fff"/><circle cx="96" cy="48.0" r="8" fill="#fff"/></g></g>
+  </svg>
   <div class="inner">
     <div>
       <span class="badge" style="margin-bottom:1.5rem"><span class="badge-dot"></span> .NET · thin framework · NativeAOT</span>
       <h1>Build ASP.NET Core apps<br/><em>fast, typed and AOT safe.</em></h1>
       <p class="hero-sub">
-        A module says <strong>which method does what</strong>, and plumb supplies the routes, validation,
-        problem details, forms and pages.
+        A module says <strong>which method does what</strong>, and plumb supplies the routes, content negotiation,
+        validation, problem details, forms and pages.
       </p>
       <div class="pkg-commands">
         <div class="pkg-row">
@@ -447,68 +473,113 @@ app.<span class="c-key">MapModules</span>();</pre>
 
 <hr class="divider"/>
 
+<!-- ══════════════  WHY  ══════════════ -->
+<section class="section reveal" id="why">
+  <div class="inner">
+    <p class="section-label">// why plumb</p>
+    <h2 class="section-title">Fast to build.<br/>Typed. AOT safe.</h2>
+    <p class="section-sub">
+      plumb is a thin framework around ASP.NET Core. It adds what a slice needs and leaves the rest of ASP.NET Core as it is.
+    </p>
+    <div class="grid-3">
+      <a class="card" href="getting-started/">
+        <div class="card-kicker">fast to build</div>
+        <div class="card-title">Three commands<br/>to a running app</div>
+        <p class="card-body">
+          The template makes the domain, services and web host, and <code>dotnet run</code> starts it. Or run one
+          <code>.cs</code> file. Six lines of module give you the routes, content negotiation between JSON and HTML,
+          and validation.
+        </p>
+        <span class="card-more">getting started →</span>
+      </a>
+      <a class="card" href="modules/">
+        <div class="card-kicker">typed</div>
+        <div class="card-title">Nothing is<br/>matched by name</div>
+        <p class="card-body">
+          A module names the service method behind each operation, so the compiler checks the call. Routes are generated
+          (<code>NoteRoutes.Archive(id)</code>), and so is a typed client. A key that routes cannot carry is the build
+          error <code>PLMB010</code>.
+        </p>
+        <span class="card-more">modules →</span>
+      </a>
+      <a class="card" href="https://github.com/nullean/plumb/blob/main/.github/workflows/ci.yml">
+        <div class="card-kicker">aot safe</div>
+        <div class="card-title">No reflection<br/>over your types</div>
+        <p class="card-body">
+          Generators write the routes, so nothing reflects over your types. CI publishes an example app as a native
+          binary on Linux and Windows, runs it and sends it HTTP requests.
+        </p>
+        <span class="card-more">the CI job →</span>
+      </a>
+    </div>
+  </div>
+</section>
+
+<hr class="divider"/>
+
 <!-- ══════════════  FEATURES  ══════════════ -->
 <section class="section reveal" id="features">
   <div class="inner">
-    <p class="section-label">// what you get</p>
-    <h2 class="section-title">Say which method does what.<br/>Get the rest.</h2>
+    <p class="section-label">// what a module gives you</p>
+    <h2 class="section-title">Routes, negotiation,<br/>validation, clients.</h2>
     <p class="section-sub">
-      A module is a class. Each operation names one method of your service, and nothing is matched by name:
-      an operation you do not declare is not mapped.
+      Each operation names one method of your service. An operation you do not declare is not mapped.
     </p>
 
     <div class="grid-3">
       <a class="card" href="modules/">
         <div class="card-kicker">routes</div>
-        <div class="card-title">Routes from<br/>a module</div>
+        <div class="card-title">Routes<br/>from a module</div>
         <p class="card-body">
-          List, show, create, update and delete become GET, POST, PUT and DELETE.
-          A null answer from <code>Show</code> or <code>Update</code> is a 404, and so is a <code>false</code> from <code>Delete</code>.
+          <code>List</code>, <code>Show</code>, <code>Create</code>, <code>Update</code> and <code>Delete</code> map to
+          <code>GET</code>, <code>POST</code>, <code>PUT</code> and <code>DELETE</code>. A <code>null</code> from
+          <code>Show</code> or <code>Update</code>, or a <code>false</code> from <code>Delete</code>, answers <code>404</code>.
         </p>
         <span class="card-more">modules →</span>
       </a>
       <a class="card" href="html/">
-        <div class="card-kicker">json · html</div>
-        <div class="card-title">One route,<br/>two answers</div>
+        <div class="card-kicker">content negotiation</div>
+        <div class="card-title">JSON or HTML,<br/>from the same route</div>
         <p class="card-body">
-          The same routes answer JSON or an HTML page, picked by <code>Accept</code>. <code>AddHtml()</code> brings default
-          list, show and form pages, with antiforgery and htmx fragments.
+          The <code>Accept</code> header picks the answer. With <code>AddHtml()</code> the routes also serve list, show and
+          form pages, with antiforgery and htmx fragments. An <code>Accept</code> nothing can answer gets <code>406</code>.
         </p>
         <span class="card-more">HTML →</span>
       </a>
       <a class="card" href="modules/">
-        <div class="card-kicker">rules</div>
-        <div class="card-title">Validation from<br/>the record</div>
+        <div class="card-kicker">validation</div>
+        <div class="card-title">Rules<br/>from the record</div>
         <p class="card-body">
-          A broken rule answers 400 problem details, every rule at once. A form comes back with a 422 and each
-          message beside its field.
+          A broken rule answers <code>400</code> as <code>application/problem+json</code>, every rule at once. An HTML form
+          comes back with <code>422</code> and each message beside its field.
         </p>
         <span class="card-more">modules →</span>
       </a>
       <a class="card" href="modules/">
         <div class="card-kicker blue">actions · state machines</div>
-        <div class="card-title">Actions that know<br/>when they apply</div>
+        <div class="card-title">Actions say<br/>when they apply</div>
         <p class="card-body">
-          Add an action such as <code>archive</code>. <code>When</code> says which items it applies to, and a state machine
-          permits a trigger only where it can fire: otherwise a 409, and the default pages do not offer it.
+          An action such as <code>archive</code> is <code>POST /notes/{id}/archive</code>. <code>When</code> limits the items
+          it applies to. A state machine permits a trigger only where it can fire, and any other call gets <code>409</code>.
         </p>
         <span class="card-more">modules →</span>
       </a>
       <a class="card" href="modules/">
         <div class="card-kicker blue">typed client</div>
-        <div class="card-title">A client you<br/>do not write</div>
+        <div class="card-title">A typed client<br/>from the module</div>
         <p class="card-body">
-          Mark a module and a typed client is generated into its assembly. A refusal throws
-          <code>ModuleClientException</code> with the problem and the errors per field.
+          Add <code>[GenerateClient]</code> and plumb writes a client into the module's assembly. A refusal throws
+          <code>ModuleClientException</code> with the status, the problem and the errors per field.
         </p>
         <span class="card-more">modules →</span>
       </a>
       <a class="card" href="modules/">
-        <div class="card-kicker blue">idempotency · versions</div>
-        <div class="card-title">Safe to<br/>retry</div>
+        <div class="card-kicker blue">retries · versions</div>
+        <div class="card-title">Retries and<br/>version conflicts</div>
         <p class="card-body">
-          Mark create and actions <code>Idempotent()</code> and a POST with an <code>Idempotency-Key</code> runs once.
-          Versions travel as an <code>ETag</code>, and a stale change is refused with a 409.
+          A <code>POST</code> with an <code>Idempotency-Key</code> header runs once and replays the stored answer, from a store
+          you supply. <code>Show</code> answers a version as an <code>ETag</code>, and an update that sends a stale
+          <code>If-Match</code> gets <code>409</code>.
         </p>
         <span class="card-more">modules →</span>
       </a>
@@ -518,13 +589,13 @@ app.<span class="c-key">MapModules</span>();</pre>
 
 <hr class="divider"/>
 
-<!-- ══════════════  ONE SLICE  ══════════════ -->
-<section class="section reveal" id="slices">
+<!-- ══════════════  PROJECTS  ══════════════ -->
+<section class="section reveal" id="projects">
   <div class="inner">
-    <p class="section-label">// one slice</p>
-    <h2 class="section-title">Three projects.<br/>One way to read them.</h2>
+    <p class="section-label">// the projects</p>
+    <h2 class="section-title">Domain, services, web.</h2>
     <p class="section-sub">
-      Each layer holds one kind of thing. Only the web project knows about HTTP; the others take the values they need.
+      Each project holds one kind of thing. Only the web project knows about HTTP; the other two take plain values.
     </p>
     <div class="grid-3">
       <div class="card">
@@ -646,8 +717,8 @@ app.<span class="c-key">MapModules</span>();</pre>
 <!-- ══════════════  CTA  ══════════════ -->
 <section class="section cta reveal">
   <div class="inner">
-    <h2>One record.<br/>Every slice.</h2>
-    <p>Say which method does what. plumb does the plumbing.</p>
+    <h2>Routes, content negotiation,<br/>validation and forms.</h2>
+    <p>Say which method does what. The routes and the client are typed, and every package is trim and NativeAOT safe.</p>
     <div class="actions">
       <a class="btn-primary" href="getting-started/">get started →</a>
       <a class="btn-secondary" href="https://github.com/nullean/plumb">view on github</a>
