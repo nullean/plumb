@@ -47,7 +47,7 @@ dotnet run --project Acme.Notes/Acme.Notes.Web
 host. See [AGENTS.md](AGENTS.md) to build it.
 
 For a whole app in one file, run [`examples/SingleFile/notes.cs`](examples/SingleFile/notes.cs) with the .NET 11 SDK. It
-uses the packages from nuget.org, so the file is all you need:
+uses the packages from nuget.org, so that file and the `notes.css` next to it are all you need:
 
 ```sh
 dotnet run examples/SingleFile/notes.cs -- --urls http://localhost:5080   # then open http://localhost:5080
