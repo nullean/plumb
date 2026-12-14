@@ -35,6 +35,10 @@ jobs:
         env:
           FEATURE_NAVIGATION_PREVIEW: true
 
+      # The same post-build steps as `mise run docs`: theme, root links, animated header lockup, landing page, fonts.
+      - name: Theme and landing page
+        run: scripts/docs-finish.sh .artifacts/docs/html
+
       - name: Setup Pages
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
 

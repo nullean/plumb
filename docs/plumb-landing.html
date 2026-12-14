@@ -1,0 +1,714 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>plumb — vertical slices for ASP.NET Core</title>
+<meta name="description" content="Vertical slices for ASP.NET Core without the plumbing. A module says which method does what; plumb supplies routes, negotiation, validation, problem details, forms and pages. Trim and NativeAOT safe."/>
+<base href="/"/>
+
+<link rel="icon" type="image/svg+xml" href="images/plumb-favicon.svg"/>
+<link rel="icon" type="image/png" sizes="32x32" href="images/png/plumb-favicon-32.png"/>
+<link rel="icon" type="image/png" sizes="16x16" href="images/png/plumb-favicon-16.png"/>
+<link rel="apple-touch-icon" sizes="180x180" href="images/png/plumb-mark-180.png"/>
+<meta name="theme-color" content="#08090B"/>
+
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet"/>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:        #08090B;
+    --bg2:       #0D1013;
+    --bg3:       #1B2126;
+    --lime:      #5cc8ff;
+    --lime-hi:   #a8e1ff;
+    --lime-dim:  #0c2f45;
+    --blue:      #ffffff;
+    --blue-hi:   #d4efff;
+    --blue-dim:  #22313d;
+    --text:      #E9ECF1;
+    --muted:     #98A1AE;
+    --dim:       #5A6472;
+    --line:      rgba(92,200,255,0.10);
+    --line-soft: rgba(92,200,255,0.055);
+    --mono:      'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    --display:   'Space Grotesk', system-ui, sans-serif;
+    --maxw:      1240px;
+  }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 15px;
+    line-height: 1.6;
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ─── mesh background via pseudo-elements, same technique as nullean.net ─── */
+  body::before {
+    content: '';
+    position: fixed; inset: 0; z-index: 0; pointer-events: none;
+    background-color: var(--bg);
+    background-image:
+      radial-gradient(at 8% 18%,  rgba(92,200,255,0.20)  0px, transparent 55%),
+      radial-gradient(at 92% 6%,  rgba(46,110,190,0.28)  0px, transparent 50%),
+      radial-gradient(at 60% 78%, rgba(46,110,190,0.22)  0px, transparent 55%),
+      radial-gradient(at 22% 88%, rgba(92,200,255,0.08)  0px, transparent 50%),
+      radial-gradient(at 80% 48%, rgba(46,110,190,0.16) 0px, transparent 50%),
+      radial-gradient(at 45% 42%, rgba(92,200,255,0.05)  0px, transparent 45%);
+  }
+
+  nav, section, footer { position: relative; z-index: 1; }
+
+  .inner { max-width: var(--maxw); margin: 0 auto; padding: 0 2.5rem; }
+
+  a { color: inherit; }
+  :focus-visible { outline: 2px solid var(--lime); outline-offset: 3px; border-radius: 2px; }
+  code { font-family: var(--mono); }
+
+  /* ─────────────────────────  NAV  ───────────────────────── */
+  nav { border-bottom: 1px solid var(--line-soft); }
+  nav .inner {
+    display: flex; align-items: center; gap: 2rem;
+    padding-top: 1.1rem; padding-bottom: 1.1rem;
+  }
+  .nav-logo { display: flex; align-items: center; gap: 10px; text-decoration: none; margin-right: auto; }
+  .nav-logo img { width: 30px; height: 30px; display: block; }
+  .nav-wordmark { font-size: 1rem; font-weight: 700; letter-spacing: -0.03em; color: var(--text); }
+  .nav-wordmark em { font-style: normal; color: var(--lime); }
+  .nav-links { display: flex; gap: 2rem; list-style: none; }
+  .nav-links a { font-size: 0.8rem; color: var(--muted); text-decoration: none; transition: color .18s; }
+  .nav-links a:hover { color: var(--text); }
+  .nav-cta {
+    font-size: 0.78rem; font-weight: 700; color: var(--lime);
+    border: 1px solid var(--lime-dim); padding: 0.45rem 1rem; border-radius: 4px;
+    text-decoration: none; white-space: nowrap;
+    transition: background .18s, color .18s, border-color .18s;
+  }
+  .nav-cta:hover { background: var(--lime); border-color: var(--lime); color: var(--bg); }
+
+  /* ─────────────────────────  HERO  ───────────────────────── */
+  .hero .inner {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 3.5rem;
+    align-items: center; padding-top: 4.5rem; padding-bottom: 5.5rem;
+  }
+
+  /* nav animated lockup */
+  .nav-lockup { display: block; width: 94px; height: 48px; }
+
+
+  .badge {
+    display: inline-flex; align-items: center; gap: 8px;
+    font-size: 0.65rem; letter-spacing: 0.10em; text-transform: uppercase;
+    color: var(--lime); border: 1px solid var(--lime-dim);
+    background: rgba(92,200,255,0.04);
+    padding: 0.28rem 0.75rem; border-radius: 2px; white-space: nowrap;
+  }
+  .badge-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--lime); animation: pulse 2.4s ease-in-out infinite; }
+  @keyframes pulse { 0%,100% { opacity: 1 } 50% { opacity: .3 } }
+
+  h1 {
+    font-family: var(--display); font-weight: 700;
+    font-size: clamp(2.4rem, 4.2vw, 4rem); line-height: 1.04; letter-spacing: -0.035em;
+    margin-bottom: 1.4rem;
+  }
+  h1 em { font-style: normal; color: var(--lime); }
+
+  .hero-sub { font-size: 1rem; color: var(--muted); max-width: 34rem; margin-bottom: 1.5rem; }
+  .hero-sub strong { color: var(--text); font-weight: 500; }
+
+  .hero-tagline {
+    display: flex; align-items: center; gap: 0.85rem;
+    font-family: var(--display); font-weight: 700; font-size: 1.1rem;
+    letter-spacing: -0.02em; color: var(--lime); margin-bottom: 2.25rem;
+  }
+  .hero-tagline::before { content: ''; width: 24px; height: 2px; background: var(--lime); flex-shrink: 0; }
+
+  .actions { display: flex; gap: 0.9rem; flex-wrap: wrap; }
+  .btn-primary, .btn-secondary {
+    font-family: var(--mono); font-size: 0.82rem; font-weight: 700;
+    padding: 0.78rem 1.6rem; border-radius: 4px; text-decoration: none;
+    transition: transform .15s, opacity .18s, border-color .18s;
+  }
+  .btn-primary { background: var(--lime); color: var(--bg); }
+  .btn-primary:hover { opacity: .88; transform: translateY(-1px); }
+  .btn-secondary { color: var(--text); border: 1px solid rgba(233,236,241,0.16); font-weight: 500; }
+  .btn-secondary:hover { border-color: rgba(233,236,241,0.42); transform: translateY(-1px); }
+
+  /* ─────────────────────────  TERMINAL  ───────────────────────── */
+  .terminal {
+    background: var(--bg2); border: 1px solid var(--line);
+    border-radius: 8px; overflow: hidden;
+    box-shadow: 0 24px 60px -20px rgba(0,0,0,0.7), 0 0 0 1px rgba(92,200,255,0.05);
+  }
+  .terminal-bar {
+    display: flex; align-items: center; gap: 7px;
+    padding: 0.7rem 1rem; background: rgba(255,255,255,0.025);
+    border-bottom: 1px solid var(--line-soft);
+  }
+  .dot { width: 10px; height: 10px; border-radius: 50%; }
+  .dot-r { background: #ff5f57 } .dot-y { background: #febc2e } .dot-g { background: #28c840 }
+  .terminal-title { font-size: 0.72rem; color: var(--dim); margin-left: 0.5rem; }
+  .terminal-body { padding: 1.25rem 1.4rem; font-size: 0.8rem; line-height: 1.95; overflow-x: auto; }
+  .t-prompt { color: var(--lime) }
+  .t-dim    { color: var(--dim) }
+  .t-muted  { color: var(--muted) }
+  .t-lime   { color: var(--lime) }
+  .t-hi     { color: var(--lime-hi) }
+  .t-flag   { color: var(--blue-hi) }
+  .t-type   { color: var(--muted) }
+  .t-cursor {
+    display: inline-block; width: 8px; height: 1.05em; background: var(--text);
+    vertical-align: text-bottom; animation: blink 1.1s step-end infinite;
+  }
+  @keyframes blink { 0%,100% { opacity: 1 } 50% { opacity: 0 } }
+
+  /* ─────────────────────────  SECTIONS  ───────────────────────── */
+  .section .inner { padding-top: 5.5rem; padding-bottom: 5.5rem; }
+  .divider { border: none; border-top: 1px solid var(--line-soft); }
+
+  .section-label {
+    font-size: 0.68rem; letter-spacing: 0.16em; text-transform: uppercase;
+    color: var(--lime); margin-bottom: 0.9rem;
+  }
+  .section-title {
+    font-family: var(--display); font-weight: 700;
+    font-size: clamp(1.85rem, 3.2vw, 2.7rem); line-height: 1.12; letter-spacing: -0.028em;
+    margin-bottom: 0.9rem;
+  }
+  .section-sub { color: var(--muted); max-width: 38rem; margin-bottom: 3rem; }
+
+  /* ─────────────────────────  GRIDS  ───────────────────────── */
+  .grid-3 {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px;
+    background: var(--line-soft); border: 1px solid var(--line-soft);
+    border-radius: 8px; overflow: hidden;
+  }
+  .grid-2 {
+    display: grid; grid-template-columns: repeat(2, 1fr); gap: 1px;
+    background: var(--line-soft); border: 1px solid var(--line-soft);
+    border-radius: 8px; overflow: hidden;
+  }
+  .card {
+    background: var(--bg2); padding: 2rem 1.9rem;
+    text-decoration: none; color: inherit; display: block;
+    transition: background .18s;
+  }
+  .card:hover { background: var(--bg3); }
+  .card-kicker { font-size: 0.68rem; letter-spacing: 0.10em; text-transform: uppercase; color: var(--lime); margin-bottom: 0.65rem; }
+  .card-kicker.blue { color: var(--blue-hi); }
+  .card-title { font-family: var(--display); font-weight: 700; font-size: 1.1rem; letter-spacing: -0.02em; margin-bottom: 0.75rem; }
+  .card-body { font-size: 0.8rem; color: var(--muted); line-height: 1.75; }
+  .card-more { font-size: 0.75rem; color: var(--lime); display: inline-block; margin-top: 1rem; }
+
+  /* ─────────────────────────  FEATURE LIST  ───────────────────────── */
+  .feature-list { list-style: none; display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.9rem; }
+  .feature-list li {
+    display: flex; align-items: flex-start; gap: 0.7rem;
+    font-size: 0.82rem; color: var(--muted); line-height: 1.65;
+  }
+  .feature-list li::before { content: '—'; color: var(--lime); flex-shrink: 0; margin-top: 0.05rem; }
+  .feature-list strong { color: var(--text); font-weight: 500; }
+
+  /* ─────────────────────────  SPLIT + CODE  ───────────────────────── */
+  .split { display: grid; grid-template-columns: 1fr 1fr; gap: 3.5rem; align-items: start; }
+  .code-panel {
+    background: var(--bg2); border: 1px solid var(--line);
+    border-radius: 6px; overflow: hidden; margin-bottom: 1.2rem;
+  }
+  .code-panel:last-child { margin-bottom: 0; }
+  .code-panel-head {
+    padding: 0.55rem 1.1rem; font-size: 0.7rem; color: var(--dim);
+    border-bottom: 1px solid var(--line-soft); background: rgba(255,255,255,0.02);
+  }
+  .code-panel pre { padding: 1.1rem 1.25rem; font-size: 0.78rem; line-height: 1.85; overflow-x: auto; font-family: var(--mono); }
+  .c-tag  { color: var(--blue-hi) }
+  .c-key  { color: var(--lime) }
+  .c-val  { color: #E8B96A }
+  .c-type { color: var(--blue-hi) }
+  .c-kw   { color: #C792EA }
+  .c-str  { color: #C3E88D }
+  .c-com  { color: var(--dim) }
+  .c-ns   { color: var(--muted) }
+
+  /* ─────────────────────────  STEPS  ───────────────────────── */
+  .steps { display: flex; flex-direction: column; gap: 2rem; }
+  .step { display: flex; gap: 1.2rem; align-items: flex-start; }
+  .step-num { font-family: var(--display); font-weight: 700; font-size: 1.05rem; color: var(--lime); flex-shrink: 0; width: 2rem; padding-top: 0.1rem; }
+  .step-title { font-family: var(--display); font-weight: 700; font-size: 1rem; letter-spacing: -0.02em; margin-bottom: 0.4rem; }
+  .step-body { font-size: 0.82rem; color: var(--muted); line-height: 1.7; }
+
+  /* ─────────────────────────  CTA + FOOTER  ───────────────────────── */
+  .cta { text-align: center; position: relative; overflow: hidden; }
+  .cta::before {
+    content: ''; position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%);
+    width: 680px; height: 420px; pointer-events: none;
+    background: radial-gradient(ellipse, rgba(92,200,255,0.09) 0%, transparent 68%);
+  }
+  .cta h2 { font-family: var(--display); font-weight: 700; font-size: clamp(2rem, 3.6vw, 3rem); letter-spacing: -0.03em; margin-bottom: 1rem; }
+  .cta p { color: var(--muted); margin-bottom: 2rem; }
+  .cta .actions { justify-content: center; }
+
+  footer { border-top: 1px solid var(--line-soft); }
+  footer .inner {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 1.5rem; flex-wrap: wrap;
+    padding-top: 1.4rem; padding-bottom: 1.4rem; font-size: 0.75rem; color: var(--dim);
+  }
+  footer a { color: var(--muted); text-decoration: none; }
+  footer a:hover { color: var(--lime); }
+
+  /* nullean.net back-link pill */
+  .nullean-link {
+    display: inline-flex; align-items: center; gap: 0; text-decoration: none;
+    border-radius: 6px; overflow: hidden;
+    border: 1px solid rgba(31,158,158,0.35);
+    transition: border-color .18s;
+  }
+  .nullean-link:hover { border-color: rgba(31,158,158,0.7); }
+  .nullean-link svg { display: block; }
+
+  /* ─────────────────────────  PACKAGE COMMANDS  ───────────────────────── */
+  .pkg-commands { display: flex; flex-direction: column; gap: 0.55rem; margin-bottom: 1.75rem; }
+  .pkg-row { display: flex; align-items: stretch; gap: 0.55rem; }
+  .pkg-row .pkg-cmd { flex: 1; }
+  .pkg-nuget {
+    display: flex; align-items: center; padding: 0 0.85rem;
+    background: var(--bg2); border: 1px solid var(--line);
+    border-radius: 5px; font-size: 0.75rem; font-weight: 700;
+    color: var(--lime); text-decoration: none; white-space: nowrap;
+    transition: border-color .18s, background .18s;
+  }
+  .pkg-nuget:hover { border-color: rgba(92,200,255,0.28); background: var(--bg3); }
+  .pkg-cmd {
+    display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+    background: var(--bg2); border: 1px solid var(--line);
+    border-radius: 5px; padding: 0.7rem 1rem;
+    font-family: var(--mono); font-size: 0.82rem; color: var(--text);
+    cursor: pointer; text-align: left;
+    transition: border-color .18s, background .18s;
+  }
+  .pkg-cmd:hover { border-color: rgba(92,200,255,0.28); background: var(--bg3); }
+  .pkg-cmd.copied { border-color: var(--lime); }
+  .pkg-cmd-dim { color: var(--dim); }
+  .pkg-cmd-icon { color: var(--dim); font-size: 1rem; flex-shrink: 0; transition: color .18s; }
+  .pkg-cmd:hover .pkg-cmd-icon { color: var(--lime); }
+
+  /* ─────────────────────────  REVEAL  ───────────────────────── */
+  .reveal { opacity: 0; transform: translateY(20px); transition: opacity .65s ease, transform .65s ease; }
+  .reveal.visible { opacity: 1; transform: none; }
+
+  /* ─────────────────────────  RESPONSIVE  ───────────────────────── */
+  @media (max-width: 900px) {
+    .inner { padding: 0 1.5rem; }
+    .hero .inner { grid-template-columns: 1fr; gap: 3rem; padding-top: 3rem; padding-bottom: 3.5rem; }
+    .split { grid-template-columns: 1fr; gap: 2.5rem; }
+    .grid-3, .grid-2 { grid-template-columns: 1fr; }
+    .feature-list { grid-template-columns: 1fr; }
+    .section .inner { padding-top: 3.75rem; padding-bottom: 3.75rem; }
+    .nav-links { display: none; }
+    .cta::before { display: none; }
+  }
+  @media (max-width: 420px) {
+    .actions { flex-direction: column; align-items: stretch; }
+    .btn-primary, .btn-secondary { text-align: center; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+    .reveal { opacity: 1; transform: none; }
+  }
+
+  /* plumb: two panels stacked in the hero, a long line scrolls rather than wraps */
+  .hero-code { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
+  .terminal-body pre, .code-panel pre { margin: 0; white-space: pre; }
+  .terminal-body pre { font: inherit; line-height: inherit; }
+  .code-panel { margin-bottom: 0; }
+  .step-code { margin-top: 0.6rem; display: inline-block; font-size: 0.78rem; color: var(--text); background: var(--bg2);
+    border: 1px solid var(--line); border-radius: 4px; padding: 0.3rem 0.7rem; }
+  .step-code span { color: var(--dim); }
+  .cta h2 { line-height: 1.1; }
+</style>
+</head>
+<body>
+<div hx-boost="false">
+
+<!-- ══════════════  NAV  ══════════════ -->
+<nav>
+  <div class="inner">
+    <a class="nav-logo" href="./" aria-label="plumb home">
+      <!-- docs/images/plumb-lockup-animated.svg, inlined so its CSS animations apply -->
+      <svg class="nav-lockup" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 188 96" role="img" aria-label="plumb">
+        <style>
+          @keyframes plb-settle { from { opacity: 0; transform: translateY(-22px); } to { opacity: 1; transform: none; } }
+          @keyframes plb-draw { from { transform: scaleY(0); } to { transform: none; } }
+          @keyframes plb-drop { from { opacity: 0; transform: translateY(-26px); } to { opacity: 1; transform: none; } }
+          @keyframes plb-sheen { 0% { transform: skewX(-18deg) translateX(0); } 30%, 100% { transform: skewX(-18deg) translateX(340px); } }
+          .plb-slab, .plb-ln, .plb-bob { transform-box: fill-box; animation-fill-mode: both; }
+          .plb-slab { animation: plb-settle .6s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc((2 - var(--i, 0)) * .14s); }
+          .plb-ln { transform-origin: top; animation: plb-draw .7s ease-out .5s both; }
+          .plb-bob { animation: plb-drop .55s cubic-bezier(.3,1.7,.5,1) 1s both; }
+          .plb-sheen { animation: plb-sheen 7s cubic-bezier(.4,0,.6,1) 1.8s infinite; }
+          @media (prefers-reduced-motion: reduce) { .plb-slab, .plb-ln, .plb-bob, .plb-sheen { animation: none; } .plb-sheen { display: none; } }
+        </style>
+        <defs>
+          <linearGradient id="plbn-f" x1="0" y1="0.2" x2="1" y2="0.8"><stop offset="0.44" stop-color="#5cc8ff"/><stop offset="0.56" stop-color="#ffffff"/></linearGradient>
+          <radialGradient id="plbn-g" cx="0.18" cy="0.12" r="1.2"><stop offset="0" stop-color="#1B2126"/><stop offset="0.55" stop-color="#0D1013"/><stop offset="1" stop-color="#08090B"/></radialGradient>
+          <linearGradient id="plbn-sh" x1="0" y1="0" x2="1" y2="0"><stop offset="0.35" stop-color="#FFFFFF" stop-opacity="0"/><stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0.8"/><stop offset="0.65" stop-color="#FFFFFF" stop-opacity="0"/></linearGradient>
+          <mask id="plbn-ring"><rect width="188" height="96" rx="10" fill="#FFFFFF"/><rect x="6" y="6" width="176" height="84" rx="5" fill="#000000"/></mask>
+        </defs>
+        <rect width="188" height="96" rx="10" fill="url(#plbn-f)"/>
+        <g mask="url(#plbn-ring)"><rect class="plb-sheen" x="-140" y="-20" width="140" height="136" fill="url(#plbn-sh)" transform="skewX(-18)"/></g>
+        <rect x="6" y="6" width="176" height="84" rx="5" fill="url(#plbn-g)"/>
+        <svg x="18.9" y="14" width="35.2" height="68" viewBox="55.6 18.0 80.9 156.0"><g transform="translate(96 96) scale(0.9324) translate(-96 -120.44)"><defs><linearGradient id="plbn-sT1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d4f1ff"/><stop offset="1" stop-color="#8fdcff"/></linearGradient><linearGradient id="plbn-sT2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a8e4ff"/><stop offset="1" stop-color="#6fcfff"/></linearGradient><linearGradient id="plbn-sT3" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#86d8ff"/><stop offset="1" stop-color="#4dbdf5"/></linearGradient><linearGradient id="plbn-sL" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4aa8d8"/><stop offset="1" stop-color="#2f7fae"/></linearGradient><linearGradient id="plbn-sR" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f84b4"/><stop offset="1" stop-color="#1d5a80"/></linearGradient></defs><g class="plb-bob"><path d="M81,172.88 A15,8.66 0 0 0 96,181.54 L96,200.88 Z" fill="#ffffff"/><path d="M111,172.88 A15,8.66 0 0 1 96,181.54 L96,200.88 Z" fill="#b3dcf3"/><line x1="96" y1="181.54" x2="96" y2="200.88" stroke="#7fb9d9" stroke-width="1"/><ellipse cx="96" cy="172.88" rx="15" ry="8.66" fill="#f4fbff"/><path d="M81,172.88 A15,8.66 0 0 0 111,172.88" fill="none" stroke="#fff" stroke-width="1.2"/></g><rect x="93.5" y="142.94" width="5" height="29.939999999999998" rx="2.5" fill="#fff"/><g class="plb-slab" style="--i:2"><polygon points="58,133.94 96,155.88 96,164.88 58,142.94" fill="url(#plbn-sL)"/><polygon points="134,133.94 96,155.88 96,164.88 134,142.94" fill="url(#plbn-sR)"/><polygon points="58,133.94 96,112.0 134,133.94 96,155.88" fill="url(#plbn-sT3)"/><polyline points="58,142.94 96,164.88 134,142.94" fill="none" stroke="#06202f" stroke-opacity=".55" stroke-width="1"/><polyline points="58,133.94 96,155.88 134,133.94" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="1.2" stroke-linejoin="round"/><line x1="96" y1="155.88" x2="96" y2="164.88" stroke="#fff" stroke-opacity=".22" stroke-width="1"/></g><rect x="93.75" y="115.94" width="4.5" height="18.0" rx="2.25" fill="#fff"/><g class="plb-slab" style="--i:1"><polygon points="58,115.94 96,137.88 96,146.88 58,124.94" fill="url(#plbn-sL)"/><polygon points="134,115.94 96,137.88 96,146.88 134,124.94" fill="url(#plbn-sR)"/><polygon points="58,115.94 96,94.0 134,115.94 96,137.88" fill="url(#plbn-sT2)"/><polyline points="58,124.94 96,146.88 134,124.94" fill="none" stroke="#06202f" stroke-opacity=".55" stroke-width="1"/><polyline points="58,115.94 96,137.88 134,115.94" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="1.2" stroke-linejoin="round"/><line x1="96" y1="137.88" x2="96" y2="146.88" stroke="#fff" stroke-opacity=".22" stroke-width="1"/></g><rect x="93.75" y="97.94" width="4.5" height="18.0" rx="2.25" fill="#fff"/><g class="plb-slab" style="--i:0"><polygon points="58,97.94 96,119.88 96,128.88 58,106.94" fill="url(#plbn-sL)"/><polygon points="134,97.94 96,119.88 96,128.88 134,106.94" fill="url(#plbn-sR)"/><polygon points="58,97.94 96,76.0 134,97.94 96,119.88" fill="url(#plbn-sT1)"/><polyline points="58,106.94 96,128.88 134,106.94" fill="none" stroke="#06202f" stroke-opacity=".55" stroke-width="1"/><polyline points="58,97.94 96,119.88 134,97.94" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="1.2" stroke-linejoin="round"/><line x1="96" y1="119.88" x2="96" y2="128.88" stroke="#fff" stroke-opacity=".22" stroke-width="1"/><ellipse cx="96" cy="97.94" rx="6.46" ry="3.73" fill="#06202f"/></g><rect class="plb-ln" x="93.5" y="48.0" width="5" height="49.94" rx="2.5" fill="#fff"/><circle cx="96" cy="48.0" r="8" fill="#fff"/></g></svg>
+        <text x="67.1" y="49" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="34" font-weight="700" dominant-baseline="central" fill="#FFFFFF">plumb</text>
+            </svg>
+    </a>
+    <ul class="nav-links">
+      <li><a href="#features">features</a></li>
+      <li><a href="#slices">one slice</a></li>
+      <li><a href="#quickstart">quick start</a></li>
+      <li><a href="getting-started/">docs</a></li>
+    </ul>
+    <a class="nav-cta" href="https://github.com/nullean/plumb">github →</a>
+  </div>
+</nav>
+
+<!-- ══════════════  HERO  ══════════════ -->
+<section class="hero">
+  <div class="inner">
+    <div>
+      <span class="badge" style="margin-bottom:1.5rem"><span class="badge-dot"></span> .NET · vertical slices · NativeAOT</span>
+      <h1>One record.<br/><em>Every slice.</em></h1>
+      <p class="hero-sub">
+        A <code>.Domain</code> of records and rules, a <code>.Services</code> of plain services, and a web project that says
+        <strong>which method does what</strong>. plumb supplies the routes, content negotiation, validation,
+        problem details, forms and pages.
+      </p>
+      <div class="pkg-commands">
+        <div class="pkg-row">
+          <button class="pkg-cmd" data-pkg="Nullean.Plumb" onclick="copyPkg(this)">
+            <span class="pkg-cmd-text"><span class="pkg-cmd-dim">dotnet add package </span>Nullean.Plumb</span>
+            <span class="pkg-cmd-icon" aria-hidden="true">⎘</span>
+          </button>
+          <a class="pkg-nuget" href="https://www.nuget.org/packages/Nullean.Plumb" target="_blank" rel="noopener" title="View on NuGet">nuget ↗</a>
+        </div>
+        <div class="pkg-row">
+          <button class="pkg-cmd" data-pkg="Nullean.Plumb.Html" onclick="copyPkg(this)">
+            <span class="pkg-cmd-text"><span class="pkg-cmd-dim">dotnet add package </span>Nullean.Plumb.Html</span>
+            <span class="pkg-cmd-icon" aria-hidden="true">⎘</span>
+          </button>
+          <a class="pkg-nuget" href="https://www.nuget.org/packages/Nullean.Plumb.Html" target="_blank" rel="noopener" title="View on NuGet">nuget ↗</a>
+        </div>
+      </div>
+      <div class="actions">
+        <a class="btn-primary" href="getting-started/">get started →</a>
+        <a class="btn-secondary" href="modules/">read the modules docs</a>
+      </div>
+    </div>
+
+    <div class="hero-code">
+      <div class="terminal">
+        <div class="terminal-bar">
+          <span class="dot dot-r"></span><span class="dot dot-y"></span><span class="dot dot-g"></span>
+          <span class="terminal-title">NotesModule.cs</span>
+        </div>
+        <div class="terminal-body"><pre><span class="c-kw">public sealed class</span> <span class="c-type">NotesModule</span> : <span class="c-type">Module</span>&lt;<span class="c-type">Note</span>, <span class="c-type">Guid</span>, <span class="c-type">NoteService</span>&gt;
+{
+  <span class="c-kw">protected override void</span> <span class="c-key">Configure</span>(
+      <span class="c-type">ModuleBuilder</span>&lt;<span class="c-type">Note</span>, <span class="c-type">Guid</span>, <span class="c-type">NoteService</span>&gt; f)
+  {
+    f.List.<span class="c-key">Use</span>(notes =&gt; notes.<span class="c-key">All</span>());
+    f.Show.<span class="c-key">Use</span>((notes, id) =&gt; notes.<span class="c-key">Find</span>(id));
+    f.Create.<span class="c-key">Use</span>((notes, note) =&gt; notes.<span class="c-key">Add</span>(note));
+    f.Update.<span class="c-key">Use</span>((notes, id, note) =&gt; notes.<span class="c-key">Replace</span>(id, note));
+    f.Delete.<span class="c-key">Use</span>((notes, id) =&gt; notes.<span class="c-key">Remove</span>(id));
+    f.<span class="c-key">Action</span>(<span class="c-str">"archive"</span>).<span class="c-key">Use</span>((notes, id) =&gt; notes.<span class="c-key">Archive</span>(id));
+  }
+}</pre></div>
+      </div>
+      <div class="code-panel">
+        <div class="code-panel-head">Program.cs</div>
+<pre>builder.Services.<span class="c-key">AddModules</span>().<span class="c-key">AddJson</span>().<span class="c-key">AddHtml</span>();
+app.<span class="c-key">MapModules</span>();</pre>
+      </div>
+    </div>
+  </div>
+</section>
+
+<hr class="divider"/>
+
+<!-- ══════════════  FEATURES  ══════════════ -->
+<section class="section reveal" id="features">
+  <div class="inner">
+    <p class="section-label">// what you get</p>
+    <h2 class="section-title">Say which method does what.<br/>Get the rest.</h2>
+    <p class="section-sub">
+      A module is a class. Each operation names one method of your service, and nothing is matched by name:
+      an operation you do not declare is not mapped.
+    </p>
+
+    <div class="grid-3">
+      <a class="card" href="modules/">
+        <div class="card-kicker">routes</div>
+        <div class="card-title">Routes from<br/>a module</div>
+        <p class="card-body">
+          List, show, create, update and delete become GET, POST, PUT and DELETE.
+          A null answer from <code>Show</code> or <code>Update</code> is a 404, and so is a <code>false</code> from <code>Delete</code>.
+        </p>
+        <span class="card-more">modules →</span>
+      </a>
+      <a class="card" href="html/">
+        <div class="card-kicker">json · html</div>
+        <div class="card-title">One route,<br/>two answers</div>
+        <p class="card-body">
+          The same routes answer JSON or an HTML page, picked by <code>Accept</code>. <code>AddHtml()</code> brings default
+          list, show and form pages, with antiforgery and htmx fragments.
+        </p>
+        <span class="card-more">HTML →</span>
+      </a>
+      <a class="card" href="modules/">
+        <div class="card-kicker">rules</div>
+        <div class="card-title">Validation from<br/>the record</div>
+        <p class="card-body">
+          A broken rule answers 400 problem details, every rule at once. A form comes back with a 422 and each
+          message beside its field.
+        </p>
+        <span class="card-more">modules →</span>
+      </a>
+      <a class="card" href="modules/">
+        <div class="card-kicker blue">actions · state machines</div>
+        <div class="card-title">Actions that know<br/>when they apply</div>
+        <p class="card-body">
+          Add an action such as <code>archive</code>. <code>When</code> says which items it applies to, and a state machine
+          permits a trigger only where it can fire: otherwise a 409, and the default pages do not offer it.
+        </p>
+        <span class="card-more">modules →</span>
+      </a>
+      <a class="card" href="modules/">
+        <div class="card-kicker blue">typed client</div>
+        <div class="card-title">A client you<br/>do not write</div>
+        <p class="card-body">
+          Mark a module and a typed client is generated into its assembly. A refusal throws
+          <code>ModuleClientException</code> with the problem and the errors per field.
+        </p>
+        <span class="card-more">modules →</span>
+      </a>
+      <a class="card" href="modules/">
+        <div class="card-kicker blue">idempotency · versions</div>
+        <div class="card-title">Safe to<br/>retry</div>
+        <p class="card-body">
+          Mark create and actions <code>Idempotent()</code> and a POST with an <code>Idempotency-Key</code> runs once.
+          Versions travel as an <code>ETag</code>, and a stale change is refused with a 409.
+        </p>
+        <span class="card-more">modules →</span>
+      </a>
+    </div>
+  </div>
+</section>
+
+<hr class="divider"/>
+
+<!-- ══════════════  ONE SLICE  ══════════════ -->
+<section class="section reveal" id="slices">
+  <div class="inner">
+    <p class="section-label">// one slice</p>
+    <h2 class="section-title">Three projects.<br/>One way to read them.</h2>
+    <p class="section-sub">
+      Each layer holds one kind of thing. Only the web project knows about HTTP; the others take the values they need.
+    </p>
+    <div class="grid-3">
+      <div class="card">
+        <div class="card-kicker">.Domain</div>
+        <div class="card-title">Records<br/>and rules</div>
+        <p class="card-body">
+          The <code>Note</code> record and its <a href="https://entities.nullean.net">Nullean.Entities</a> rules:
+          what a note is, and what makes one valid.
+        </p>
+      </div>
+      <div class="card">
+        <div class="card-kicker">.Services</div>
+        <div class="card-title">Plain<br/>services</div>
+        <p class="card-body">
+          A <code>NoteService</code> with <code>All</code>, <code>Find</code>, <code>Add</code> and so on, free of HTTP types.
+          A call that needs the user or a header takes a <code>RequestContext</code>.
+        </p>
+      </div>
+      <div class="card">
+        <div class="card-kicker blue">.Web</div>
+        <div class="card-title">Which method<br/>does what</div>
+        <p class="card-body">
+          The module that names a service method for each operation, with <code>AddModules()</code> and
+          <code>MapModules()</code>. The only project that knows about HTTP.
+        </p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<hr class="divider"/>
+
+<!-- ══════════════  QUICK START  ══════════════ -->
+<section class="section reveal" id="quickstart">
+  <div class="inner">
+    <p class="section-label">// quick start</p>
+    <h2 class="section-title">One template.<br/>Then run it.</h2>
+    <p class="section-sub">
+      The template makes the domain, services and web host for you. It needs the .NET 11 SDK.
+      Prefer one file? <a href="single-file/">A whole app fits in one <code>.cs</code> file</a>.
+    </p>
+    <div class="split">
+      <div class="steps">
+        <div class="step">
+          <div class="step-num">01</div>
+          <div><div class="step-title">Install the template</div>
+          <div class="step-body">One time, from NuGet.</div></div>
+        </div>
+        <div class="step">
+          <div class="step-num">02</div>
+          <div><div class="step-title">Create an app</div>
+          <div class="step-body">A domain, services and a web host, named for your app.</div></div>
+        </div>
+        <div class="step">
+          <div class="step-num">03</div>
+          <div><div class="step-title">Run it</div>
+          <div class="step-body">The web host answers JSON and HTML on the same routes.</div></div>
+        </div>
+      </div>
+      <div class="code-panel">
+        <div class="code-panel-head">terminal</div>
+<pre><span class="c-ns">$</span> dotnet new install <span class="c-key">Nullean.Plumb.Templates</span>
+<span class="c-ns">$</span> dotnet new plumb -n <span class="c-key">Acme.Notes</span>
+<span class="c-ns">$</span> dotnet run --project Acme.Notes/Acme.Notes.Web</pre>
+      </div>
+    </div>
+  </div>
+</section>
+
+<hr class="divider"/>
+
+<!-- ══════════════  PACKAGES  ══════════════ -->
+<section class="section reveal" id="packages">
+  <div class="inner">
+    <p class="section-label">// packages</p>
+    <h2 class="section-title">Take what<br/>the app needs.</h2>
+    <p class="section-sub">Start with <code>Nullean.Plumb</code>. Each other package adds one concern.</p>
+    <div class="grid-3">
+      <a class="card" href="https://www.nuget.org/packages/Nullean.Plumb">
+        <div class="card-kicker">nuget</div>
+        <div class="card-title">Nullean.Plumb</div>
+        <p class="card-body">Modules, routes, JSON, ProblemDetails and OpenAPI.</p>
+        <span class="card-more">nuget ↗</span>
+      </a>
+      <a class="card" href="https://www.nuget.org/packages/Nullean.Plumb.Html">
+        <div class="card-kicker">nuget</div>
+        <div class="card-title">Nullean.Plumb.Html</div>
+        <p class="card-body">RazorSlices pages, forms, htmx and antiforgery.</p>
+        <span class="card-more">nuget ↗</span>
+      </a>
+      <a class="card" href="https://www.nuget.org/packages/Nullean.Plumb.Proxy">
+        <div class="card-kicker">nuget</div>
+        <div class="card-title">Nullean.Plumb.Proxy</div>
+        <p class="card-body">Forwarding to another HTTP service.</p>
+        <span class="card-more">nuget ↗</span>
+      </a>
+      <a class="card" href="https://www.nuget.org/packages/Nullean.Plumb.Assets">
+        <div class="card-kicker blue">nuget</div>
+        <div class="card-title">Nullean.Plumb.Assets</div>
+        <p class="card-body">A Vite or other frontend build, embedded and served.</p>
+        <span class="card-more">nuget ↗</span>
+      </a>
+      <a class="card" href="https://www.nuget.org/packages/Nullean.Plumb.Auth">
+        <div class="card-kicker blue">nuget</div>
+        <div class="card-title">Nullean.Plumb.Auth</div>
+        <p class="card-body">Sign-in with OpenID Connect and GitHub, and the login and logout routes.</p>
+        <span class="card-more">nuget ↗</span>
+      </a>
+      <a class="card" href="https://www.nuget.org/packages/Nullean.Plumb.Templates">
+        <div class="card-kicker blue">nuget</div>
+        <div class="card-title">Nullean.Plumb.Templates</div>
+        <p class="card-body">The <code>dotnet new plumb</code> template.</p>
+        <span class="card-more">nuget ↗</span>
+      </a>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════  CTA  ══════════════ -->
+<section class="section cta reveal">
+  <div class="inner">
+    <h2>One record.<br/>Every slice.</h2>
+    <p>Say which method does what. plumb does the plumbing.</p>
+    <div class="actions">
+      <a class="btn-primary" href="getting-started/">get started →</a>
+      <a class="btn-secondary" href="https://github.com/nullean/plumb">view on github</a>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════  FOOTER  ══════════════ -->
+<footer>
+  <div class="inner">
+    <span style="display:flex;align-items:center;gap:1rem">
+      <!-- nullean.net back-link using their pill logo style -->
+      <a class="nullean-link" href="https://nullean.net" title="nullean.net">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 36" width="120" height="36" role="img" aria-label="nullean.net">
+          <defs>
+            <linearGradient id="nullBorder" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#1F9E9E"/>
+              <stop offset="1" stop-color="#923A3A"/>
+            </linearGradient>
+          </defs>
+          <rect width="120" height="36" rx="6" fill="url(#nullBorder)"/>
+          <rect x="1" y="1" width="118" height="34" rx="5" fill="#080C0C"/>
+          <text x="12" y="23" font-family="JetBrains Mono, ui-monospace, monospace" font-size="13" font-weight="700" fill="#1F9E9E">&gt; nullean_</text>
+        </svg>
+      </a>
+      <span>plumb — MIT licensed</span>
+    </span>
+    <span>
+      <a href="getting-started/">get started</a> ·
+      <a href="modules/">modules</a> ·
+      <a href="html/">HTML</a> ·
+      <a href="single-file/">one file</a> ·
+      <a href="assets/">assets</a> ·
+      <a href="auth/">signing in</a> ·
+      <a href="https://github.com/nullean/plumb">github</a>
+    </span>
+  </div>
+</footer>
+
+<script>
+  function copyPkg(btn) {
+    var pkg = btn.getAttribute('data-pkg');
+    var text = 'dotnet add package ' + pkg;
+    var icon = btn.querySelector('.pkg-cmd-icon');
+    navigator.clipboard.writeText(text).then(function() {
+      btn.classList.add('copied');
+      icon.textContent = '✓';
+      setTimeout(function() { btn.classList.remove('copied'); icon.textContent = '⎘'; }, 1800);
+    });
+  }
+
+  var els = document.querySelectorAll('.reveal');
+  if (!('IntersectionObserver' in window)) {
+    els.forEach(function(el) { el.classList.add('visible'); });
+  } else {
+    var io = new IntersectionObserver(function(entries) {
+      entries.forEach(function(e) {
+        if (e.isIntersecting) { e.target.classList.add('visible'); io.unobserve(e.target); }
+      });
+    }, { threshold: 0.08 });
+    els.forEach(function(el) { io.observe(el); });
+  }
+</script>
+</div>
+</body>
+</html>
