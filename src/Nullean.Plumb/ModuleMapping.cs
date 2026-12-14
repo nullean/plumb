@@ -254,9 +254,22 @@ internal sealed class ModuleMapper<T, TId, TService>(
 			await representation.WriteAsync(context, new Reply<T>.Removed(ModulePath(context))).ConfigureAwait(false);
 		});
 		Described(_f.Delete, "DELETE", "/{id}", handler, id: true, status: StatusCodes.Status204NoContent);
+		if (_forms.Length == 0)
+			return;
 		// a browser form can only GET and POST
-		if (_forms.Length > 0)
-			Alias(_f.Delete, "/{id}/delete", handler);
+		Alias(_f.Delete, "/{id}/delete", handler);
+		if (_f.Show.Call is not { } find)
+			return;
+		Page(_f.Delete, "/{id}/delete", Handler(true, async (context, representation) =>
+		{
+			if (!TryId(context, out var id) || await find(Service(context), id, context.RequestAborted).ConfigureAwait(false) is not { } current)
+			{
+				await NotFound(context, representation).ConfigureAwait(false);
+				return;
+			}
+			var item = Existing(context, id);
+			await representation.WriteAsync(context, new Reply<T>.Confirming(current, item with { Action = item.Cancel + "/delete" })).ConfigureAwait(false);
+		}));
 	}
 
 	private void MapAction(ActionOperation<TId, TService> action)

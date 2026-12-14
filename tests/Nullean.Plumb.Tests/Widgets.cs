@@ -99,3 +99,18 @@ public static class RemoveWidget
 {
 	public static IResult Handle(int id, WidgetService widgets) => widgets.Remove(id) ? Respond.Done() : Respond.NotFound();
 }
+
+public sealed record Tag
+{
+	public int Id { get; init; }
+	public string Name { get; init; } = "";
+}
+
+public sealed class TagsModule : Module<Tag, int, WidgetService>
+{
+	protected override void Configure(ModuleBuilder<Tag, int, WidgetService> f)
+	{
+		f.Show.Use((_, id) => id == 1 ? new Tag { Id = 1, Name = "Urgent" } : null);
+		f.Delete.Use((_, id) => id == 1);
+	}
+}

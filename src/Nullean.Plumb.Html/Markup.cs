@@ -22,6 +22,9 @@ internal static class Markup
 	public static IHtmlContent Messages(IEnumerable<string> messages) =>
 		new HtmlString(string.Concat(messages.Select(m => $"<p class=\"field-error\" role=\"alert\">{Encode(m)}</p>")));
 
+	public static IHtmlContent Notices(IReadOnlyList<string> messages) =>
+		new HtmlString(messages.Count == 0 ? "" : $"<div class=\"notices\" role=\"status\">{string.Concat(messages.Select(m => $"<p>{Encode(m)}</p>"))}</div>");
+
 	/// <summary><c>Lines.Sku</c> is <c>lines-sku</c>.</summary>
 	public static string Id(string name) => name.ToLowerInvariant().Replace('.', '-');
 

@@ -17,7 +17,17 @@ public sealed record CsrfToken(string FieldName, string Value)
 }
 
 /// <summary>What a layout gets: a title and the page to put in it with <c>@await RenderPartialAsync(Model.Body)</c>.</summary>
-public sealed record Page(string Title, RazorSlice Body);
+public sealed record Page(string Title, RazorSlice Body)
+{
+	/// <summary>
+	/// What a layout puts in its <c>&lt;head&gt;</c>. htmx does not swap a 4xx answer by default, which would hide a form with its errors; this tells
+	/// it to swap a 422. It does nothing in a page without htmx.
+	/// </summary>
+	public IHtmlContent Head { get; } = new HtmlString(
+		"<meta name=\"htmx-config\" content='{\"responseHandling\":[{\"code\":\"204\",\"swap\":false},{\"code\":\"[23]..\",\"swap\":true}," +
+			"{\"code\":\"422\",\"swap\":true},{\"code\":\"[45]..\",\"swap\":false,\"error\":true}]}'>"
+	);
+}
 
 public abstract record PageModel(CsrfToken Csrf)
 {

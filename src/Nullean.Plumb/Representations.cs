@@ -24,6 +24,9 @@ public abstract record Reply<T> where T : class
 	/// <summary>An update or an action: <paramref name="Value"/> is what to answer with, null for nothing.</summary>
 	public sealed record Changed(object? Value, string Location, IReadOnlyList<Violation> Notices) : Reply<T>;
 
+	/// <summary>A browser asking to delete: the page that asks "are you sure" before anything is posted.</summary>
+	public sealed record Confirming(T Item, FormTarget Target) : Reply<T>;
+
 	public sealed record Removed(string Location) : Reply<T>;
 
 	public sealed record Rejected(IReadOnlyList<Violation> Violations, T? Attempted, FormTarget? Target) : Reply<T>;

@@ -10,6 +10,7 @@ namespace Nullean.Plumb.Tests;
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, UseStringEnumConverter = true)]
 [JsonSerializable(typeof(Widget))]
+[JsonSerializable(typeof(Tag))]
 [JsonSerializable(typeof(IReadOnlyList<Widget>))]
 internal sealed partial class TestJson : JsonSerializerContext;
 
