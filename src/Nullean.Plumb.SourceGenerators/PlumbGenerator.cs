@@ -97,7 +97,7 @@ public sealed class PlumbGenerator : IIncrementalGenerator
 				continue;
 			}
 			named.Add(module.Entity.Name, module);
-			Routes(routes, module, actions);
+			Routes(routes, module, actions, declared.Contains("Events"));
 		}
 
 		if (routes.Length > 0 || attributes.Length > 0)
@@ -164,7 +164,7 @@ public sealed class PlumbGenerator : IIncrementalGenerator
 		}
 	}
 
-	private static void Routes(StringBuilder source, ModuleInfo module, List<Act> actions)
+	private static void Routes(StringBuilder source, ModuleInfo module, List<Act> actions, bool events)
 	{
 		var space = module.Module.ContainingNamespace.IsGlobalNamespace ? null : module.Module.ContainingNamespace.ToDisplayString();
 		var visibility = module.Module.DeclaredAccessibility == Accessibility.Public && module.Id.DeclaredAccessibility != Accessibility.Internal
@@ -184,6 +184,8 @@ public sealed class PlumbGenerator : IIncrementalGenerator
 		body.AppendLine($"\tpublic static string Edit({id} id) => Show(id) + \"/edit\";");
 		body.AppendLine($"\tpublic static string Delete({id} id) => Show(id) + \"/delete\";");
 		var taken = new HashSet<string> { "List", "New", "Show", "Edit", "Delete", "Base" };
+		if (events && taken.Add("Events"))
+			body.AppendLine($"\tpublic static string Events() => Base + \"/events\";");
 		foreach (var action in actions)
 		{
 			var method = string.Concat(action.Name.Split('-').Where(w => w.Length > 0).Select(w => char.ToUpperInvariant(w[0]) + w.Substring(1)));

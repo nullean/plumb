@@ -132,12 +132,17 @@ internal static class Discovery
 		{
 			var body = reference.GetSyntax();
 			var model = compilation.GetSemanticModel(body.SyntaxTree);
+			var parameter = (body as MethodDeclarationSyntax)?.ParameterList.Parameters.FirstOrDefault()?.Identifier.Text;
 			foreach (var access in body.DescendantNodes().OfType<MemberAccessExpressionSyntax>())
 			{
 				var member = access.Name.Identifier.Text;
-				if (member is "Update" or "Show")
+				if (member is "Update" or "Show" or "Events")
 					declared.Add(member);
-				if (member is not ("Action" or "CollectionAction") || access.Parent is not InvocationExpressionSyntax invocation)
+				// Upload and Download are common names: only the builder's own count
+				if (
+					member is not ("Action" or "CollectionAction" or "Upload" or "Download") || access.Parent is not InvocationExpressionSyntax invocation ||
+					(member is "Upload" or "Download" && access.Expression.ToString() != parameter)
+				)
 					continue;
 				var argument = invocation.ArgumentList.Arguments.FirstOrDefault()?.Expression;
 				var name = argument is null ? null : model.GetConstantValue(argument).Value as string;

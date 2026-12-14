@@ -17,6 +17,7 @@ namespace Nullean.Plumb.Tests;
 [JsonSerializable(typeof(IReadOnlyList<Book>))]
 [JsonSerializable(typeof(Reading))]
 [JsonSerializable(typeof(Memo))]
+[JsonSerializable(typeof(Asset))]
 [JsonSerializable(typeof(IReadOnlyList<Widget>))]
 internal sealed partial class TestJson : JsonSerializerContext;
 
@@ -33,6 +34,8 @@ public sealed partial class Host(WebApplication app) : IAsyncDisposable
 
 	public MemoStore Memos => app.Services.GetRequiredService<MemoStore>();
 
+	public AssetStore Assets => app.Services.GetRequiredService<AssetStore>();
+
 	public static async Task<Host> Start(bool json = true, bool html = true, string prefix = "")
 	{
 		var builder = WebApplication.CreateBuilder();
@@ -42,6 +45,7 @@ public sealed partial class Host(WebApplication app) : IAsyncDisposable
 		builder.Services.AddSingleton<OrderStore>();
 		builder.Services.AddSingleton<BookStore>();
 		builder.Services.AddSingleton<MemoStore>();
+		builder.Services.AddSingleton<AssetStore>();
 		builder.Services.AddAuthentication("header").AddScheme<AuthenticationSchemeOptions, HeaderSignIn>("header", null);
 		builder.Services.AddAuthorization();
 		var modules = builder.Services.AddModules();
