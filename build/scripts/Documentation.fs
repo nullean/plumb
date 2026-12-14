@@ -1,4 +1,4 @@
-/// Builds the public documentation locally, exactly as CI does, and serves it.
+/// Builds the public documentation locally, exactly as CI does (theme and landing page included), and serves it.
 ///
 /// It builds the whole site and serves the output, rather than `docs-builder serve`, which renders pages on demand.
 module Documentation
@@ -97,8 +97,25 @@ let ensureTool () =
 
 // ─────────────────────────────  build  ─────────────────────────────
 
+/// The landing page replaces the generated home page, so its `<base href>` has to name the same root the site is served from,
+/// and the workflow's `prefix:` input has to agree with `PathPrefix`. Nothing but this check would notice either drifting.
+let private checkLanding () =
+    let landing = Path.Combine(docsSource, "plumb-landing.html")
+    let expected = if PathPrefix = "" then "/" else sprintf "/%s/" PathPrefix
+    let m = Text.RegularExpressions.Regex.Match(File.ReadAllText landing, "<base href=\"([^\"]*)\"")
+    if not m.Success then failwithf "%s has no <base href>" landing
+    if m.Groups[1].Value <> expected then
+        failwithf "%s has <base href=\"%s\"> but the site builds for \"%s\"" landing m.Groups[1].Value expected
+    let workflow = Path.Combine(".github", "workflows", "docs.yml")
+    if PathPrefix = "" && File.Exists workflow && (File.ReadAllText workflow).Contains "prefix:" then
+        failwithf "%s has a prefix: input but PathPrefix is empty" workflow
+
 let build () =
+    checkLanding ()
     let tool = ensureTool ()
+
+    // The design-system layout is behind a feature flag, read from the environment only; the theme step needs it.
+    Environment.SetEnvironmentVariable("FEATURE_NAVIGATION_PREVIEW", "true")
 
     shell {
         if PathPrefix = "" then sh $"{tool} build --path {docsSource}"
@@ -107,6 +124,10 @@ let build () =
 
     if not (Directory.Exists htmlOutput) then
         failwithf "docs-builder reported success but %s does not exist" htmlOutput
+
+    // The post-build steps the workflow runs too: the plumb theme, the animated header lockup, the landing page over the
+    // generated index.html, and the fonts. A shell script (bash needed), shared with .github/workflows/docs.yml.
+    shell { sh $"bash scripts/docs-finish.sh {htmlOutput} {PathPrefix}" }
 
 // ─────────────────────────────  serve  ─────────────────────────────
 
