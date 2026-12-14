@@ -1,0 +1,6 @@
+<!-- notes.cs names its versions on #:package, which central package management rejects. -->
+<Project>
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+</Project>
