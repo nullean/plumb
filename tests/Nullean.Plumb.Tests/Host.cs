@@ -183,7 +183,10 @@ public sealed partial class Host(WebApplication app) : IAsyncDisposable
 	}
 
 	/// <summary>Reads a form page as a browser would, then posts it with the token and cookie it was given.</summary>
-	public async Task<HttpResponseMessage> Post(string path, string from, params (string Name, string Value)[] fields)
+	public Task<HttpResponseMessage> Post(string path, string from, params (string Name, string Value)[] fields) => Post(path, from, false, fields);
+
+	/// <summary>The same as htmx sends it.</summary>
+	public async Task<HttpResponseMessage> Post(string path, string from, bool htmx, params (string Name, string Value)[] fields)
 	{
 		using var page = await Client.GetAsync(from);
 		var cookie = page.Headers.GetValues("Set-Cookie").First().Split(';')[0];
@@ -196,6 +199,8 @@ public sealed partial class Host(WebApplication app) : IAsyncDisposable
 			])
 		};
 		request.Headers.Add("Cookie", cookie);
+		if (htmx)
+			request.Headers.Add("HX-Request", "true");
 		return await Client.SendAsync(request);
 	}
 

@@ -95,9 +95,12 @@ public sealed class VariantField<T, TItem>(Func<T, IEnumerable<TItem>?> get, IRe
 					.AppendHtml(Markup.ChangeType(name, keys[i], context.Htmx))
 					.AppendHtml(variant.Render(items[i], rowName + ".", rowPath + ".", context with { MayBeBlank = true }));
 			}
-			_ = group.AppendHtml(Markup.Messages(context.Claim(rowPath) ?? [])).AppendHtml(Markup.RemoveRow(name, keys[i], context.Htmx)).AppendHtml("</div>");
+			_ = group
+				.AppendHtml(Markup.Messages(context.Claim(rowPath) ?? [], rowName, context.Htmx))
+				.AppendHtml(Markup.RemoveRow(name, keys[i], context.Htmx))
+				.AppendHtml("</div>");
 		}
-		_ = group.AppendHtml(Markup.Messages(context.Claim(path) ?? []));
+		_ = group.AppendHtml(Markup.Messages(context.Claim(path) ?? [], name, context.Htmx));
 		foreach (var variant in variants)
 			_ = group.AppendHtml(Markup.AddVariant(name, variant.Key, $"Add {variant.Label.ToLowerInvariant()}", context.Htmx));
 		return group.AppendHtml("</fieldset>");

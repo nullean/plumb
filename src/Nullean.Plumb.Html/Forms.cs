@@ -199,7 +199,11 @@ public class FormScope<T> : IDisposable where T : class
 	}
 
 	/// <summary>The messages no field claimed: rules about the whole value. Call it after the fields, or it claims them all.</summary>
-	public IHtmlContent Errors() => Markup.Messages(Context.Rendering.Errors.Where(e => !Context.Rendering.Placed.Contains(e.Key)).SelectMany(e => e.Value));
+	public IHtmlContent Errors()
+	{
+		var unplaced = Context.Rendering.Errors.Where(e => !Context.Rendering.Placed.Contains(e.Key)).SelectMany(e => e.Value);
+		return Context.Rendering.Htmx is { } htmx ? Markup.Group(htmx.ErrorsId, unplaced) : Markup.Messages(unplaced);
+	}
 
 	public IHtmlContent Submit(string text, string css = "btn", Attributes? attributes = null) => Markup.Submit(text, css, attributes);
 

@@ -124,7 +124,7 @@ public sealed class ObjectField<T, TChild>(
 		var group = new HtmlContentBuilder().AppendHtml($"<fieldset id=\"{Markup.Id(name)}\"><legend>{Markup.Encode(label)}</legend>");
 		foreach (var field in fields)
 			_ = group.AppendHtml(FieldRendering.Render(field, value, name + ".", path + ".", Inside(context), null, null));
-		return group.AppendHtml(Markup.Messages(context.Claim(path) ?? [])).AppendHtml("</fieldset>");
+		return group.AppendHtml(Markup.Messages(context.Claim(path) ?? [], name, context.Htmx)).AppendHtml("</fieldset>");
 	}
 
 	internal override IHtmlContent Descend(
@@ -170,10 +170,13 @@ public sealed class ListField<T, TItem>(Func<T, IEnumerable<TItem>?> get, IReadO
 				);
 			// a rule about the whole row; a scalar row's own input has already claimed its errors
 			if (!scalar)
-				_ = group.AppendHtml(Markup.Messages(context.Claim(rowPath) ?? []));
+				_ = group.AppendHtml(Markup.Messages(context.Claim(rowPath) ?? [], rowName, context.Htmx));
 			_ = group.AppendHtml(Markup.RemoveRow(name, keys[i], context.Htmx)).AppendHtml("</div>");
 		}
-		return group.AppendHtml(Markup.Messages(context.Claim(path) ?? [])).AppendHtml(Markup.AddRow(name, label, context.Htmx)).AppendHtml("</fieldset>");
+		return group
+			.AppendHtml(Markup.Messages(context.Claim(path) ?? [], name, context.Htmx))
+			.AppendHtml(Markup.AddRow(name, label, context.Htmx))
+			.AppendHtml("</fieldset>");
 	}
 
 	internal override IHtmlContent Descend(

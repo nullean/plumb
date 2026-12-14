@@ -1,4 +1,6 @@
+using System.Globalization;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Primitives;
 
 namespace Nullean.Plumb.Html;
 
@@ -25,10 +27,19 @@ internal sealed class HtmlRepresentation(HtmlViews views, IEnumerable<IHeadConte
 			// past FormOptions' limits: too many fields, or one too large
 			return new Bound<T>(null, Problems.BadRequest("The form is too large.", null), []);
 		}
+		// a form half filled in is checked with the rows it has, the empty ones too, so a message lands on the row it is about
+		if (IsLiveCheck(context))
+			form = new FormCollection(new Dictionary<string, StringValues>(form) { [FormReader.RowField] = "check" });
 		var read = view.Read(current ?? view.Empty(), form);
 		context.Items[RowKeys] = read.Rows;
 		return new Bound<T>(read.Value, null, read.Errors) { Redisplay = read.Redisplay };
 	}
+
+	private bool IsLiveCheck(HttpContext context) =>
+		htmx is not null && context.Request.Headers.ContainsKey("HX-Request") && context.Request.Query.ContainsKey("field") && context
+			.Request
+			.Path
+			.Value?.EndsWith("/_validate", StringComparison.Ordinal) == true;
 
 	// from reading a form to showing it again, within one request
 	private static readonly object RowKeys = new();
@@ -118,6 +129,9 @@ internal sealed class HtmlRepresentation(HtmlViews views, IEnumerable<IHeadConte
 					await Render(context, "Not done", new PageView(new HtmlSlice(page), null), refused).ConfigureAwait(false);
 					return;
 				}
+			case Reply<T>.Checked { Target: { } checkedAt } check when view is not null && IsLiveCheck(context):
+				await Live(context, view, check.Value, checkedAt, check.Violations).ConfigureAwait(false);
+				return;
 			case Reply<T>.Checked check:
 				{
 					var messages = check.Violations.Where(v => v.Severity == Severity.Error).Select(v => v.Message).ToArray();
@@ -153,6 +167,18 @@ internal sealed class HtmlRepresentation(HtmlViews views, IEnumerable<IHeadConte
 		int status
 	) where T : class
 	{
+		var page = await FormPage(context, view, value, target, violations).ConfigureAwait(false);
+		await Render(context, view.Title, page, status, [.. Warnings(violations).Select(w => w.Message)]).ConfigureAwait(false);
+	}
+
+	private async ValueTask<PageView> FormPage<T>(
+		HttpContext context,
+		EntityView<T> view,
+		T value,
+		FormTarget target,
+		IReadOnlyList<Violation> violations
+	) where T : class
+	{
 		var errors = violations
 			.Where(v => v.Severity == Severity.Error)
 			.GroupBy(v => v.Member ?? v.ConstraintId ?? "")
@@ -162,10 +188,27 @@ internal sealed class HtmlRepresentation(HtmlViews views, IEnumerable<IHeadConte
 		if (context.Items[RowKeys] is IReadOnlyDictionary<string, IReadOnlyList<string>> rows)
 			shape = shape with { Rows = rows };
 		var model = new FormModel<T>(shape, csrf);
-		var page = view.FormPage is { } own
+		return view.FormPage is { } own
 			? await own(model, context).ConfigureAwait(false)
 			: new PageView(new HtmlSlice(DefaultPages.Form(model, htmx is null ? null : new FormEnhancement(target.Action))), model);
-		await Render(context, view.Title, page, status, [.. Warnings(violations).Select(w => w.Message)]).ConfigureAwait(false);
+	}
+
+	// the form as it would be shown now, of which only the messages are sent
+	private async Task Live<T>(HttpContext context, EntityView<T> view, T value, FormTarget target, IReadOnlyList<Violation> violations) where T : class
+	{
+		var page = await FormPage(context, view, value, target, violations).ConfigureAwait(false);
+		page.Slice.HttpContext = context;
+		using var text = new StringWriter(CultureInfo.InvariantCulture);
+		await page.Slice.RenderAsync(text, cancellationToken: context.RequestAborted).ConfigureAwait(false);
+		var messages = LiveMessages.From(
+			text.ToString(),
+			context.Request.Query["field"].ToString(),
+			await context.Request.ReadFormAsync(context.RequestAborted).ConfigureAwait(false),
+			new FormEnhancement(target.Action)
+		);
+		context.Response.Headers.Append("Vary", "HX-Request");
+		context.Response.ContentType = "text/html; charset=utf-8";
+		await context.Response.WriteAsync(messages, context.RequestAborted).ConfigureAwait(false);
 	}
 
 	private static IReadOnlyList<Violation> Warnings(IReadOnlyList<Violation> violations) => [.. violations.Where(v => v.Severity != Severity.Error)];

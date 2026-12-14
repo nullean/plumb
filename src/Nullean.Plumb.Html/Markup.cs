@@ -31,6 +31,13 @@ internal static class Markup
 	public static IHtmlContent Messages(IEnumerable<string> messages) =>
 		new HtmlString(string.Concat(messages.Select(m => $"<p class=\"field-error\" role=\"alert\">{Encode(m)}</p>")));
 
+	// with an id of its own, which is there with nothing to say too, so a live check can fill and empty it
+	public static IHtmlContent Messages(IEnumerable<string> messages, string name, FormEnhancement? htmx) =>
+		htmx is null ? Messages(messages) : Group($"{Id(name)}-errors", messages);
+
+	public static IHtmlContent Group(string id, IEnumerable<string> messages) =>
+		new HtmlContentBuilder().AppendHtml($"<div id=\"{Encode(id)}\" class=\"form-errors\">").AppendHtml(Messages(messages)).AppendHtml("</div>");
+
 	public static IHtmlContent Notices(IReadOnlyList<string> messages) =>
 		new HtmlString(messages.Count == 0 ? "" : $"<div class=\"notices\" role=\"status\">{string.Concat(messages.Select(m => $"<p>{Encode(m)}</p>"))}</div>");
 
@@ -105,7 +112,8 @@ internal static class Markup
 			("name", name),
 			("aria-invalid", invalid ? "true" : "false"),
 			("aria-describedby", $"{id}-error"),
-			("aria-required", required ? "true" : null)
+			("aria-required", required ? "true" : null),
+			.. htmx?.Check(name) ?? []
 		];
 		// a box that must be checked is not what [Required] says, and a row or group left blank is dropped rather than refused
 		var insists = required && !mayBeBlank && kind is not (InputKind.Checkbox or InputKind.Range) && rules?.AllowsEmpty != true;

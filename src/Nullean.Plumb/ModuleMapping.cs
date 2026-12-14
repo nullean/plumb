@@ -237,7 +237,7 @@ internal sealed class ModuleMapper<T, TId, TService>(
 					return;
 				bound = Placed(context, bound);
 				var violations = Check(context, bound, set => set.Validate(bound.Value!, TimeProviderOf(context)));
-				await representation.WriteAsync(context, new Reply<T>.Checked(bound.Value!, violations)).ConfigureAwait(false);
+				await representation.WriteAsync(context, new Reply<T>.Checked(bound.Value!, violations, New(context))).ConfigureAwait(false);
 			}));
 		}
 
@@ -375,7 +375,7 @@ internal sealed class ModuleMapper<T, TId, TService>(
 					return;
 				var next = shape.WithId(bound.Value!, id);
 				var violations = Check(context, bound, set => set.Check(current, next, TimeProviderOf(context)));
-				await representation.WriteAsync(context, new Reply<T>.Checked(next, violations)).ConfigureAwait(false);
+				await representation.WriteAsync(context, new Reply<T>.Checked(next, violations, Existing(context, id))).ConfigureAwait(false);
 			}));
 		}
 
@@ -561,7 +561,7 @@ internal sealed class ModuleMapper<T, TId, TService>(
 			if (validateOnly)
 			{
 				var found = Check(context, bound, set => set.Validate(bound.Value!, TimeProviderOf(context)));
-				await representation.WriteAsync(context, new Reply<TInput>.Checked(bound.Value!, found)).ConfigureAwait(false);
+				await representation.WriteAsync(context, new Reply<TInput>.Checked(bound.Value!, found, target)).ConfigureAwait(false);
 				return;
 			}
 			if (await Redisplayed(context, representation, bound, bound.Value!, target).ConfigureAwait(false))

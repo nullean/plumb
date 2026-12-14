@@ -132,4 +132,76 @@ public class HtmxTests
 		(await response.Content.ReadAsStringAsync()).Should().Contain("id=\"plumb-form-orders-1\"").And.Contain("name=\"Lines[n0].Sku\"");
 		host.Orders.Saves.Should().Be(0);
 	}
+
+	private static async Task<string> Check(Host host, string path, string field, params (string, string)[] fields)
+	{
+		using var response = await Live(host, path, field, fields);
+		response.StatusCode.Should().Be(HttpStatusCode.OK);
+		return await response.Content.ReadAsStringAsync();
+	}
+
+	// what htmx sends when an input of the form at that path changes
+	private static Task<HttpResponseMessage> Live(Host host, string path, string field, params (string, string)[] fields) =>
+		host.Post($"{path}/_validate?field={Uri.EscapeDataString(field)}", path + "/edit", htmx: true, fields);
+
+	[Test]
+	public async Task An_input_asks_when_it_changes()
+	{
+		await using var host = await Host.Start(htmx: true);
+
+		var page = await Page(host, "/drafts/1/edit");
+
+		Tag(page, "name=\"Title\"").Should().Contain("hx-post=\"/drafts/1/_validate?field=Title\" hx-swap=\"none\"");
+		page.Should().Contain("id=\"plumb-form-drafts-1-errors\" class=\"form-errors\"");
+	}
+
+	[Test]
+	public async Task A_live_check_answers_with_the_messages_of_what_was_touched_and_writes_nothing()
+	{
+		await using var host = await Host.Start(htmx: true);
+
+		// the title has not been typed in yet, and is not this check's business
+		var untouched = await Check(host, "/drafts/1", "Revision", ("Title", ""), ("Revision", "3"));
+		var touched = await Check(host, "/drafts/1", "Title", ("Title", ""), ("Revision", "3"));
+
+		untouched.Should().Contain("id=\"revision-error\"").And.NotContain("title-error");
+		touched.Should().Contain("<span id=\"title-error\" class=\"field-error\" role=\"alert\" hx-swap-oob=\"true\">A draft needs a title.</span>");
+		touched.Should().NotContain("<input").And.NotContain("<form");
+		host.Drafts.Writes.Should().Be(0);
+	}
+
+	[Test]
+	public async Task A_rule_about_the_whole_value_is_said_with_the_form_and_taken_back()
+	{
+		await using var host = await Host.Start(htmx: true);
+
+		var refused = await Check(host, "/drafts/1", "Revision", ("Title", "Second"), ("Revision", "1"));
+		var accepted = await Check(host, "/drafts/1", "Revision", ("Title", "Second"), ("Revision", "3"));
+
+		refused.Should().Contain("A revision never goes back.");
+		accepted.Should().NotContain("A revision never goes back.").And.Contain("id=\"revision-error\"");
+		accepted.Should().Contain("<div id=\"plumb-form-drafts-1-errors\" class=\"form-errors\" hx-swap-oob=\"true\"></div>");
+	}
+
+	// a save drops a row nobody typed in; a check keeps it, or what was said about it could never be taken back
+	[Test]
+	public async Task A_row_left_blank_is_still_answered_for()
+	{
+		await using var host = await Host.Start(htmx: true);
+
+		var answer = await Check(host, "/orders/1", "Lines[n0].Sku", ("Lines.Index", ""), ("Lines.Index", "n0"), ("Lines[n0].Sku", ""));
+
+		answer.Should().Contain("id=\"lines-n0-sku-error\" class=\"field-error\" role=\"alert\" hx-swap-oob=\"true\">A line needs a SKU.</span>");
+		host.Orders.Saves.Should().Be(0);
+	}
+
+	[Test]
+	public async Task Without_htmx_asking_the_same_way_is_answered_as_a_form()
+	{
+		await using var host = await Host.Start(validate: true, html: true);
+
+		using var response = await Live(host, "/drafts/1", "Title", ("Title", ""));
+
+		response.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+	}
 }
