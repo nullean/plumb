@@ -6,6 +6,7 @@ subs:
 
 toc:
   - file: index.md
+  - file: single-file.md
   - file: modules.md
   - file: html.md
   - file: proxy.md

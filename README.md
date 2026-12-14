@@ -38,3 +38,10 @@ app.MapModules();
 
 [`examples/`](examples) has one app that answers HTML and JSON, and the same domain split into an API host and an HTML
 host. See [AGENTS.md](AGENTS.md) to build it.
+
+For a whole app in one file, run [`examples/SingleFile/notes.cs`](examples/SingleFile/notes.cs) with the .NET 11 SDK. It
+uses the packages from nuget.org, so the file is all you need:
+
+```sh
+dotnet run examples/SingleFile/notes.cs -- --urls http://localhost:5080   # then open /notes
+```
