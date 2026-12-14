@@ -1,0 +1,103 @@
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Primitives;
+using RazorSlices;
+
+namespace Nullean.Plumb.Html;
+
+internal sealed class HtmlRepresentation(HtmlViews views) : IRepresentation
+{
+	public string Type => "text";
+	public string Subtype => "html";
+	public int Preference => 0;
+	public bool HandlesForms => true;
+
+	public bool CanRead(HttpRequest request) => request.HasFormContentType;
+
+	public async ValueTask<Bound<T>> ReadAsync<T>(HttpContext context, T? current) where T : class
+	{
+		if (views.Find<T>() is not { } view)
+			return new Bound<T>(null, Problems.Of(StatusCodes.Status415UnsupportedMediaType, "This route does not read forms."), []);
+		var form = await context.Request.ReadFormAsync(context.RequestAborted).ConfigureAwait(false);
+		var read = view.Read(current ?? view.Empty(), form);
+		return new Bound<T>(read.Value, null, read.Errors);
+	}
+
+	public Task WriteAsync<T>(HttpContext context, Reply<T> reply) where T : class
+	{
+		var module = context.GetEndpoint()?.Metadata.GetMetadata<ModuleEndpoint>();
+		var path = context.Request.PathBase + (module?.BasePath ?? "");
+		var operations = module?.Operations ?? new ModuleOperations(false, false, false, [], []);
+		var view = views.Find<T>();
+
+		switch (reply)
+		{
+			case Reply<T>.Created created:
+				return SeeOther(context, created.Location);
+			case Reply<T>.Changed changed:
+				return SeeOther(context, changed.Location);
+			case Reply<T>.Removed removed:
+				return SeeOther(context, removed.Location);
+			case Reply<T>.Listed listed when view is not null:
+				{
+					var model = new ListModel<T>(listed.Items, CsrfToken.For(context));
+					var slice = view.ListPage?.Invoke(model) ?? new HtmlSlice(DefaultPages.List(view, model, operations, path));
+					return Render(context, view.Title, slice, StatusCodes.Status200OK);
+				}
+			case Reply<T>.Shown shown when view is not null:
+				{
+					var model = new ShowModel<T>(shown.Item, CsrfToken.For(context));
+					var slice = view.ShowPage?.Invoke(model) ?? new HtmlSlice(DefaultPages.Show(view, model, operations, path));
+					return Render(context, view.Title, slice, StatusCodes.Status200OK);
+				}
+			case Reply<T>.Editing editing when view is not null:
+				return Form(context, view, editing.Item ?? view.Empty(), editing.Target, [], StatusCodes.Status200OK);
+			case Reply<T>.Rejected { Target: { } target, Attempted: { } attempted } rejected when view is not null:
+				return Form(context, view, attempted, target, rejected.Violations, StatusCodes.Status422UnprocessableEntity);
+			case Reply<T>.Rejected rejected:
+				{
+					var messages = rejected.Violations.Where(v => v.Severity == Severity.Error).Select(v => v.Message);
+					var page = DefaultPages.Problem("That could not be done.", messages, rejected.Target?.Cancel ?? path);
+					return Render(context, "Not done", new HtmlSlice(page), StatusCodes.Status422UnprocessableEntity);
+				}
+			case Reply<T>.Failed failed:
+				{
+					var title = failed.Problem.Title ?? "Something went wrong.";
+					var page = DefaultPages.Problem(title, failed.Problem.Detail is { } detail ? [detail] : [], path.Length == 0 ? "/" : path);
+					return Render(context, title, new HtmlSlice(page), failed.Problem.Status ?? StatusCodes.Status400BadRequest);
+				}
+			default:
+				throw new InvalidOperationException($"HTML has no page for {typeof(T).Name}: was AddHtml() generated in this project?");
+		}
+	}
+
+	private Task Form<T>(HttpContext context, EntityView<T> view, T value, FormTarget target, IReadOnlyList<Violation> violations, int status) where T : class
+	{
+		var errors = violations
+			.Where(v => v.Severity == Severity.Error)
+			.GroupBy(v => v.Member ?? v.ConstraintId ?? "")
+			.ToDictionary(g => g.Key, g => g.Select(v => v.Message).ToArray());
+		var csrf = CsrfToken.For(context);
+		var model = new FormModel<T>(new Form<T>(value, errors, target, view.Fields, csrf), csrf);
+		var slice = view.FormPage?.Invoke(model) ?? new HtmlSlice(DefaultPages.Form(model));
+		return Render(context, view.Title, slice, status);
+	}
+
+	private static Task SeeOther(HttpContext context, string location)
+	{
+		context.Response.StatusCode = StatusCodes.Status303SeeOther;
+		context.Response.Headers.Location = location;
+		return Task.CompletedTask;
+	}
+
+	// htmx asking for a part of the page gets the fragment; a boosted navigation is a whole page like any other
+	private Task Render(HttpContext context, string title, RazorSlice body, int status)
+	{
+		context.Response.Headers.Append("Vary", "HX-Request");
+		var headers = context.Request.Headers;
+		var fragment = headers["HX-Request"] != StringValues.Empty && headers["HX-Boosted"] == StringValues.Empty;
+		var page = fragment ? body : Wrap(new Page(title, body));
+		return Results.RazorSlice(page, status).ExecuteAsync(context);
+	}
+
+	private RazorSlice Wrap(Page page) => views.Layout?.Invoke(page) ?? new HtmlSlice(DefaultPages.Layout(page));
+}

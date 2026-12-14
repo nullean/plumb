@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="TUnit" />
+    <PackageReference Include="AwesomeAssertions" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+    <!-- driven through CSharpGeneratorDriver, so referenced as libraries -->
+    <ProjectReference Include="../../src/Nullean.Plumb.SourceGenerators/Nullean.Plumb.SourceGenerators.csproj" />
+    <ProjectReference Include="../../src/Nullean.Plumb.Html.SourceGenerators/Nullean.Plumb.Html.SourceGenerators.csproj" />
+    <!-- what the test compilations are written against -->
+    <ProjectReference Include="../../src/Nullean.Plumb.Html/Nullean.Plumb.Html.csproj" />
+  </ItemGroup>
+</Project>

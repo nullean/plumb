@@ -1,0 +1,210 @@
+using System.Net;
+using System.Net.Http.Json;
+using AwesomeAssertions;
+using Jot.Domain;
+using Jot.Web;
+using Microsoft.AspNetCore.Http;
+
+namespace Nullean.Plumb.Examples.Tests;
+
+/// <summary>The single app: one route, two representations.</summary>
+public class NotesTests
+{
+	private static Server<WebMarker> Start() => new();
+
+	[Test]
+	[Arguments("text/html")]
+	[Arguments("*/*")]
+	[Arguments(null)]
+	[Arguments("application/json;q=0.5, text/html")]
+	public async Task A_browser_a_wildcard_and_a_missing_header_get_the_page(string? accept)
+	{
+		await using var server = Start();
+		using var request = new HttpRequestMessage(HttpMethod.Get, "/notes");
+		if (accept is not null)
+			_ = request.Headers.TryAddWithoutValidation("Accept", accept);
+
+		using var response = await server.Client.SendAsync(request);
+
+		response.Content.Headers.ContentType!.MediaType.Should().Be("text/html");
+		(await response.Content.ReadAsStringAsync()).Should().Contain("<h1>Notes</h1>").And.Contain("Sketch the routes");
+	}
+
+	[Test]
+	public async Task A_json_client_creates_a_note_and_gets_201_with_Location_and_the_note()
+	{
+		await using var server = Start();
+
+		using var response = await server.Send(HttpMethod.Post, "/notes", json: new { title = "From a test", body = "Hello" });
+		var note = (await response.Content.ReadFromJsonAsync<Note>())!;
+
+		response.StatusCode.Should().Be(HttpStatusCode.Created);
+		response.Headers.Location!.OriginalString.Should().Be($"/notes/{note.Id}");
+		note.Should().BeEquivalentTo(new { Title = "From a test", Body = "Hello" });
+	}
+
+	[Test]
+	public async Task A_rejected_body_reports_every_broken_rule_and_stores_nothing()
+	{
+		await using var server = Start();
+
+		using var response = await server.Send(HttpMethod.Post, "/notes", json: new { title = " ", body = new string('x', 2001) });
+		var problem = (await response.Content.ReadFromJsonAsync<HttpValidationProblemDetails>())!;
+
+		response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+		problem
+			.Errors
+			.Should()
+			.BeEquivalentTo(new Dictionary<string, string[]> { ["title"] = ["A note needs a title."], ["body"] = ["A body is at most 2000 characters."] });
+		(await server.Notes()).Should().HaveCount(2);
+	}
+
+	[Test]
+	public async Task A_rule_about_the_whole_note_is_keyed_by_its_name()
+	{
+		await using var server = Start();
+
+		using var response = await server.Send(HttpMethod.Post, "/notes", json: new { title = "Same words", body = "same words" });
+
+		(await response.Content.ReadFromJsonAsync<HttpValidationProblemDetails>())!.Errors.Keys.Should().Equal("body-repeats-title");
+	}
+
+	[Test]
+	public async Task A_rejected_form_comes_back_as_a_422_page_with_what_was_typed()
+	{
+		await using var server = Start();
+
+		using var response = await server.Post("/notes", "/notes/new", ("Title", "   "), ("Body", "Keep what I typed"));
+		var html = await response.Content.ReadAsStringAsync();
+
+		response.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+		html.Should().Contain("""<span id="title-error" class="field-error" role="alert">A note needs a title.</span>""");
+		html.Should().Contain("Keep what I typed").And.Contain("""aria-invalid="true" aria-describedby="title-error""");
+	}
+
+	[Test]
+	public async Task A_form_post_redirects_to_the_new_note_and_a_textarea_is_stored_with_line_feeds()
+	{
+		await using var server = Start();
+
+		using var response = await server.Post("/notes", "/notes/new", ("Title", "From a form"), ("Body", "one\r\ntwo"));
+		var added = (await server.Notes())[2];
+
+		response.StatusCode.Should().Be(HttpStatusCode.SeeOther);
+		response.Headers.Location!.OriginalString.Should().Be($"/notes/{added.Id}");
+		added.Body.Should().Be("one\ntwo");
+	}
+
+	[Test]
+	public async Task A_form_post_without_the_token_is_refused_and_changes_nothing()
+	{
+		await using var server = Start();
+		var seeded = (await server.Notes())[0].Id;
+
+		using var create = await server.Client.PostAsync("/notes", new FormUrlEncodedContent([new("Title", "no token")]));
+		using var edit = await server.Client.PostAsync($"/notes/{seeded}", new FormUrlEncodedContent([new("Title", "no token")]));
+		using var delete = await server.Client.PostAsync($"/notes/{seeded}/delete", new FormUrlEncodedContent([]));
+		using var action = await server.Client.PostAsync($"/notes/{seeded}/archive", null);
+
+		new[] { create, edit, delete, action }.Select(r => r.StatusCode).Should().AllBeEquivalentTo(HttpStatusCode.BadRequest);
+		var notes = await server.Notes();
+		notes.Should().HaveCount(2);
+		notes[0].Should().BeEquivalentTo(new { Title = "Read the brief twice", Archived = false });
+	}
+
+	[Test]
+	public async Task A_note_that_does_not_exist_is_a_404_in_either_representation()
+	{
+		await using var server = Start();
+		const string missing = "/notes/00000999-0000-0000-0000-000000000000";
+
+		using var json = await server.Send(HttpMethod.Get, missing);
+		using var html = await server.Send(HttpMethod.Get, missing, "text/html");
+
+		json.StatusCode.Should().Be(HttpStatusCode.NotFound);
+		json.Content.Headers.ContentType!.MediaType.Should().Be("application/problem+json");
+		html.StatusCode.Should().Be(HttpStatusCode.NotFound);
+		(await html.Content.ReadAsStringAsync()).Should().Contain("Note not found.");
+	}
+
+	[Test]
+	public async Task A_browser_edits_with_a_form_post_and_a_rejected_edit_shows_the_edit_form_again()
+	{
+		await using var server = Start();
+		var id = (await server.Notes())[0].Id;
+
+		using var rejected = await server.Post($"/notes/{id}", $"/notes/{id}/edit", ("Title", ""));
+		using var accepted = await server.Post($"/notes/{id}", $"/notes/{id}/edit", ("Title", "Edited in a form"));
+
+		rejected.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+		(await rejected.Content.ReadAsStringAsync()).Should().Contain($"action=\"/notes/{id}\"").And.Contain("A note needs a title.");
+		accepted.StatusCode.Should().Be(HttpStatusCode.SeeOther);
+		(await server.Notes())[0].Title.Should().Be("Edited in a form");
+	}
+
+	[Test]
+	public async Task The_rule_about_change_holds_on_an_update()
+	{
+		await using var server = Start();
+		var id = (await server.Notes())[0].Id;
+		using var archived = await server.Send(HttpMethod.Post, $"/notes/{id}/archive", json: new { });
+
+		using var response = await server.Send(HttpMethod.Put, $"/notes/{id}", json: new { title = "Back again", archived = false });
+
+		archived.StatusCode.Should().Be(HttpStatusCode.OK);
+		response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+		(await response.Content.ReadFromJsonAsync<HttpValidationProblemDetails>())!.Errors.Values.Single().Should().Equal("An archived note stays archived.");
+		(await server.Notes())[0].Archived.Should().BeTrue();
+	}
+
+	[Test]
+	public async Task Deleting_answers_204_to_a_client_and_303_to_a_browser_and_then_the_note_is_gone()
+	{
+		await using var server = Start();
+		var notes = await server.Notes();
+
+		using var byClient = await server.Send(HttpMethod.Delete, $"/notes/{notes[0].Id}");
+		using var again = await server.Send(HttpMethod.Delete, $"/notes/{notes[0].Id}");
+		using var byForm = await server.Post($"/notes/{notes[1].Id}/delete", $"/notes/{notes[1].Id}");
+
+		byClient.StatusCode.Should().Be(HttpStatusCode.NoContent);
+		again.StatusCode.Should().Be(HttpStatusCode.NotFound);
+		byForm.StatusCode.Should().Be(HttpStatusCode.SeeOther);
+		byForm.Headers.Location!.OriginalString.Should().Be("/notes");
+		(await server.Page("/notes")).Should().Contain("Nothing here yet.");
+	}
+
+	[Test]
+	public async Task The_replaced_page_the_actions_and_the_slices_own_routes_are_there()
+	{
+		await using var server = Start();
+		var id = (await server.Notes())[0].Id;
+
+		var before = await server.Page($"/notes/{id}");
+		using var archive = await server.Post($"/notes/{id}/archive", $"/notes/{id}");
+		var after = await server.Page($"/notes/{id}");
+		using var clear = await server.Post("/notes/remove-archived", "/notes");
+
+		before.Should().Contain($"action=\"/notes/{id}/archive\"").And.Contain("<title>Notes</title>");
+		archive.Headers.Location!.OriginalString.Should().Be($"/notes/{id}");
+		after.Should().Contain("""<p class="badge">Archived</p>""").And.NotContain($"action=\"/notes/{id}/archive\"");
+		clear.Headers.Location!.OriginalString.Should().Be("/notes");
+		(await server.Notes()).Should().HaveCount(1);
+		(await server.Client.GetStringAsync("/notes/export")).Should().Be("Sketch the routes");
+		(await server.Client.GetAsync("/")).Headers.Location!.OriginalString.Should().Be("/notes");
+	}
+
+	[Test]
+	public async Task An_action_with_input_is_validated()
+	{
+		await using var server = Start();
+		var id = (await server.Notes())[0].Id;
+
+		using var rejected = await server.Send(HttpMethod.Post, $"/notes/{id}/rename", json: new { title = "" });
+		using var renamed = await server.Send(HttpMethod.Post, $"/notes/{id}/rename", json: new { title = "Renamed" });
+
+		rejected.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+		renamed.StatusCode.Should().Be(HttpStatusCode.OK);
+		(await server.Notes())[0].Title.Should().Be("Renamed");
+	}
+}

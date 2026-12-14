@@ -1,0 +1,46 @@
+using Jot.Domain;
+
+namespace Jot.Services;
+
+/// <summary>What can be done with notes. It knows nothing of HTTP: a module says which of these answers which route.</summary>
+public sealed class NoteService(INoteStore store, IIdSource ids)
+{
+	public IReadOnlyList<Note> All() => store.All();
+
+	public Note? Find(Guid id) => store.Find(id);
+
+	public Note Add(Note note)
+	{
+		var added = note with { Id = ids.NewId() };
+		store.Save(added);
+		return added;
+	}
+
+	public Note? Replace(Guid id, Note note)
+	{
+		if (store.Find(id) is null)
+			return null;
+		var replaced = note with { Id = id };
+		store.Save(replaced);
+		return replaced;
+	}
+
+	public bool Remove(Guid id) => store.Remove(id);
+
+	public Note? Archive(Guid id)
+	{
+		if (store.Find(id) is not { } note)
+			return null;
+		var archived = note with { Archived = true };
+		store.Save(archived);
+		return archived;
+	}
+
+	public Note? Rename(Guid id, string title) => store.Find(id) is { } note ? Replace(id, note with { Title = title }) : null;
+
+	public void RemoveArchived()
+	{
+		foreach (var note in store.All().Where(n => n.Archived))
+			store.Remove(note.Id);
+	}
+}

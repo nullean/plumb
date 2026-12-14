@@ -1,0 +1,184 @@
+name: CI
+
+# Pull requests and pushes to main build, test, pack and validate. Publishing the release-drafter draft (web UI, phone
+# or `mise run release publish`) creates the tag and fires `release: published`: the release runs no tests of its own,
+# it waits for main's run on the released commit to have passed (main-green), then publishes every package to
+# nuget.org. nuget.org's trusted publishing policy names this file, so the release has to run from it. Pushing a tag on its own publishes nothing. See RELEASING.md.
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  release:
+    types: [published]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'release' }}
+
+permissions:
+  contents: read
+
+jobs:
+  # The release does not rebuild or retest: main-green requires main's full run on the released commit to have passed.
+  build:
+    if: github.event_name != 'release'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - run: git fetch --prune --tags
+        shell: bash
+
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          cache: false # this workflow publishes what these jobs build; never restore a cache a PR could have written
+        env:
+          MISE_JOBS: "1" # dotnet versions share one DOTNET_ROOT; installing them in parallel races
+
+      # build, every test project on every target framework, then pack and validate every package
+      - name: Build, test, pack
+        run: mise run ci
+
+  # The packages claim to be trim and AOT clean: publish an example app NativeAOT on each OS, run it and send it requests.
+  # macOS runners are scarce: pull requests run Linux and Windows, main adds macOS, and a release relies on main's run.
+  aot:
+    if: github.event_name != 'release'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: >-
+          ${{ fromJSON(github.event_name == 'push'
+            && '["ubuntu-latest", "macos-latest", "windows-latest"]'
+            || '["ubuntu-latest", "windows-latest"]') }}
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          cache: false # this workflow publishes what these jobs build; never restore a cache a PR could have written
+        env:
+          MISE_JOBS: "1" # dotnet versions share one DOTNET_ROOT; installing them in parallel races
+
+      - name: Publish and exercise the example app NativeAOT
+        run: dotnet run --project build/scripts -- aot
+
+  # A release publishes only a commit main proved: it waits (up to an hour) for main's ci.yml push run on the released
+  # commit, and fails unless that run, macOS included, succeeded.
+  main-green:
+    if: github.event_name == 'release'
+    name: main is green
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    permissions:
+      actions: read # read main's ci.yml runs
+    steps:
+      - uses: nullean/.github/actions/require-green-main@0fb15f4b8fa934bf33af71b9127816f94ab7380a # v1.6.2
+
+  release:
+    if: github.event_name == 'release'
+    needs: main-green
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # no `environment:` here: the trusted publishing policy for this repository names none, and a job in one would not match it
+    permissions:
+      contents: write   # append the public API changes to the release notes
+      id-token: write   # NuGet trusted publishing: exchange the workflow's OIDC token for a short-lived key
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.release.tag_name }}
+          persist-credentials: false
+          fetch-depth: 0
+
+      - run: git fetch --prune --tags
+        shell: bash
+
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          cache: false # a release never restores a cache PR builds could have written
+        env:
+          MISE_JOBS: "1" # dotnet versions share one DOTNET_ROOT; installing them in parallel races
+
+      # main's build job tested this commit; pack it again here (MinVer gives the same version) and check the packages before anything is pushed
+      - name: Build, pack and validate
+        run: |
+          ./build.sh build -s
+          ./build.sh generatepackages -s
+          ./build.sh validatepackages -s
+
+      - name: Public API changes since the previous release
+        run: ./build.sh generateapichanges -s
+
+      # Trusted publishing: nuget.org trusts this repository's ci.yml, outside any environment (a policy
+      # owned by the nullean organization), so there is no long-lived API key to expire. The key it returns lasts an hour, so the
+      # login sits right before the push. NUGET_USER is the nuget.org profile name, set at the org level.
+      - name: Log in to nuget.org (trusted publishing)
+        id: nuget-login
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        with:
+          user: ${{ secrets.NUGET_USER }}
+
+      - name: Publish to nuget.org
+        env:
+          NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
+        run: dotnet nuget push '.artifacts/build-output/*.nupkg' -k "$NUGET_API_KEY" -s https://api.nuget.org/v3/index.json --skip-duplicate
+
+      # After the push, so the notes gain the API changes only once the packages are out. The notes themselves are the
+      # draft release-drafter kept from the merged pull requests; publishing it is what started this run. A re-run
+      # (--skip-duplicate above) appends nothing twice.
+      - name: Append the public API changes to the release notes
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          shopt -s nullglob
+          files=(.artifacts/build-output/breaking-changes-*.md)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "no public API changes to add"
+            exit 0
+          fi
+          notes=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body)
+          marker="<!-- public-api-changes -->"
+          case "$notes" in *"$marker"*) echo "already appended"; exit 0 ;; esac
+          {
+            printf '%s\n\n%s\n' "$notes" "$marker"
+            for f in "${files[@]}"; do printf '\n'; cat "$f"; printf '\n'; done
+          } > "$RUNNER_TEMP/notes.md"
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file "$RUNNER_TEMP/notes.md"
+
+  # Static analysis of these workflows (nullean/.github).
+  zizmor:
+    uses: nullean/.github/.github/workflows/zizmor.yml@0fb15f4b8fa934bf33af71b9127816f94ab7380a # v1.6.2
+    permissions:
+      contents: read
+
+  # Builds the documentation as the docs workflow deploys it, so a pull request that breaks the docs build fails here.
+  docs:
+    if: github.event_name != 'release'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The design-system layout is behind a feature flag, read from the environment only.
+      - name: Build documentation
+        uses: elastic/docs-builder@3872177c76cd5a65f8621d502abfcb2e2c054d85 # 1.87.0
+        env:
+          FEATURE_NAVIGATION_PREVIEW: true

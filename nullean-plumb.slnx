@@ -1,0 +1,26 @@
+<Solution>
+  <Folder Name="/build/">
+    <Project Path="build/scripts/scripts.fsproj" />
+  </Folder>
+  <Folder Name="/examples/">
+    <Project Path="examples/Jot.Domain/Jot.Domain.csproj" />
+    <Project Path="examples/Jot.Services/Jot.Services.csproj" />
+    <Project Path="examples/Jot.Web/Jot.Web.csproj" />
+  </Folder>
+  <Folder Name="/examples/Split/">
+    <Project Path="examples/Split/Jot.Split.Modules/Jot.Split.Modules.csproj" />
+    <Project Path="examples/Split/Jot.Split.Api/Jot.Split.Api.csproj" />
+    <Project Path="examples/Split/Jot.Split.Web/Jot.Split.Web.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/Nullean.Plumb/Nullean.Plumb.csproj" />
+    <Project Path="src/Nullean.Plumb.SourceGenerators/Nullean.Plumb.SourceGenerators.csproj" />
+    <Project Path="src/Nullean.Plumb.Html/Nullean.Plumb.Html.csproj" />
+    <Project Path="src/Nullean.Plumb.Html.SourceGenerators/Nullean.Plumb.Html.SourceGenerators.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Nullean.Plumb.Tests/Nullean.Plumb.Tests.csproj" />
+    <Project Path="tests/Nullean.Plumb.SourceGenerators.Tests/Nullean.Plumb.SourceGenerators.Tests.csproj" />
+    <Project Path="tests/Nullean.Plumb.Examples.Tests/Nullean.Plumb.Examples.Tests.csproj" />
+  </Folder>
+</Solution>

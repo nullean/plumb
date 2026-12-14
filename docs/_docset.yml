@@ -1,0 +1,10 @@
+project: 'Nullean.Plumb'
+max_toc_depth: 2
+
+subs:
+  product: "Nullean.Plumb"
+
+toc:
+  - file: index.md
+  - file: modules.md
+  - file: html.md

@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks></TargetFrameworks>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <Description>Writes a Nullean.Plumb.Html host's form readers, field descriptions and page lookup.</Description>
+    <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
+    <NoWarn>$(NoWarn);RS2008</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" />
+    <!-- how a module is found is one piece of code, so the two generators cannot disagree -->
+    <Compile Include="..\Nullean.Plumb.SourceGenerators\Discovery.cs" Link="Discovery.cs" />
+  </ItemGroup>
+</Project>

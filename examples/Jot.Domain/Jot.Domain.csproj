@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- the domain is records and their rules: no web reference of any kind -->
+  <ItemGroup>
+    <PackageReference Include="Nullean.Entities" />
+  </ItemGroup>
+</Project>

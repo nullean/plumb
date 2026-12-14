@@ -1,0 +1,77 @@
+using System.Net.Http.Headers;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Nullean.Plumb.Tests;
+
+[JsonSourceGenerationOptions(JsonSerializerDefaults.Web, UseStringEnumConverter = true)]
+[JsonSerializable(typeof(Widget))]
+[JsonSerializable(typeof(IReadOnlyList<Widget>))]
+internal sealed partial class TestJson : JsonSerializerContext;
+
+/// <summary>The modules of this assembly on a test server, as JSON, HTML or both.</summary>
+public sealed partial class Host(WebApplication app) : IAsyncDisposable
+{
+	public HttpClient Client { get; } = app.GetTestClient();
+
+	public WidgetService Widgets => app.Services.GetRequiredService<WidgetService>();
+
+	public static async Task<Host> Start(bool json = true, bool html = true, string prefix = "")
+	{
+		var builder = WebApplication.CreateBuilder();
+		builder.WebHost.UseTestServer();
+		builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.TypeInfoResolver = TestJson.Default);
+		builder.Services.AddSingleton<WidgetService>();
+		var modules = builder.Services.AddModules();
+		if (json)
+			_ = modules.AddJson();
+		if (html)
+			_ = modules.AddHtml();
+		var app = builder.Build();
+		app.MapModules(prefix).Traced("all");
+		await app.StartAsync();
+		return new Host(app);
+	}
+
+	public async Task<HttpResponseMessage> Send(
+		HttpMethod method,
+		string path,
+		string? accept = "application/json",
+		string? body = null,
+		string type = "application/json"
+	)
+	{
+		using var request = new HttpRequestMessage(method, path);
+		if (accept is not null)
+			request.Headers.Accept.ParseAdd(accept);
+		if (body is not null)
+			request.Content = new StringContent(body, MediaTypeHeaderValue.Parse(type));
+		return await Client.SendAsync(request);
+	}
+
+	/// <summary>Reads a form page as a browser would, then posts it with the token and cookie it was given.</summary>
+	public async Task<HttpResponseMessage> Post(string path, string from, params (string Name, string Value)[] fields)
+	{
+		using var page = await Client.GetAsync(from);
+		var cookie = page.Headers.GetValues("Set-Cookie").First().Split(';')[0];
+		var token = Token().Match(await page.Content.ReadAsStringAsync()).Groups[1].Value;
+		using var request = new HttpRequestMessage(HttpMethod.Post, path)
+		{
+			Content = new FormUrlEncodedContent([
+				new("__RequestVerificationToken", token),
+				.. fields.Select(f => new KeyValuePair<string, string>(f.Name, f.Value))
+			])
+		};
+		request.Headers.Add("Cookie", cookie);
+		return await Client.SendAsync(request);
+	}
+
+	[GeneratedRegex("name=\"__RequestVerificationToken\" value=\"([^\"]+)\"")]
+	private static partial Regex Token();
+
+	public async ValueTask DisposeAsync() => await app.DisposeAsync();
+}

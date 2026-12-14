@@ -1,0 +1,13 @@
+---
+navigation_title: Nullean.Plumb
+---
+
+# Nullean.Plumb
+
+Vertical slices for ASP.NET Core without the plumbing. A `.Domain` project holds records and their
+[Nullean.Entities](https://entities.nullean.net) rules, a `.Services` project holds plain services, and the web project says
+which method does what. {{product}} supplies routes, content negotiation, validation, problem details, forms and pages.
+It is trim and NativeAOT safe.
+
+- [Modules](modules.md): routes, operations, actions, validation
+- [HTML](html.md): default pages, your own pages, forms

@@ -1,0 +1,84 @@
+<Project>
+  <PropertyGroup>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <!-- A consumer on a stable SDK (docs-builder pins 10.0.300) cannot evaluate net11.0, and a solution-wide restore ignores the AdditionalProperties of a ProjectReference,
+         so the library falls back to net10.0 by itself when the SDK is older than 11. NulleanSingleTfm=true forces the same on a newer SDK. -->
+    <NulleanSdkMajor>$([System.Text.RegularExpressions.Regex]::Match('$(MSBuildBinPath)', 'sdk[\\/](\d+)\.').Groups[1].Value)</NulleanSdkMajor>
+    <TargetFrameworks Condition="'$(NulleanSingleTfm)' == 'true' Or ('$(NulleanSdkMajor)' != '' And $(NulleanSdkMajor) &lt; 11)">net10.0</TargetFrameworks>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <IsPackable>false</IsPackable>
+    <UseArtifactsOutput>true</UseArtifactsOutput>
+    <ArtifactsPath>$(MSBuildThisFileDirectory).artifacts</ArtifactsPath>
+    <SolutionRoot>$([MSBuild]::GetDirectoryNameOfFileAbove($(MSBuildThisFileDirectory), build.sh))</SolutionRoot>
+    <CheckEolTargetFramework>false</CheckEolTargetFramework>
+    <TestingPlatformDotnetTestSupport>true</TestingPlatformDotnetTestSupport>
+    <MinVerDefaultPreReleaseIdentifiers>canary.0</MinVerDefaultPreReleaseIdentifiers>
+    <MinVerMinimumMajorMinor>0.1</MinVerMinimumMajorMinor>
+  </PropertyGroup>
+
+  <!-- src/ projects: packable, documented, signed -->
+  <PropertyGroup Condition="$(MSBuildProjectDirectory.Replace('\','/').Contains('/src/'))">
+    <IsPackable>true</IsPackable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <!-- both packages are trim/AOT clean: the analyzers run on every build, and `./build.sh aot` publishes an example NativeAOT -->
+    <IsAotCompatible>true</IsAotCompatible>
+    <SignAssembly>true</SignAssembly>
+    <AssemblyOriginatorKeyFile>$(MSBuildThisFileDirectory)build/keys/keypair.snk</AssemblyOriginatorKeyFile>
+    <Authors>Nullean and contributors</Authors>
+    <Copyright>Nullean</Copyright>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/nullean/plumb</PackageProjectUrl>
+    <PackageReleaseNotes>https://github.com/nullean/plumb/releases</PackageReleaseNotes>
+    <RepositoryUrl>https://github.com/nullean/plumb</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <PackageIcon>nuget-icon.png</PackageIcon>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <!-- Symbols travel inside the dll (no separate snupkg to publish). SourceLink itself is built into the SDK; EmbedUntrackedSources adds what it cannot reach:
+         files generated at build time (GeneratedRegex) are not in git, so their text is embedded and a debugger can step into them. -->
+    <DebugType>embedded</DebugType>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <!-- Checks each package's target frameworks expose compatible APIs. Add PackageValidationBaselineVersion (the last release) to also fail on unlabelled API breaks. -->
+    <EnablePackageValidation>true</EnablePackageValidation>
+  </PropertyGroup>
+
+  <!-- A CI build records repository-relative paths, so a package built on a runner does not carry its checkout path. -->
+  <PropertyGroup Condition="'$(GITHUB_ACTIONS)' == 'true'">
+    <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
+  </PropertyGroup>
+
+  <!-- PackageIcon/PackageReadmeFile above only name the files; NuGet still needs them (and any skill) added to the
+       package explicitly. Each package
+       gets its own README.md living next to its .csproj, not the repo-wide one. -->
+  <ItemGroup Condition="$(MSBuildProjectDirectory.Replace('\','/').Contains('/src/'))">
+    <None Include="$(MSBuildProjectDirectory)/README.md" Pack="true" PackagePath="README.md" />
+    <None Include="$(MSBuildThisFileDirectory)nuget-icon.png" Pack="true" PackagePath="nuget-icon.png" />
+    <!-- The package's agent skill (https://devblogs.microsoft.com/dotnet/delivering-skills-in-nuget-packages/): skills/<name>/SKILL.md, written from the code. -->
+    <None Include="$(MSBuildProjectDirectory)/skills/**/*" Pack="true" PackagePath="skills/" Visible="false" />
+  </ItemGroup>
+
+  <!-- the generators live under src/ but run inside the compiler, and ship inside the packages -->
+  <PropertyGroup Condition="$(MSBuildProjectName.EndsWith('.SourceGenerators'))">
+    <IsAotCompatible>false</IsAotCompatible>
+  </PropertyGroup>
+
+  <!-- tests/ projects -->
+  <PropertyGroup Condition="$(MSBuildProjectDirectory.Replace('\','/').Contains('/tests/'))">
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <IsTestProject>true</IsTestProject>
+    <IsPackable>false</IsPackable>
+    <NoWarn>$(NoWarn);EnableGenerateDocumentationFile</NoWarn>
+  </PropertyGroup>
+
+  <!-- examples/ projects. TreatWarningsAsErrors stays true (inherited from the root
+       PropertyGroup) on purpose: example code is real code, held to the same bar. -->
+  <PropertyGroup Condition="$(MSBuildProjectDirectory.Replace('\','/').Contains('/examples/'))">
+    <IsPackable>false</IsPackable>
+    <NoWarn>$(NoWarn);EnableGenerateDocumentationFile</NoWarn>
+  </PropertyGroup>
+</Project>

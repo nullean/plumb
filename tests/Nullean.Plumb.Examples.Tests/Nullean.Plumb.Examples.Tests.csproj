@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The example apps from the outside, started by their own Program.cs: the cases skel's Notes tests had, plus the split hosts. -->
+  <PropertyGroup>
+    <!-- the example hosts are net11.0 only -->
+    <TargetFrameworks>net11.0</TargetFrameworks>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="TUnit" />
+    <PackageReference Include="AwesomeAssertions" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <ProjectReference Include="../../examples/Jot.Web/Jot.Web.csproj" />
+    <ProjectReference Include="../../examples/Split/Jot.Split.Api/Jot.Split.Api.csproj" />
+    <ProjectReference Include="../../examples/Split/Jot.Split.Web/Jot.Split.Web.csproj" />
+  </ItemGroup>
+</Project>
