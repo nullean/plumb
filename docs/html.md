@@ -23,7 +23,7 @@ Add `ListPage.cshtml`, `ShowPage.cshtml` or `FormPage.cshtml` in the folder name
 `Notes/`), and `Common/Layout.cshtml` for the page around them. Each page is a fragment; the layout wraps it unless
 htmx asked for a part of the page.
 
-```cshtml
+```html
 @inherits Slice<FormModel<Note>>
 <main>
 	@using (var f = BeginForm(Model.Form))
@@ -36,7 +36,7 @@ htmx asked for a part of the page.
 </main>
 ```
 
-```cshtml
+```html
 @inherits RazorSlice<Page>
 <!DOCTYPE html>
 <html lang="en"><head><title>@Model.Title</title></head><body>@await RenderPartialAsync(Model.Body)</body></html>
@@ -44,7 +44,7 @@ htmx asked for a part of the page.
 
 `_ViewImports.cshtml` needs these two lines, or the app does not compile:
 
-```cshtml
+```html
 @removeTagHelper *, Microsoft.AspNetCore.Mvc.Razor
 @removeTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
 ```
