@@ -78,7 +78,19 @@ Keys are scoped to the user; anonymous callers share one scope, so their keys sh
 a 4xx, a 5xx or an exception releases the key and the retry runs. A keyed request is not cancelled when its client goes
 away, so that the retry finds the answer. Uploads and replaced operations do not honour keys.
 
-`ClaimAsync` must be atomic, and expiry is the store's: that includes a claim whose process died before it finished.
+Cookies are not stored, so a replay sets none.
+
+`IIdempotencyStore` has three methods:
+
+| Method | Does |
+|---|---|
+| `ClaimAsync(key, fingerprint)` | takes the key and returns null, or returns the entry that already holds it |
+| `CompleteAsync(key, entry)` | keeps the answer |
+| `ReleaseAsync(key)` | gives the key up, so the next request with it runs |
+
+`ClaimAsync` must be one atomic step, or two requests that arrive together both run. Expiry is the store's, claims
+included: a process that dies mid-request leaves its key claimed. The OpenAPI document does not describe the header or
+these answers.
 
 ## State machines
 
