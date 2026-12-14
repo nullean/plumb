@@ -32,7 +32,10 @@ public class VariantPageTests
 	public async Task A_page_of_your_own_lays_each_type_out_and_posts_the_same_form()
 	{
 		await using var host = await Host.Start();
-		host.Views.Add(host.Views.Find<Drawing>()! with { FormPage = model => new DrawingPage { Model = model } });
+		host.Views.Add(host.Views.Find<Drawing>()! with
+		{
+			FormPage = (model, _) => ValueTask.FromResult(new PageView(new DrawingPage { Model = model }, model))
+		});
 
 		using var page = await host.Send(HttpMethod.Get, "/drawings/1/edit", "text/html");
 		var form = await page.Content.ReadAsStringAsync();
