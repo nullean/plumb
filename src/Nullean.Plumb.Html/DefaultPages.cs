@@ -69,6 +69,7 @@ internal static class DefaultPages
 		{ });
 		return page
 			.AppendHtml(Markup.DefaultSubmit)
+			.AppendHtml(Markup.Version(model.Form.Target.Version))
 			.AppendHtml(scope.Fields())
 			.AppendHtml(scope.Errors())
 			.AppendHtml("<p>")
@@ -79,7 +80,10 @@ internal static class DefaultPages
 	public static IHtmlContent Confirm(string name, FormTarget target, CsrfToken csrf) =>
 		new HtmlContentBuilder()
 			.AppendHtml($"<main id=\"main\"><h1>Delete {Markup.Encode(name)}?</h1><p>This cannot be undone.</p><div class=\"actions\">")
-			.AppendHtml(Markup.Button(csrf, target.Action, "Delete", "btn btn-danger"))
+			.AppendHtml(Markup.OpenForm(csrf, target.Action, "inline"))
+			.AppendHtml(Markup.Version(target.Version))
+			.AppendHtml(Markup.Submit("Delete", "btn btn-danger"))
+			.AppendHtml("</form>")
 			.AppendHtml($"<a href=\"{Markup.Encode(target.Cancel)}\">Cancel</a></div></main>");
 
 	public static IHtmlContent Problem(string title, IEnumerable<string> details, string back) =>

@@ -125,7 +125,9 @@ internal sealed class JsonRepresentation : IRepresentation
 			case Reply<T>.Changed changed:
 				return Value(context, changed.Value, Options(context).GetTypeInfo(changed.Value.GetType()), StatusCodes.Status200OK, changed.Notices);
 			case Reply<T>.Rejected rejected:
-				return Problems.WriteAsync(context, Problems.Validation(Keys(context, rejected.Violations)));
+				var problem = Problems.Validation(Keys(context, rejected.Violations));
+				problem.Status = Problems.Status(rejected.Violations, StatusCodes.Status400BadRequest);
+				return Problems.WriteAsync(context, problem);
 			case Reply<T>.Failed failed:
 				return Problems.WriteAsync(context, failed.Problem);
 			default:

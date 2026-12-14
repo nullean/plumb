@@ -29,4 +29,5 @@ public sealed class ModuleEndpoint(Type module, string basePath, ModuleOperation
 	public Type Module { get; } = module;
 	public string BasePath { get; } = basePath;
 	public ModuleOperations Operations { get; } = operations;
+	internal Dictionary<string, OperationGuard> Guards { get; init; } = [];
 }

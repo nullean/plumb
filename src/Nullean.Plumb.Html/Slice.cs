@@ -10,6 +10,7 @@ public abstract class Slice<TModel> : RazorSlice<TModel>
 	{
 		WriteHtml(Markup.OpenForm(form.Csrf, form.Action, css));
 		WriteHtml(Markup.DefaultSubmit);
+		WriteHtml(Markup.Version(form.Target.Version));
 		return new FormScope<T>(form, content => WriteHtml(content), () => WriteLiteral("</form>"));
 	}
 }

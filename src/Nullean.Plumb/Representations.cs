@@ -4,7 +4,11 @@ using Microsoft.AspNetCore.Mvc;
 namespace Nullean.Plumb;
 
 /// <summary>Where a form posts to and what it is for, so a rejected value can be shown in the form it came from.</summary>
-public sealed record FormTarget(string Action, string Cancel, bool IsNew);
+public sealed record FormTarget(string Action, string Cancel, bool IsNew)
+{
+	/// <summary>The version the form was filled from, sent back with it in a hidden field.</summary>
+	public string? Version { get; init; }
+}
 
 /// <summary>What happened, before anyone decides how to say it.</summary>
 public abstract record Reply<T> where T : class

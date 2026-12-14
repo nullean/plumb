@@ -45,14 +45,20 @@ internal sealed class HtmlRepresentation(HtmlViews views) : IRepresentation
 				items.Add(item);
 			reply = new Reply<T>.Listed(items);
 		}
-		await Write(context, reply).ConfigureAwait(false);
+		// only a page with buttons needs to know who may press them
+		var operations = reply switch
+		{
+			Reply<T>.Listed => await Permissions.For(context, null).ConfigureAwait(false),
+			Reply<T>.Shown shown => await Permissions.For(context, shown.Item).ConfigureAwait(false),
+			_ => new ModuleOperations(false, false, false, [], [])
+		};
+		await Write(context, reply, operations).ConfigureAwait(false);
 	}
 
-	private Task Write<T>(HttpContext context, Reply<T> reply) where T : class
+	private Task Write<T>(HttpContext context, Reply<T> reply, ModuleOperations operations) where T : class
 	{
 		var module = context.GetEndpoint()?.Metadata.GetMetadata<ModuleEndpoint>();
 		var path = context.Request.PathBase + (module?.BasePath ?? "");
-		var operations = module?.Operations ?? new ModuleOperations(false, false, false, [], []);
 		var view = views.Find<T>();
 
 		switch (reply)
@@ -69,6 +75,7 @@ internal sealed class HtmlRepresentation(HtmlViews views) : IRepresentation
 				{
 					var model = new ListModel<T>(listed.Items, CsrfToken.For(context))
 					{
+						Allowed = operations,
 						NextPage = listed.Next is { } next ? NextPage(context.Request, next) : null
 					};
 					var slice = view.ListPage?.Invoke(model) ?? new HtmlSlice(DefaultPages.List(view, model, operations, path));
@@ -76,7 +83,7 @@ internal sealed class HtmlRepresentation(HtmlViews views) : IRepresentation
 				}
 			case Reply<T>.Shown shown when view is not null:
 				{
-					var model = new ShowModel<T>(shown.Item, CsrfToken.For(context));
+					var model = new ShowModel<T>(shown.Item, CsrfToken.For(context)) { Allowed = operations };
 					var slice = view.ShowPage?.Invoke(model) ?? new HtmlSlice(DefaultPages.Show(view, model, operations, path));
 					return Render(context, view.Title, slice, StatusCodes.Status200OK);
 				}
@@ -89,12 +96,19 @@ internal sealed class HtmlRepresentation(HtmlViews views) : IRepresentation
 					return Render(context, view.Title, slice, StatusCodes.Status200OK);
 				}
 			case Reply<T>.Rejected { Target: { } target, Attempted: { } attempted } rejected when view is not null:
-				return Form(context, view, attempted, target, rejected.Violations, StatusCodes.Status422UnprocessableEntity);
+				return Form(
+					context,
+					view,
+					attempted,
+					target,
+					rejected.Violations,
+					Problems.Status(rejected.Violations, StatusCodes.Status422UnprocessableEntity)
+				);
 			case Reply<T>.Rejected rejected:
 				{
 					var messages = rejected.Violations.Where(v => v.Severity == Severity.Error).Select(v => v.Message);
 					var page = DefaultPages.Problem("That could not be done.", messages, rejected.Target?.Cancel ?? path);
-					return Render(context, "Not done", new HtmlSlice(page), StatusCodes.Status422UnprocessableEntity);
+					return Render(context, "Not done", new HtmlSlice(page), Problems.Status(rejected.Violations, StatusCodes.Status422UnprocessableEntity));
 				}
 			case Reply<T>.Failed failed:
 				{

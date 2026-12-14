@@ -15,7 +15,7 @@ public sealed class NotesModule : Module<Note, Guid, NoteService>
 		f.Update.Use((notes, id, note) => notes.Replace(id, note));
 		f.Delete.Use((notes, id) => notes.Remove(id));
 
-		f.Action("archive").Use((notes, id) => notes.Archive(id));
+		f.Action("archive").When(note => !note.Archived).Use((notes, id) => notes.Archive(id));
 		f.Action<Rename>("rename").Use((notes, id, input) => notes.Rename(id, input.Title));
 		f.CollectionAction("remove-archived").Use(notes => notes.RemoveArchived());
 

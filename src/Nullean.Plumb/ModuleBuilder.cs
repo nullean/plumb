@@ -16,24 +16,34 @@ public sealed class ModuleBuilder<T, TId, TService> where T : class where TId : 
 
 	public UpdateOperation<T, TId, TService> Update { get; } = new();
 
-	public DeleteOperation<TId, TService> Delete { get; } = new();
+	public DeleteOperation<T, TId, TService> Delete { get; } = new();
+
+	internal Func<T, string>? VersionOf { get; private set; }
+
+	/// <summary>
+	/// What changes every time the item does. Show answers it as an ETag, and update and delete must send it back (<c>If-Match</c>, or the
+	/// hidden field of a form): 412 when the item has changed since, 428 when nothing was sent. The service is given it as
+	/// <see cref="RequestContext.ExpectedVersion"/> and has to compare and write in one step; refusing with <see cref="Problems.Conflict"/> is a 409.
+	/// </summary>
+	public void Version<TVersion>(Func<T, TVersion> select) where TVersion : notnull =>
+		VersionOf = item => Convert.ToString(select(item), System.Globalization.CultureInfo.InvariantCulture) ?? "";
 
 	internal List<ActionOperation<TId, TService>> Actions { get; } = [];
 	internal List<Action<IEndpointRouteBuilder>> CustomRoutes { get; } = [];
 	internal List<Action<RouteGroupBuilder>> GroupConventions { get; } = [];
 
 	/// <summary><c>POST /{route}/{id}/{name}</c>. The name must be a literal: the generator reads it to write the typed route.</summary>
-	public ItemAction<TId, TService> Action(string name)
+	public ItemAction<T, TId, TService> Action(string name)
 	{
-		var action = new ItemAction<TId, TService>(name);
+		var action = new ItemAction<T, TId, TService>(name);
 		Actions.Add(action);
 		return action;
 	}
 
 	/// <summary><c>POST /{route}/{id}/{name}</c> with a typed body, validated against <typeparamref name="TInput"/>'s constraints.</summary>
-	public InputAction<TInput, TId, TService> Action<TInput>(string name) where TInput : class
+	public InputAction<T, TInput, TId, TService> Action<TInput>(string name) where TInput : class
 	{
-		var action = new InputAction<TInput, TId, TService>(name);
+		var action = new InputAction<T, TInput, TId, TService>(name);
 		Actions.Add(action);
 		return action;
 	}
