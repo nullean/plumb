@@ -14,6 +14,8 @@ namespace Nullean.Plumb.Tests;
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, UseStringEnumConverter = true)]
 [JsonSerializable(typeof(Widget))]
+[JsonSerializable(typeof(Draft))]
+[JsonSerializable(typeof(Retitle))]
 [JsonSerializable(typeof(Account))]
 [JsonSerializable(typeof(IReadOnlyList<Account>))]
 [JsonSerializable(typeof(Signup))]
@@ -80,6 +82,8 @@ public sealed partial class Host(WebApplication app) : IAsyncDisposable
 
 	public AccountStore Accounts => app.Services.GetRequiredService<AccountStore>();
 
+	public DraftStore Drafts => app.Services.GetRequiredService<DraftStore>();
+
 	public BookStore Books => app.Services.GetRequiredService<BookStore>();
 
 	public MemoStore Memos => app.Services.GetRequiredService<MemoStore>();
@@ -100,6 +104,7 @@ public sealed partial class Host(WebApplication app) : IAsyncDisposable
 		builder.Services.AddSingleton<MeetingStore>();
 		builder.Services.AddSingleton<SignupStore>();
 		builder.Services.AddSingleton<AccountStore>();
+		builder.Services.AddSingleton<DraftStore>();
 #if NET11_0_OR_GREATER
 		builder.Services.AddSingleton<WalletStore>();
 #endif
@@ -130,7 +135,8 @@ public sealed partial class Host(WebApplication app) : IAsyncDisposable
 		string upstream = "http://127.0.0.1:1",
 		string? also = null,
 		IHeadContent? head = null,
-		bool idempotency = true
+		bool idempotency = true,
+		bool validate = false
 	)
 	{
 		var builder = WebApplication.CreateBuilder();
@@ -142,6 +148,8 @@ public sealed partial class Host(WebApplication app) : IAsyncDisposable
 			_ = modules.AddJson();
 		if (html)
 			_ = modules.AddHtml();
+		if (validate)
+			_ = modules.AddValidateRoutes();
 		if (head is not null)
 			builder.Services.AddSingleton(head);
 		var app = builder.Build();

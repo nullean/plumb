@@ -285,6 +285,36 @@ refuse with a violation whose `ConstraintId` is `"conflict"`, which is answered 
 
 A delete can refuse with reasons too: `f.Delete.UseResult(...)`.
 
+## Validate routes
+
+A client can ask whether a write would be accepted, without making it:
+
+```csharp
+builder.Services.AddModules().AddJson().AddValidateRoutes();
+```
+
+| Write | Ask at |
+| --- | --- |
+| `POST /notes` | `POST /notes/_validate` |
+| `PUT /notes/{id}` | `POST /notes/{id}/_validate` |
+| `POST /notes/{id}/rename` | `POST /notes/{id}/rename/_validate` |
+
+```bash
+curl -i localhost:5000/notes/_validate -H 'Content-Type: application/json' -d '{"title":""}'
+```
+
+A value that would be accepted is a 204. A refusal is the answer the write would give, with the same problem details.
+
+The body is read as the write reads it, and the rules of the type are checked, the ones about a change included. The
+route takes the same authorization, `When`, antiforgery and route conventions as the write. It takes no `If-Match` and no
+`Idempotency-Key`.
+
+The service's write is never called, so **a rule the service checks itself is not asked**: a unique name the store
+enforces still shows only on the write.
+
+An operation replaced with `Replace` has no validate route. The routes are not in the OpenAPI document or the generated
+client.
+
 ## Lists
 
 `Query<T>()` reads the query string into a record, by property name and whatever the casing. It fills strings, numbers,

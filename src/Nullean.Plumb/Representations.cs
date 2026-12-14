@@ -44,6 +44,12 @@ public abstract record Reply<T> where T : class
 
 	public sealed record Rejected(IReadOnlyList<Violation> Violations, T? Attempted, FormTarget? Target) : Reply<T>;
 
+	/// <summary>
+	/// What a validate route says of a value: it was read and checked, and nothing was written. It would be accepted when
+	/// <see cref="Violations"/> holds no error.
+	/// </summary>
+	public sealed record Checked(T Value, IReadOnlyList<Violation> Violations) : Reply<T>;
+
 	/// <summary>Anything else that is not a success: 404, a body that cannot be read, a missing antiforgery token.</summary>
 	public sealed record Failed(ProblemDetails Problem) : Reply<T>;
 }

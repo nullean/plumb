@@ -76,6 +76,16 @@ public sealed class PlumbBuilder
 		return this;
 	}
 
+	/// <summary>
+	/// A dry run next to every write that takes a body: <c>POST /notes/_validate</c>, <c>POST /notes/{id}/_validate</c> and
+	/// <c>POST /notes/{id}/{action}/_validate</c>. The body is read, checked and answered for as the write would be, and no write is made.
+	/// </summary>
+	public PlumbBuilder AddValidateRoutes()
+	{
+		_options.ValidateRoutes = true;
+		return this;
+	}
+
 	/// <summary>Conventions this host adds to one module, on top of what the module declares.</summary>
 	public PlumbBuilder Group<TModule>(Action<RouteGroupBuilder> configure)
 	{
@@ -86,5 +96,7 @@ public sealed class PlumbBuilder
 
 internal sealed class PlumbOptions
 {
+	public bool ValidateRoutes { get; set; }
+
 	public List<(Type Module, Action<RouteGroupBuilder> Configure)> Groups { get; } = [];
 }
