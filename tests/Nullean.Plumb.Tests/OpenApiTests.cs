@@ -104,6 +104,7 @@ public class OpenApiTests
 		var wrapper = Component(document, "NoticedOfWidget");
 		wrapper.GetProperty("required").EnumerateArray().Select(p => p.GetString()).Should().BeEquivalentTo("value", "notices");
 		Ref(wrapper.GetProperty("properties").GetProperty("value")).Should().Be("Widget");
+		wrapper.GetProperty("properties").GetProperty("notices").GetProperty("type").GetString().Should().Be("array");
 		Component(document, "Notice").GetProperty("properties").EnumerateObject().Select(p => p.Name)
 			.Should()
 			.BeEquivalentTo("member", "constraintId", "severity", "message");
@@ -123,7 +124,9 @@ public class OpenApiTests
 		Ref(Schema(list, "200")).Should().Be("PagedOfBook");
 		var page = Component(document, "PagedOfBook").GetProperty("properties");
 		page.EnumerateObject().Select(p => p.Name).Should().BeEquivalentTo("items", "next");
+		page.GetProperty("items").GetProperty("type").GetString().Should().Be("array");
 		Ref(page.GetProperty("items").GetProperty("items")).Should().Be("Book");
+		page.GetProperty("next").GetProperty("type").EnumerateArray().Select(t => t.GetString()).Should().BeEquivalentTo("null", "string");
 		var query = list.GetProperty("parameters").EnumerateArray().ToDictionary(p => p.GetProperty("name").GetString()!);
 		query.Keys.Should().BeEquivalentTo("q", "size", "cursor", "colour", "tag", "shelf");
 		query.Values.Should().OnlyContain(p => p.GetProperty("in").GetString() == "query" && !p.EnumerateObject().Any(m => m.Name == "required"));
@@ -161,6 +164,7 @@ public class OpenApiTests
 	[Arguments("Origin", "https://evil.example")]
 	[Arguments("Origin", "null")]
 	[Arguments("Sec-Fetch-Site", "cross-site")]
+	[Arguments("Sec-Fetch-Site", "same-site")]
 	public async Task A_page_needs_the_token_even_without_a_body(string header, string value)
 	{
 		await using var host = await Host.Start();
@@ -172,11 +176,30 @@ public class OpenApiTests
 		response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
 	}
 
+	// what a script on the app's own page sends, as a generated TypeScript client does
 	[Test]
-	public async Task A_body_with_no_content_type_still_needs_the_token()
+	public async Task The_apps_own_page_posts_without_a_body_and_without_a_token()
+	{
+		await using var host = await Host.Start();
+		using var request = new HttpRequestMessage(HttpMethod.Post, "/widgets/1/touch");
+		request.Headers.Add("Origin", "http://localhost");
+		request.Headers.Add("Sec-Fetch-Site", "same-origin");
+		request.Headers.Accept.ParseAdd("application/json");
+
+		using var response = await host.Client.SendAsync(request);
+
+		response.StatusCode.Should().Be(HttpStatusCode.NoContent);
+	}
+
+	[Test]
+	[Arguments(false)]
+	[Arguments(true)]
+	public async Task A_body_with_no_content_type_still_needs_the_token(bool sameOrigin)
 	{
 		await using var host = await Host.Start();
 		using var request = new HttpRequestMessage(HttpMethod.Post, "/widgets/1/touch") { Content = new ByteArrayContent("x"u8.ToArray()) };
+		if (sameOrigin)
+			request.Headers.Add("Sec-Fetch-Site", "same-origin");
 
 		using var response = await host.Client.SendAsync(request);
 
