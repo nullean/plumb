@@ -10,6 +10,16 @@ updates:
     groups:
       nuget:
         patterns: ["*"]
+  - package-ecosystem: npm
+    directory: /examples/Split/Jot.Split.Api/frontend
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    labels: [dependencies]
+    groups:
+      npm:
+        patterns: ["*"]
   - package-ecosystem: github-actions
     directory: /
     schedule:

@@ -1,0 +1,4 @@
+<Project>
+  <!-- the outer build of a multi-targeted project is where the frontend is built, so it needs the targets too -->
+  <Import Project="$(MSBuildThisFileDirectory)../build/Nullean.Plumb.Assets.targets" />
+</Project>

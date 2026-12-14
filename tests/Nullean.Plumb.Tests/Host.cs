@@ -37,10 +37,9 @@ public sealed partial class Host(WebApplication app) : IAsyncDisposable
 
 	public AssetStore Assets => app.Services.GetRequiredService<AssetStore>();
 
-	public static async Task<Host> Start(bool json = true, bool html = true, string prefix = "", string upstream = "http://127.0.0.1:1")
+	/// <summary>Everything the modules of this assembly take, for a test that builds its own app.</summary>
+	public static void Services(WebApplicationBuilder builder, string upstream = "http://127.0.0.1:1")
 	{
-		var builder = WebApplication.CreateBuilder();
-		builder.WebHost.UseTestServer();
 		builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.TypeInfoResolver = TestJson.Default);
 		builder.Services.AddSingleton<WidgetService>();
 		builder.Services.AddSingleton<OrderStore>();
@@ -51,6 +50,13 @@ public sealed partial class Host(WebApplication app) : IAsyncDisposable
 		builder.Services.AddSingleton(new Upstream { Url = upstream });
 		builder.Services.AddAuthentication("header").AddScheme<AuthenticationSchemeOptions, HeaderSignIn>("header", null);
 		builder.Services.AddAuthorization();
+	}
+
+	public static async Task<Host> Start(bool json = true, bool html = true, string prefix = "", string upstream = "http://127.0.0.1:1")
+	{
+		var builder = WebApplication.CreateBuilder();
+		builder.WebHost.UseTestServer();
+		Services(builder, upstream);
 		var modules = builder.Services.AddModules();
 		if (json)
 			_ = modules.AddJson();

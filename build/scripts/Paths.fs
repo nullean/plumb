@@ -29,7 +29,8 @@ let Output = DirectoryInfo(Path.Combine(Root.FullName, ".artifacts", "build-outp
 let mapProjectToNuget =
     [ "Nullean.Plumb"
       "Nullean.Plumb.Html"
-      "Nullean.Plumb.Proxy" ]
+      "Nullean.Plumb.Proxy"
+      "Nullean.Plumb.Assets" ]
     |> List.fold (fun (m: Map<string, string>) name -> m.Add(name, name)) Map.empty<string, string>
 
 let buildOnlyPackages = Set.empty<string>

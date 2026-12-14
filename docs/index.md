@@ -11,3 +11,4 @@ It is trim and NativeAOT safe.
 
 - [Modules](modules.md): routes, operations, actions, validation
 - [HTML](html.md): default pages, your own pages, forms
+- [Frontend assets](assets.md): a Vite or other frontend build inside the assembly

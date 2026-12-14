@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using Jot.Domain;
 using Jot.Services;
 using Jot.Split.Api;
+using Nullean.Plumb.Assets;
 
 var builder = WebApplication.CreateSlimBuilder(args);
 
@@ -12,12 +13,14 @@ builder.Services.AddOpenApi();
 // the store takes an id source, and what a singleton takes has to be a singleton too
 builder.Services.AddSingleton<IIdSource, RandomIdSource>();
 builder.Services.AddSingleton<INoteStore, InMemoryNoteStore>();
-builder.Services.AddModules().AddJson();
+builder.Services.AddModules().AddJson().AddAssets();
 
 var app = builder.Build();
 
+app.UseAssets(); // the files of frontend/dist, out of this assembly
 app.MapModules("/api");
 app.MapOpenApi();
+app.MapSpa(); // index.html for the routes the browser owns
 
 app.Run();
 

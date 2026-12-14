@@ -7,8 +7,17 @@
     <PackageReference Include="Microsoft.AspNetCore.TestHost" />
     <ProjectReference Include="../../src/Nullean.Plumb.Html/Nullean.Plumb.Html.csproj" />
     <ProjectReference Include="../../src/Nullean.Plumb.Proxy/Nullean.Plumb.Proxy.csproj" />
+    <ProjectReference Include="../../src/Nullean.Plumb.Assets/Nullean.Plumb.Assets.csproj" />
     <PackageReference Include="Nullean.Entities" />
     <ProjectReference Include="../../src/Nullean.Plumb.SourceGenerators/Nullean.Plumb.SourceGenerators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../../src/Nullean.Plumb.Html.SourceGenerators/Nullean.Plumb.Html.SourceGenerators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+  <!-- a built frontend, embedded the way the package's targets embed one, so no test needs Node -->
+  <ItemGroup>
+    <EmbeddedResource Include="Frontend/**/*" LogicalName="plumb-assets/%(RecursiveDir)%(Filename)%(Extension)" WithCulture="false" />
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>Nullean.Plumb.FrontendBuilt</_Parameter1>
+      <_Parameter2>2026-01-02T03:04:05Z</_Parameter2>
+    </AssemblyAttribute>
   </ItemGroup>
 </Project>

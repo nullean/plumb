@@ -32,6 +32,10 @@ build/output/
 build/cli-staging/
 tests/artifacts/
 
+# Frontend builds
+node_modules/
+examples/**/dist/
+
 # NuGet
 *.nupkg
 *.snupkg

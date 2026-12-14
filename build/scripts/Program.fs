@@ -13,7 +13,7 @@ type Target =
     | Build
     /// runs build then tests
     | Test
-    /// publishes examples/Jot.Web NativeAOT (trim/AOT warnings are errors), starts it and sends it requests
+    /// publishes examples/Jot.Web and examples/Split/Jot.Split.Api NativeAOT (trim/AOT warnings are errors), starts it and sends it requests
     | Aot
     /// builds and packs the NuGet packages
     | Pack
@@ -64,12 +64,14 @@ let main argv =
                       sh $"dotnet run --project {project} -c Release --framework {framework}" }
         | Aot -> target [Build] {
               sh $"dotnet publish examples/Jot.Web -c Release -f net11.0"
-              let binary =
+              sh $"dotnet publish examples/Split/Jot.Split.Api -c Release -f net11.0"
+              let binary (name: string) =
                   Path.Combine(
-                      Paths.Root.FullName, ".artifacts", "publish", "Jot.Web", "release_net11.0",
-                      if OperatingSystem.IsWindows() then "Jot.Web.exe" else "Jot.Web")
-              // anything the native binary gets wrong fails the target
-              AotSmoke.run binary }
+                      Paths.Root.FullName, ".artifacts", "publish", name, "release_net11.0",
+                      if OperatingSystem.IsWindows() then name + ".exe" else name)
+              // anything a native binary gets wrong fails the target
+              AotSmoke.run (binary "Jot.Web")
+              AotSmoke.runSpa (binary "Jot.Split.Api") }
         | Docs -> target [] {
               // Builds docs/ the way the workflow does and serves the result.
               Documentation.build ()
@@ -103,13 +105,18 @@ let main argv =
               if not missing.IsEmpty then failwithf "These packages were not packed: %s" (String.concat ", " missing)
               // each package carries its source generator as an analyzer; without it the package restores and builds, and then AddModules()
               // or AddHtml() does not exist for whoever installs it. The validator does not look at what else a package holds, so check here.
+              // Nullean.Plumb.Assets has no generator: it carries the targets that build and embed a frontend, lost the same quiet way
               for name in expected |> List.filter (fun n -> n <> "Nullean.Plumb.Proxy") do
                   // "Nullean.Plumb.0.1.0" and not "Nullean.Plumb.Html.0.1.0"
                   let path = packages |> Array.find (packedAs name)
                   use zip = Compression.ZipFile.OpenRead path
-                  let generator = $"analyzers/dotnet/cs/{name}.SourceGenerators.dll"
-                  if not (zip.Entries |> Seq.exists (fun e -> e.FullName = generator)) then
-                      failwithf "%s does not contain %s" (Path.GetFileName path) generator
+                  let required =
+                      if name = "Nullean.Plumb.Assets" then
+                          [ $"build/{name}.targets"; $"buildMultiTargeting/{name}.targets" ]
+                      else [ $"analyzers/dotnet/cs/{name}.SourceGenerators.dll" ]
+                  for file in required do
+                      if not (zip.Entries |> Seq.exists (fun e -> e.FullName = file)) then
+                          failwithf "%s does not contain %s" (Path.GetFileName path) file
               // The validator is a net8 tool that loads each package's assembly and its references, and a net11.0 assembly references System.Runtime 11, which an older runtime cannot
               // supply ("Could not load file or assembly 'System.Runtime, Version=11.0.0.0'"). Letting it roll forward to the newest runtime installed, previews included, is what lets it read them.
               // withEnv scopes the two variables to these commands; they no longer stay set for the rest of the build.

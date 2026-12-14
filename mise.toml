@@ -9,6 +9,8 @@ DOTNET_SKIP_FIRST_TIME_EXPERIENCE = "1"
 
 [tools]
 dotnet = ["""{{ read_file(path='global.json') | split(pat='"version"') | nth(n=1) | split(pat='"') | nth(n=1) }}""", "10"]
+# the example apps build their frontends with Vite
+node = "24"
 gh = "latest"
 zizmor = "1"
 

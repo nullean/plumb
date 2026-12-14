@@ -1,13 +1,17 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
-  <!-- the JSON host: no RazorSlices, no antiforgery -->
+  <!-- the JSON host: no RazorSlices, no antiforgery. A single-page app in frontend/ calls it, built with Vite and embedded. -->
   <PropertyGroup>
     <TargetFrameworks>net11.0</TargetFrameworks>
     <InvariantGlobalization>true</InvariantGlobalization>
     <PublishAot>true</PublishAot>
+    <PlumbFrontendRoot>frontend</PlumbFrontendRoot>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
     <ProjectReference Include="../Jot.Split.Modules/Jot.Split.Modules.csproj" />
+    <ProjectReference Include="../../../src/Nullean.Plumb.Assets/Nullean.Plumb.Assets.csproj" />
     <ProjectReference Include="../../../src/Nullean.Plumb.SourceGenerators/Nullean.Plumb.SourceGenerators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
+  <!-- targets come with the package; a project reference has to ask for them -->
+  <Import Project="../../../src/Nullean.Plumb.Assets/build/Nullean.Plumb.Assets.targets" />
 </Project>

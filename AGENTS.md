@@ -1,12 +1,14 @@
 # Nullean.Plumb — contributor and agent conventions
 
 Vertical slices for ASP.NET Core over a domain record and a plain service: `Nullean.Plumb` (modules, routes, JSON,
-ProblemDetails, OpenAPI) and `Nullean.Plumb.Html` (RazorSlices pages, forms, htmx, antiforgery). Rules come from
+ProblemDetails, OpenAPI), `Nullean.Plumb.Html` (RazorSlices pages, forms, htmx, antiforgery) and `Nullean.Plumb.Assets`
+(a frontend build embedded in the assembly and served). Rules come from
 [Nullean.Entities](https://github.com/nullean/entities), consumed as a package.
 
 ## Build and test
 
-`mise install` provides the toolchain: the .NET 11 SDK pinned in `global.json`, plus the net10.0 runtime.
+`mise install` provides the toolchain: the .NET 11 SDK pinned in `global.json`, plus the net10.0 runtime, and Node for
+the frontend of `examples/Split/Jot.Split.Api`, which a build of the solution builds.
 
 ```sh
 mise run build     # clean + compile
@@ -17,7 +19,7 @@ mise run docs      # build the docs-builder site and serve it
 mise run format    # format the repository with curb
 mise run check     # formatting drift (curb) and workflow security checks (zizmor)
 mise run release   # show the release draft; `mise run release publish` releases
-./build.sh aot     # publish examples/Jot.Web NativeAOT, run it and send it requests
+./build.sh aot     # publish examples/Jot.Web and Jot.Split.Api NativeAOT, run them and send them requests
 ```
 
 ## Layout
@@ -25,9 +27,10 @@ mise run release   # show the release draft; `mise run release publish` releases
 | Path | What |
 |---|---|
 | `src/Nullean.Plumb`, `.Html`, `.Proxy` | the packages (`.Proxy` forwards over YARP), `net10.0;net11.0`, trim/AOT clean |
+| `src/Nullean.Plumb.Assets` | the package and the MSBuild targets (`build/`) that build and embed a frontend |
 | `src/*.SourceGenerators` | `netstandard2.0`, each packed into its package; `Discovery.cs` is compiled into both |
 | `examples/Jot.{Domain,Services,Web}` | one app answering HTML and JSON |
-| `examples/Split/` | the same domain as shared modules, an API host and an HTML host |
+| `examples/Split/` | the same domain as shared modules, an API host with a Vite single-page app, and an HTML host |
 | `tests/` | module behaviour, generator output and diagnostics, the example apps over HTTP (TUnit) |
 
 ## Non-negotiables
