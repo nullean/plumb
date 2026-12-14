@@ -1,7 +1,11 @@
-@inherits Slice<FormModel<Note>>
+@inherits Slice<AppView<FormModel<Note>>>
+@implements IUsesLayout<_Section, SectionModel>
+@functions {
+	public SectionModel LayoutModel => Model.Layout;
+}
 <main id="main">
-	<h1>@(Model.Form.IsNew ? "New note" : "Edit note")</h1>
-	@using (var f = BeginForm(Model.Form))
+	<h1>@(Model.Page.Form.IsNew ? "New note" : "Edit note")</h1>
+	@using (var f = BeginForm(Model.Page.Form))
 	{
 		<char-count max="80">
 			@f.Input(n => n.Title)
@@ -22,8 +26,8 @@
 		</fieldset>
 		@f.Errors()
 		<p>
-			@f.Submit(Model.Form.IsNew ? "Create" : "Save")
-			<a href="@Model.Form.Cancel">Cancel</a>
+			@f.Submit(Model.Page.Form.IsNew ? "Create" : "Save")
+			<a href="@Model.Page.Form.Cancel">Cancel</a>
 		</p>
 	}
 </main>

@@ -120,9 +120,115 @@ public class GeneratorTests
 		run
 			.Generated
 			.Should()
-			.Contain("views.AddLayout(typeof(global::App.Features.BlogEntry.BlogEntryModule), static page => global::App.BlogEntry.Layout.Create(page));")
+			.Contain(
+				"views.AddLayout(typeof(global::App.Features.BlogEntry.BlogEntryModule), static (page, _) => new(global::App.BlogEntry.Layout.Create(page)));"
+			)
 			.And
-			.Contain("views.Layout = static page => global::App.Common.Layout.Create(page);");
+			.Contain("views.Layout = static (page, _) => new(global::App.Common.Layout.Create(page));");
+		await Task.CompletedTask;
+	}
+
+	private const string Composed =
+		"""
+
+		namespace App.Features.BlogEntry
+		{
+			using System.Threading.Tasks;
+			using Microsoft.AspNetCore.Http;
+			using Nullean.Plumb.Html;
+
+			public sealed record AppView<TModel>(TModel Page);
+
+			public sealed class AppComposer<TModel> : IViewComposer<TModel, AppView<TModel>>
+			{
+				public ValueTask<AppView<TModel>> Compose(TModel model, HttpContext context) => new(new AppView<TModel>(model));
+			}
+		}
+		""";
+
+	private static string Composer(string name, string contract, string view) =>
+		$$"""
+
+		namespace App.Features.BlogEntry
+		{
+			public sealed class {{name}} : Nullean.Plumb.Html.{{contract}}
+			{
+				public System.Threading.Tasks.ValueTask<{{view}}> Compose(
+					{{(contract.StartsWith("ILayout", StringComparison.Ordinal) ? "Nullean.Plumb.Html.Page" : "Nullean.Plumb.Html.ShowModel<BlogEntry>")}} model,
+					Microsoft.AspNetCore.Http.HttpContext context
+				) => default;
+			}
+		}
+		""";
+
+	private const string Show = "IViewComposer<Nullean.Plumb.Html.ShowModel<BlogEntry>, string>";
+
+	[Test]
+	public async Task A_pages_own_composer_wins_and_the_generic_one_is_closed_for_the_rest()
+	{
+		var run = Host.Generate(
+			App + Composed + Composer("ShowComposer", Show, "string"),
+			["/app/BlogEntry/ShowPage.cshtml", "/app/BlogEntry/FormPage.cshtml"]
+		);
+
+		run.Diagnostics.Should().BeEmpty();
+		run.Errors.Should().BeEmpty();
+		run
+			.Generated
+			.Should()
+			.Contain("TryAddScoped<global::App.Features.BlogEntry.ShowComposer>")
+			.And
+			.Contain("TryAddScoped<global::App.Features.BlogEntry.AppComposer<global::Nullean.Plumb.Html.FormModel<global::App.Features.BlogEntry.BlogEntry>>>")
+			.And
+			.NotContain("AppComposer<global::Nullean.Plumb.Html.ShowModel");
+		await Task.CompletedTask;
+	}
+
+	[Test]
+	public async Task Layout_composers_are_called_for_the_layout_they_name()
+	{
+		var run = Host.Generate(
+			App + Composer("ShellComposer", "ILayoutComposer<string>", "string") + Composer("SectionComposer", "ILayoutComposer<BlogEntryModule, int>", "int"),
+			["/app/BlogEntry/Layout.cshtml", "/app/Common/Layout.cshtml"]
+		);
+
+		run.Diagnostics.Should().BeEmpty();
+		run.Errors.Should().BeEmpty();
+		run
+			.Generated
+			.Should()
+			.Contain("GetRequiredService<global::App.Features.BlogEntry.ShellComposer>(context.RequestServices)).Compose(page, context)")
+			.And
+			.Contain("GetRequiredService<global::App.Features.BlogEntry.SectionComposer>(context.RequestServices)).Compose(page, context)")
+			.And
+			.Contain("TryAddScoped<global::App.Features.BlogEntry.ShellComposer>");
+		await Task.CompletedTask;
+	}
+
+	[Test]
+	[Arguments(Show, "string")]
+	[Arguments("ILayoutComposer<string>", "string")]
+	[Arguments("ILayoutComposer<BlogEntryModule, string>", "string")]
+	public async Task Two_composers_for_one_model_are_PLMB010(string contract, string view)
+	{
+		var run = Host.Generate(
+			App + Composer("First", contract, view) + Composer("Second", contract, view),
+			["/app/BlogEntry/ShowPage.cshtml", "/app/BlogEntry/Layout.cshtml", "/app/Common/Layout.cshtml"]
+		);
+
+		run.Ids.Should().Equal("PLMB010");
+		await Task.CompletedTask;
+	}
+
+	[Test]
+	[Arguments(Show, "string")]
+	[Arguments("ILayoutComposer<string>", "string")]
+	[Arguments("ILayoutComposer<BlogEntryModule, string>", "string")]
+	public async Task A_composer_nothing_calls_is_PLMB011(string contract, string view)
+	{
+		var run = Host.Generate(App + Composer("Lonely", contract, view));
+
+		run.Ids.Should().Equal("PLMB011");
 		await Task.CompletedTask;
 	}
 
@@ -171,9 +277,11 @@ public class GeneratorTests
 		run
 			.Generated
 			.Should()
-			.Contain("ShowPage = static model => global::App.Features.BlogEntry.ShowPage.Create(model)")
+			.Contain(
+				"ShowPage = static (model, _) => new(new global::Nullean.Plumb.Html.PageView(global::App.Features.BlogEntry.ShowPage.Create(model), model))"
+			)
 			.And
-			.Contain("views.Layout = static page => global::App.Common.Layout.Create(page)")
+			.Contain("views.Layout = static (page, _) => new(global::App.Common.Layout.Create(page))")
 			// another slice's folder, and a file outside the project, are not this module's
 			.And
 			.NotContain("ListPage =")

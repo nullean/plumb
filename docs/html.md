@@ -109,6 +109,56 @@ In the outermost layout of your own:
 RazorSlices asks only a layout's direct child for a section, so a layout in the middle hands the page's sections up:
 `protected override async Task ExecuteSectionAsync(string name) { await RenderSectionAsync(name); }`.
 
+## Your own models
+
+A page of yours takes `ListModel<T>`, `ShowModel<T>` or `FormModel<T>`, and a layout takes `Page`, until a composer
+builds something else. `AddHtml()` finds composers in your app and registers them as scoped. Their constructors take what
+the app registers.
+
+One page, named by the model it is composed from:
+
+```csharp
+public sealed record NoteShow(ShowModel<Note> Page, IReadOnlyList<Note> Related);
+
+public sealed class NoteShowComposer(NoteService notes) : IViewComposer<ShowModel<Note>, NoteShow>
+{
+	public ValueTask<NoteShow> Compose(ShowModel<Note> model, HttpContext context) => new(new NoteShow(model, notes.All()));
+}
+```
+
+Every page of yours that has no composer of its own, with a model of your own around Plumb's:
+
+```csharp
+public sealed record AppView<TModel>(TModel Page, User User);
+
+public sealed class AppComposer<TModel>(ICurrentUser users) : IViewComposer<TModel, AppView<TModel>>
+{
+	public async ValueTask<AppView<TModel>> Compose(TModel model, HttpContext context) => new(model, await users.Get(context));
+}
+```
+
+```html
+@inherits Slice<AppView<FormModel<Note>>>
+<main>
+	<p>Signed in as @Model.User.Name</p>
+	@using (var f = BeginForm(Model.Page.Form)) { @f.Input(n => n.Title) @f.Submit("Save") }
+</main>
+```
+
+`ILayoutComposer<TLayout>` builds the model of `Common/Layout.cshtml`, and `ILayoutComposer<NotesModule, TLayout>` the
+model of `Notes/Layout.cshtml`. It is given the `Page`: its `Title`, `Body`, `Model` (what the page was given; null on an
+error or confirm page), `Module` and `Status`. A layout composer runs for error pages too, so it cannot assume a user.
+For something only some pages have, such as a description for the `<head>`, have those models implement an interface of
+yours and test `page.Model is IHasDescription`.
+
+A layout a page declares itself gets its model from the page, in `LayoutModel`, which is synchronous: load what it needs
+in the page's composer.
+
+- Composers are for `.cshtml` pages; the default pages take Plumb's models.
+- A page takes one composer, not a chain of them.
+- A page whose `@inherits` does not match what its composer returns does not compile.
+- `PLMB010`: two composers for one model. `PLMB011`: a composer nothing calls.
+
 ## Forms
 
 A rejected post comes back as the form with a 422, each message beside its field. A successful one redirects with a 303.

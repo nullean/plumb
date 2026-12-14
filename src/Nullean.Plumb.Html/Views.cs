@@ -43,9 +43,9 @@ public sealed record EntityView<T>(string Title, Func<T> Empty, IReadOnlyList<Fi
 	/// <summary>The id as a route segment; null for a type that is only a form (an action's input).</summary>
 	public Func<T, string>? Id { get; init; }
 
-	public Func<ListModel<T>, RazorSlice>? ListPage { get; init; }
-	public Func<ShowModel<T>, RazorSlice>? ShowPage { get; init; }
-	public Func<FormModel<T>, RazorSlice>? FormPage { get; init; }
+	public Func<ListModel<T>, HttpContext, ValueTask<PageView>>? ListPage { get; init; }
+	public Func<ShowModel<T>, HttpContext, ValueTask<PageView>>? ShowPage { get; init; }
+	public Func<FormModel<T>, HttpContext, ValueTask<PageView>>? FormPage { get; init; }
 }
 
 /// <summary>Filled by the generated <c>AddHtml()</c>.</summary>
@@ -53,15 +53,16 @@ public sealed record EntityView<T>(string Title, Func<T> Empty, IReadOnlyList<Fi
 public sealed class HtmlViews
 {
 	private readonly Dictionary<Type, object> _views = [];
-	private readonly Dictionary<Type, Func<Page, RazorSlice>> _layouts = [];
+	private readonly Dictionary<Type, Func<Page, HttpContext, ValueTask<RazorSlice>>> _layouts = [];
 
 	/// <summary>Wraps a page in the app's layout; the generator points this at <c>Common/Layout.cshtml</c> when there is one.</summary>
-	public Func<Page, RazorSlice>? Layout { get; set; }
+	public Func<Page, HttpContext, ValueTask<RazorSlice>>? Layout { get; set; }
 
 	/// <summary>A module's own layout, instead of <see cref="Layout"/>: the generator adds one for <c>{Module}/Layout.cshtml</c>.</summary>
-	public void AddLayout(Type module, Func<Page, RazorSlice> layout) => _layouts[module] = layout;
+	public void AddLayout(Type module, Func<Page, HttpContext, ValueTask<RazorSlice>> layout) => _layouts[module] = layout;
 
-	internal RazorSlice? Wrap(Type? module, Page page) => (module is not null ? _layouts.GetValueOrDefault(module) ?? Layout : Layout)?.Invoke(page);
+	internal Func<Page, HttpContext, ValueTask<RazorSlice>>? LayoutOf(Type? module) =>
+		module is not null ? _layouts.GetValueOrDefault(module) ?? Layout : Layout;
 
 	public void Add<T>(EntityView<T> view) where T : class => _views[typeof(T)] = view;
 

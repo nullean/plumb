@@ -20,6 +20,18 @@ public sealed record CsrfToken(string FieldName, string Value)
 public sealed record Page(string Title, RazorSlice Body)
 {
 	/// <summary>
+	/// What the page was given: a composer's view model, or else its <see cref="ListModel{T}"/>, <see cref="ShowModel{T}"/> or
+	/// <see cref="FormModel{T}"/>. Null on an error or confirm page. A layout reads what it needs from it through an interface of yours.
+	/// </summary>
+	public object? Model { get; init; }
+
+	/// <summary>The module that answered, for a layout that marks where you are.</summary>
+	public Type? Module { get; init; }
+
+	/// <summary>The response's status code.</summary>
+	public int Status { get; init; } = StatusCodes.Status200OK;
+
+	/// <summary>
 	/// What a layout puts in its <c>&lt;head&gt;</c>. htmx does not swap a 4xx answer by default, which would hide a form with its errors; this tells
 	/// it to swap a 422. It does nothing in a page without htmx. Followed by what every registered <see cref="IHeadContent"/> adds.
 	/// </summary>

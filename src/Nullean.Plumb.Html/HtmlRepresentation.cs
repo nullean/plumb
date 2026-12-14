@@ -1,5 +1,4 @@
 using Microsoft.AspNetCore.Http;
-using RazorSlices;
 
 namespace Nullean.Plumb.Html;
 
@@ -54,7 +53,7 @@ internal sealed class HtmlRepresentation(HtmlViews views, IEnumerable<IHeadConte
 		await Write(context, reply, operations).ConfigureAwait(false);
 	}
 
-	private Task Write<T>(HttpContext context, Reply<T> reply, ModuleOperations operations) where T : class
+	private async Task Write<T>(HttpContext context, Reply<T> reply, ModuleOperations operations) where T : class
 	{
 		var module = context.GetEndpoint()?.Metadata.GetMetadata<ModuleEndpoint>();
 		var path = context.Request.PathBase + (module?.BasePath ?? "");
@@ -64,12 +63,15 @@ internal sealed class HtmlRepresentation(HtmlViews views, IEnumerable<IHeadConte
 		{
 			case Reply<T>.Created created:
 				Flash.Set(context, Warnings(created.Notices));
-				return SeeOther(context, created.Location);
+				SeeOther(context, created.Location);
+				return;
 			case Reply<T>.Changed changed:
 				Flash.Set(context, Warnings(changed.Notices));
-				return SeeOther(context, changed.Location);
+				SeeOther(context, changed.Location);
+				return;
 			case Reply<T>.Removed removed:
-				return SeeOther(context, removed.Location);
+				SeeOther(context, removed.Location);
+				return;
 			case Reply<T>.Listed listed when view is not null:
 				{
 					var model = new ListModel<T>(listed.Items, CsrfToken.For(context))
@@ -77,50 +79,64 @@ internal sealed class HtmlRepresentation(HtmlViews views, IEnumerable<IHeadConte
 						Allowed = operations,
 						NextPage = listed.Next is { } next ? NextPage(context.Request, next) : null
 					};
-					var slice = view.ListPage?.Invoke(model) ?? new HtmlSlice(DefaultPages.List(view, model, operations, path));
-					return Render(context, view.Title, slice, StatusCodes.Status200OK);
+					var page = view.ListPage is { } own
+						? await own(model, context).ConfigureAwait(false)
+						: new PageView(new HtmlSlice(DefaultPages.List(view, model, operations, path)), model);
+					await Render(context, view.Title, page, StatusCodes.Status200OK).ConfigureAwait(false);
+					return;
 				}
 			case Reply<T>.Shown shown when view is not null:
 				{
 					var model = new ShowModel<T>(shown.Item, CsrfToken.For(context)) { Allowed = operations };
-					var slice = view.ShowPage?.Invoke(model) ?? new HtmlSlice(DefaultPages.Show(view, model, operations, path));
-					return Render(context, view.Title, slice, StatusCodes.Status200OK);
+					var page = view.ShowPage is { } own
+						? await own(model, context).ConfigureAwait(false)
+						: new PageView(new HtmlSlice(DefaultPages.Show(view, model, operations, path)), model);
+					await Render(context, view.Title, page, StatusCodes.Status200OK).ConfigureAwait(false);
+					return;
 				}
 			case Reply<T>.Editing editing when view is not null:
-				return Form(context, view, editing.Item ?? view.Empty(), editing.Target, [], StatusCodes.Status200OK);
+				await Form(context, view, editing.Item ?? view.Empty(), editing.Target, [], StatusCodes.Status200OK).ConfigureAwait(false);
+				return;
 			case Reply<T>.Confirming confirming when view is not null:
 				{
 					var name = view.Fields.Count > 0 ? view.Fields[0].Value(confirming.Item) : null;
 					var slice = new HtmlSlice(DefaultPages.Confirm(name is { Length: > 0 } ? name : view.Title, confirming.Target, CsrfToken.For(context)));
-					return Render(context, view.Title, slice, StatusCodes.Status200OK);
+					await Render(context, view.Title, new PageView(slice, null), StatusCodes.Status200OK).ConfigureAwait(false);
+					return;
 				}
 			case Reply<T>.Rejected { Target: { } target, Attempted: { } attempted } rejected when view is not null:
-				return Form(
-					context,
-					view,
-					attempted,
-					target,
-					rejected.Violations,
-					Problems.Status(rejected.Violations, StatusCodes.Status422UnprocessableEntity)
-				);
+				var status = Problems.Status(rejected.Violations, StatusCodes.Status422UnprocessableEntity);
+				await Form(context, view, attempted, target, rejected.Violations, status).ConfigureAwait(false);
+				return;
 			case Reply<T>.Rejected rejected:
 				{
 					var messages = rejected.Violations.Where(v => v.Severity == Severity.Error).Select(v => v.Message);
 					var page = DefaultPages.Problem("That could not be done.", messages, rejected.Target?.Cancel ?? path);
-					return Render(context, "Not done", new HtmlSlice(page), Problems.Status(rejected.Violations, StatusCodes.Status422UnprocessableEntity));
+					var refused = Problems.Status(rejected.Violations, StatusCodes.Status422UnprocessableEntity);
+					await Render(context, "Not done", new PageView(new HtmlSlice(page), null), refused).ConfigureAwait(false);
+					return;
 				}
 			case Reply<T>.Failed failed:
 				{
 					var title = failed.Problem.Title ?? "Something went wrong.";
 					var page = DefaultPages.Problem(title, failed.Problem.Detail is { } detail ? [detail] : [], path.Length == 0 ? "/" : path);
-					return Render(context, title, new HtmlSlice(page), failed.Problem.Status ?? StatusCodes.Status400BadRequest);
+					var code = failed.Problem.Status ?? StatusCodes.Status400BadRequest;
+					await Render(context, title, new PageView(new HtmlSlice(page), null), code).ConfigureAwait(false);
+					return;
 				}
 			default:
 				throw new InvalidOperationException($"HTML has no page for {typeof(T).Name}: was AddHtml() generated in this project?");
 		}
 	}
 
-	private Task Form<T>(HttpContext context, EntityView<T> view, T value, FormTarget target, IReadOnlyList<Violation> violations, int status) where T : class
+	private async Task Form<T>(
+		HttpContext context,
+		EntityView<T> view,
+		T value,
+		FormTarget target,
+		IReadOnlyList<Violation> violations,
+		int status
+	) where T : class
 	{
 		var errors = violations
 			.Where(v => v.Severity == Severity.Error)
@@ -131,8 +147,8 @@ internal sealed class HtmlRepresentation(HtmlViews views, IEnumerable<IHeadConte
 		if (context.Items[RowKeys] is IReadOnlyDictionary<string, IReadOnlyList<string>> rows)
 			shape = shape with { Rows = rows };
 		var model = new FormModel<T>(shape, csrf);
-		var slice = view.FormPage?.Invoke(model) ?? new HtmlSlice(DefaultPages.Form(model));
-		return Render(context, view.Title, slice, status, [.. Warnings(violations).Select(w => w.Message)]);
+		var page = view.FormPage is { } own ? await own(model, context).ConfigureAwait(false) : new PageView(new HtmlSlice(DefaultPages.Form(model)), model);
+		await Render(context, view.Title, page, status, [.. Warnings(violations).Select(w => w.Message)]).ConfigureAwait(false);
 	}
 
 	private static IReadOnlyList<Violation> Warnings(IReadOnlyList<Violation> violations) => [.. violations.Where(v => v.Severity != Severity.Error)];
@@ -147,13 +163,12 @@ internal sealed class HtmlRepresentation(HtmlViews views, IEnumerable<IHeadConte
 		return request.PathBase + request.Path + QueryString.Create(query.Append(new("cursor", cursor))).ToUriComponent();
 	}
 
-	private static Task SeeOther(HttpContext context, string location)
+	private static void SeeOther(HttpContext context, string location)
 	{
 		context.Response.StatusCode = StatusCodes.Status303SeeOther;
 		context.Response.Headers.Location = location;
-		return Task.CompletedTask;
 	}
 
-	private Task Render(HttpContext context, string title, RazorSlice body, int status, IReadOnlyList<string>? warnings = null) =>
-		HtmlPages.Render(context, views, head, title, body, status, warnings);
+	private Task Render(HttpContext context, string title, PageView view, int status, IReadOnlyList<string>? warnings = null) =>
+		HtmlPages.Render(context, views, head, title, view, status, warnings);
 }
