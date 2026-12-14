@@ -48,7 +48,8 @@ htmx asked for a part of the page.
 ## Forms
 
 A rejected post comes back as the form with a 422, each message beside its field. A successful one redirects with a 303.
-Every post that is not JSON needs the antiforgery token, which `BeginForm` and `Model.Button(url, text)` write.
+Every post that is not JSON needs the antiforgery token, which `BeginForm` and `Model.Button(url, text)` write. The one
+exception is a post no page could have sent: no body, no `Content-Type`, and neither `Origin` nor `Sec-Fetch-Site`.
 A field the form did not send keeps the stored value on an edit. Forms edit strings, numbers, booleans, enums, dates
 and times, records made of those, and lists and arrays of either. Anything else is left off the form with warning
 `PLMB003`, as is a record inside itself. `[Constraints]` on a nested record puts its errors beside the field, under the

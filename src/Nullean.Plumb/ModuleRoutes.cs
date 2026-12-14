@@ -18,7 +18,13 @@ public static class ModuleRoutes
 	internal static void Use(ModulePaths paths) => Current.Value = paths;
 }
 
-internal sealed class ModulePaths : ConcurrentDictionary<Type, string>;
+internal sealed class ModulePaths : ConcurrentDictionary<Type, string>
+{
+	private readonly ConcurrentDictionary<string, int> _names = new();
+
+	// endpoint names are unique in an app, so a module mapped a second time is numbered
+	public string OperationName(string name) => _names.AddOrUpdate(name, 1, static (_, taken) => taken + 1) is var n && n > 1 ? $"{name}{n}" : name;
+}
 
 /// <summary>What a module declares, so a page can offer only what is there. Actions that take input are not listed.</summary>
 public sealed record ModuleOperations(bool Create, bool Update, bool Delete, IReadOnlyList<string> ItemActions, IReadOnlyList<string> CollectionActions);

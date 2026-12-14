@@ -46,6 +46,13 @@ let run (binary: string) =
         let status, body = ready 100
         expect "the list is JSON" (status = HttpStatusCode.OK && body.Contains "\"title\"")
 
+        let status, body = send HttpMethod.Get "/openapi/v1.json" "application/json" None
+        expect "the routes are described, with ids and the shape of warnings"
+            (status = HttpStatusCode.OK && body.Contains "\"Notes.List\"" && body.Contains "NoticedOfNote" && body.Contains "HttpValidationProblemDetails")
+
+        let status, _ = send HttpMethod.Post "/notes/remove-archived" "application/json" None
+        expect "a client posts without a body or a token" (status = HttpStatusCode.NoContent)
+
         let status, body = send HttpMethod.Post "/notes" "application/json" (json """{"title":" "}""")
         expect "a broken rule is a 400 keyed by the JSON name" (status = HttpStatusCode.BadRequest && body.Contains "\"title\":[")
 

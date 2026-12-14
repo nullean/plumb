@@ -82,7 +82,7 @@ public sealed class WidgetsModule : Module<Widget, int, WidgetService>
 		f.List.Use(s => s.All());
 		f.Show.Use((s, id) => s.Find(id));
 		f.Create.Use((s, widget) => s.Add(widget));
-		f.Update.Use((s, id, widget) => s.Replace(id, widget)).Endpoint(e => e.Traced("operation"));
+		f.Update.Use((s, id, widget) => s.Replace(id, widget)).Endpoint(e => Named(e.Traced("operation"), "replaceWidget"));
 		// the whole handler replaced
 		f.Delete.Replace(routes => routes.MapDelete("/{id:int}", RemoveWidget.Handle));
 
@@ -93,6 +93,14 @@ public sealed class WidgetsModule : Module<Widget, int, WidgetService>
 		f.Group(g => g.Traced("module"));
 		f.Routes(routes => routes.MapGet("/where", () => WidgetRoutes.Show(2)));
 	}
+
+	// WithName, but not on a second mount: a name of one's own has to be unique, which is the app's to see to
+	private static void Named(IEndpointConventionBuilder endpoint, string name) =>
+		endpoint.Add(builder =>
+		{
+			if (builder is RouteEndpointBuilder { RoutePattern.RawText: { } route } && !route.StartsWith("/again", StringComparison.Ordinal))
+				builder.Metadata.Add(new EndpointNameMetadata(name));
+		});
 }
 
 public static class RemoveWidget

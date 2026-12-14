@@ -225,16 +225,43 @@ public sealed class PlumbGenerator : IIncrementalGenerator
 		}
 		var full = Discovery.Full(query);
 		var assignments = new List<string>();
+		var parameters = new List<string>();
 		foreach (var property in properties.Where(p => p.SetMethod is { DeclaredAccessibility: Accessibility.Public }))
 		{
 			if (QueryRead(property) is { } read)
+			{
 				assignments.Add($"{Escape(property.Name)} = {read}");
+				parameters.Add(QueryParameter(property));
+			}
 			else
 				spc.ReportDiagnostic(Diagnostic.Create(QueryProperty, Where(property), query.Name, property.Name, property.Type.ToDisplayString()));
 		}
 		var next = assignments.Count == 0 ? "current" : $"current with {{ {string.Join(", ", assignments)} }}";
 		return $"global::Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddSingleton(services, " +
-			$"new global::Nullean.Plumb.QueryBinder<{full}>(static reader => {{ var current = new {full}(); return {next}; }}));";
+			$"new global::Nullean.Plumb.QueryBinder<{full}>(static reader => {{ var current = new {full}(); return {next}; }}) " +
+			$"{{ Parameters = new global::Nullean.Plumb.QueryParameter[] {{ {string.Join(", ", parameters)} }} }});";
+	}
+
+	// what a readable property is described as: itself when the framework knows the type, otherwise the text it is parsed from
+	private static string QueryParameter(IPropertySymbol property)
+	{
+		const string create = "global::Nullean.Plumb.QueryParameter.";
+		var name = $"\"{property.Name}\"";
+		var value = property.Type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } n ? n.TypeArguments[0] : property.Type;
+		if (value.TypeKind == TypeKind.Enum)
+			return $"{create}Choice<{Discovery.Full(value)}>({name})";
+		if (value.SpecialType == SpecialType.System_String)
+			return $"{create}Of<string>({name})";
+		// a repeated key: the only other thing that reads is a list of strings
+		if (value is IArrayTypeSymbol or INamedTypeSymbol { TypeArguments.Length: 1, Name: "IReadOnlyList" or "List" or "IList" or "IEnumerable" })
+			return $"{create}Of<string[]>({name})";
+		var known =
+			value is { SpecialType: (>= SpecialType.System_Boolean and <= SpecialType.System_Double) or SpecialType.System_DateTime } or
+			{
+				Name: "Guid" or "DateTimeOffset" or "DateOnly" or "TimeOnly" or "TimeSpan",
+				ContainingNamespace.Name: "System"
+			};
+		return $"{create}Of<{(known ? Discovery.Full(value) : "string")}>({name})";
 	}
 
 	private static string Escape(string name) =>

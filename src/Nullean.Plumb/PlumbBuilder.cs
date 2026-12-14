@@ -34,10 +34,12 @@ public sealed class PlumbBuilder
 			options = new PlumbOptions();
 			services.AddSingleton(options);
 			services.AddSingleton<ModulePaths>();
+			services.AddSingleton<DescribedTypes>();
 			services.AddProblemDetails();
 			AdaptChallenges(services);
 			// appended after the app's own configuration, so replacing the resolver does not lose the problem types
 			services.PostConfigure<JsonOptions>(o => o.SerializerOptions.TypeInfoResolverChain.Add(PlumbJsonContext.Default));
+			_ = services.AddOptions<JsonOptions>().PostConfigure<DescribedTypes>((o, types) => o.SerializerOptions.TypeInfoResolverChain.Add(types));
 		}
 		return new PlumbBuilder(services, options);
 	}
