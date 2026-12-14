@@ -318,4 +318,38 @@ public class GeneratorTests
 		run.Errors.Should().BeEmpty();
 		await Task.CompletedTask;
 	}
+
+	[Test]
+	public async Task A_state_machines_actions_get_typed_routes_named_after_their_triggers()
+	{
+		var run = Host.Generate(
+			Module(
+				Thing +
+					" public enum Move { SendBack, sign_off } public static class Flow { public static Nullean.Entities.StateMachine<int, Move> Machine = null!; }",
+				"""
+			var flow = f.Machine(Flow.Machine, thing => thing.Id);
+			flow.Action(Move.SendBack).Use((s, id) => { });
+			flow.Action(Move.sign_off).Use((s, id) => { });
+			"""
+			)
+		);
+
+		run.Diagnostics.Should().BeEmpty();
+		run.Errors.Should().BeEmpty();
+		run.Generated.Should().Contain("SendBack(int id) => Show(id) + \"/send-back\";").And.Contain("SignOff(int id) => Show(id) + \"/sign-off\";");
+	}
+
+	[Test]
+	public async Task A_trigger_the_generator_cannot_read_is_reported()
+	{
+		var run = Host.Generate(
+			Module(
+				Thing +
+					" public enum Move { Go } public static class Flow { public static Nullean.Entities.StateMachine<int, Move> Machine = null!; public static Move Next; }",
+				"f.Machine(Flow.Machine, thing => thing.Id).Action(Flow.Next).Use((s, id) => { });"
+			)
+		);
+
+		run.Ids.Should().Equal("PLMB004");
+	}
 }

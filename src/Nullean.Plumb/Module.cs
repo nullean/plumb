@@ -49,9 +49,15 @@ public sealed class QueryInputAttribute(Type module, Type query) : Attribute
 internal static class ModuleNames
 {
 	// kept in step with the generator, which computes the same name for the typed routes
+	public static string Kebab(string name) =>
+		string.Concat(name.Select((c, i) => char.IsUpper(c) && i > 0 ? "-" + char.ToLowerInvariant(c) : char.ToLowerInvariant(c).ToString()));
+
+	// a trigger's name as an action's: SendBack and send_back are both send-back
+	public static string Action(string trigger) => string.Join('-', trigger.Split('_', StringSplitOptions.RemoveEmptyEntries).Select(Kebab));
+
 	public static string Pattern(string entity)
 	{
-		var kebab = string.Concat(entity.Select((c, i) => char.IsUpper(c) && i > 0 ? "-" + char.ToLowerInvariant(c) : char.ToLowerInvariant(c).ToString()));
+		var kebab = Kebab(entity);
 		var plural = kebab.EndsWith('y') && kebab.Length > 1 && !"aeiou".Contains(kebab[^2])
 			? kebab[..^1] + "ies"
 			: kebab.EndsWith('s') || kebab.EndsWith('x') || kebab.EndsWith("ch", StringComparison.Ordinal) || kebab.EndsWith("sh", StringComparison.Ordinal)

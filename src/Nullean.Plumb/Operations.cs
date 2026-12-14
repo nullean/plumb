@@ -11,9 +11,22 @@ public abstract class Operation
 {
 	internal Action<IEndpointRouteBuilder>? Replacement;
 	internal List<Action<IEndpointConventionBuilder>> Conventions { get; } = [];
-	internal Func<object, RequestContext, bool>? Allows;
 	// the authorization policy the loaded item has to satisfy
 	internal string? Policy;
+	// what When said, and what a state machine says: both have to agree
+	internal Func<object, RequestContext, bool>? Condition;
+	internal Func<object, bool>? Permits;
+
+	internal Func<object, RequestContext, bool>? Allows
+	{
+		get
+		{
+			if (Permits is not { } permits)
+				return Condition;
+			var condition = Condition;
+			return (item, request) => permits(item) && (condition is null || condition(item, request));
+		}
+	}
 	internal abstract bool HasCall { get; }
 
 	/// <summary>Adds conventions (authorization, filters, rate limits) to the endpoints this operation maps.</summary>
@@ -212,7 +225,7 @@ public sealed class UpdateOperation<T, TId, TService> : Operation where T : clas
 
 	public UpdateOperation<T, TId, TService> When(Func<T, RequestContext, bool> allows)
 	{
-		Allows = (item, request) => allows((T)item, request);
+		Condition = (item, request) => allows((T)item, request);
 		return this;
 	}
 
@@ -258,7 +271,7 @@ public sealed class DeleteOperation<T, TId, TService> : Operation where T : clas
 
 	public DeleteOperation<T, TId, TService> When(Func<T, RequestContext, bool> allows)
 	{
-		Allows = (item, request) => allows((T)item, request);
+		Condition = (item, request) => allows((T)item, request);
 		return this;
 	}
 
@@ -313,7 +326,7 @@ public sealed class ItemAction<T, TId, TService>(string name) : ActionOperation<
 
 	public ItemAction<T, TId, TService> When(Func<T, RequestContext, bool> allows)
 	{
-		Allows = (item, request) => allows((T)item, request);
+		Condition = (item, request) => allows((T)item, request);
 		return this;
 	}
 
@@ -373,7 +386,7 @@ public sealed class InputAction<T, TInput, TId, TService>(string name) : ActionO
 
 	public InputAction<T, TInput, TId, TService> When(Func<T, RequestContext, bool> allows)
 	{
-		Allows = (item, request) => allows((T)item, request);
+		Condition = (item, request) => allows((T)item, request);
 		return this;
 	}
 

@@ -118,7 +118,7 @@ public sealed class UploadAction<T, TId, TService>(string name) : ActionOperatio
 
 	public UploadAction<T, TId, TService> When(Func<T, RequestContext, bool> allows)
 	{
-		Allows = (item, request) => allows((T)item, request);
+		Condition = (item, request) => allows((T)item, request);
 		return this;
 	}
 
@@ -157,7 +157,7 @@ public sealed class DownloadOperation<T, TId, TService>(string name) : Operation
 
 	public DownloadOperation<T, TId, TService> When(Func<T, RequestContext, bool> allows)
 	{
-		Allows = (item, request) => allows((T)item, request);
+		Condition = (item, request) => allows((T)item, request);
 		return this;
 	}
 

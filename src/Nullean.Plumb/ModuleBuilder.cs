@@ -51,6 +51,15 @@ public sealed class ModuleBuilder<T, TId, TService> where T : class where TId : 
 		return action;
 	}
 
+	/// <summary>
+	/// The actions of a state machine: <paramref name="state"/> says which state an item is in, and each action is possible only where
+	/// <paramref name="machine"/> permits its trigger. Needs Show, which loads the item.
+	/// </summary>
+	public MachineActions<T, TId, TService, TState, TTrigger> Machine<TState, TTrigger>(
+		StateMachine<TState, TTrigger> machine,
+		Func<T, TState> state
+	) where TState : notnull where TTrigger : notnull => new(this, machine, state);
+
 	/// <summary><c>POST /{route}/{name}</c>, about the whole collection.</summary>
 	public CollectionAction<TId, TService> CollectionAction(string name)
 	{
