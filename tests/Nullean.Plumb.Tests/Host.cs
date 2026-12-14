@@ -14,6 +14,7 @@ namespace Nullean.Plumb.Tests;
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, UseStringEnumConverter = true)]
 [JsonSerializable(typeof(Widget))]
+[JsonSerializable(typeof(Payment))]
 [JsonSerializable(typeof(Ticket))]
 [JsonSerializable(typeof(IReadOnlyList<Ticket>))]
 [JsonSerializable(typeof(Comment))]
@@ -47,6 +48,10 @@ public sealed partial class Host(WebApplication app) : IAsyncDisposable
 
 	public TicketStore Tickets => app.Services.GetRequiredService<TicketStore>();
 
+	public PaymentStore Payments => app.Services.GetRequiredService<PaymentStore>();
+
+	public MemoryIdempotency Idempotency => (MemoryIdempotency)app.Services.GetRequiredService<IIdempotencyStore>();
+
 	public OrderStore Orders => app.Services.GetRequiredService<OrderStore>();
 
 	public BookStore Books => app.Services.GetRequiredService<BookStore>();
@@ -61,11 +66,14 @@ public sealed partial class Host(WebApplication app) : IAsyncDisposable
 	public HtmlViews Views => app.Services.GetRequiredService<HtmlViews>();
 
 	/// <summary>Everything the modules of this assembly take, for a test that builds its own app.</summary>
-	public static void Services(WebApplicationBuilder builder, string upstream = "http://127.0.0.1:1")
+	public static void Services(WebApplicationBuilder builder, string upstream = "http://127.0.0.1:1", bool idempotency = true)
 	{
 		builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.TypeInfoResolver = TestJson.Default);
 		builder.Services.AddSingleton<WidgetService>();
 		builder.Services.AddSingleton<OrderStore>();
+		builder.Services.AddSingleton<PaymentStore>();
+		if (idempotency)
+			builder.Services.AddSingleton<IIdempotencyStore, MemoryIdempotency>();
 		builder.Services.AddSingleton<TicketStore>();
 		builder.Services.AddSingleton<BookStore>();
 		builder.Services.AddSingleton<MemoStore>();
@@ -85,12 +93,13 @@ public sealed partial class Host(WebApplication app) : IAsyncDisposable
 		string prefix = "",
 		string upstream = "http://127.0.0.1:1",
 		string? also = null,
-		IHeadContent? head = null
+		IHeadContent? head = null,
+		bool idempotency = true
 	)
 	{
 		var builder = WebApplication.CreateBuilder();
 		builder.WebHost.UseTestServer();
-		Services(builder, upstream);
+		Services(builder, upstream, idempotency);
 		builder.Services.AddOpenApi();
 		var modules = builder.Services.AddModules();
 		if (json)

@@ -16,6 +16,7 @@ public abstract class Operation
 	// what When said, and what a state machine says: both have to agree
 	internal Func<object, RequestContext, bool>? Condition;
 	internal Func<object, bool>? Permits;
+	internal bool Once;
 
 	internal Func<object, RequestContext, bool>? Allows
 	{
@@ -188,6 +189,16 @@ public sealed class ShowOperation<T, TId, TService> : Operation where T : class 
 
 public sealed class CreateOperation<T, TService> : Operation where T : class where TService : class
 {
+	/// <summary>
+	/// A request that carries an <c>Idempotency-Key</c> runs once: the same key again is answered as the first time. Needs an
+	/// <see cref="IIdempotencyStore"/>.
+	/// </summary>
+	public CreateOperation<T, TService> Idempotent()
+	{
+		Once = true;
+		return this;
+	}
+
 	internal Func<TService, T, RequestContext, ValueTask<object?>>? Call;
 	internal override bool HasCall => Call is not null;
 
@@ -321,6 +332,16 @@ public abstract class ActionOperation<TId, TService>(string name) : Operation wh
 
 public sealed class ItemAction<T, TId, TService>(string name) : ActionOperation<TId, TService>(name) where T : class where TService : class
 {
+	/// <summary>
+	/// A request that carries an <c>Idempotency-Key</c> runs once: the same key again is answered as the first time. Needs an
+	/// <see cref="IIdempotencyStore"/>.
+	/// </summary>
+	public ItemAction<T, TId, TService> Idempotent()
+	{
+		Once = true;
+		return this;
+	}
+
 	/// <inheritdoc cref="UpdateOperation{T,TId,TService}.When(Func{T,bool})"/>
 	public ItemAction<T, TId, TService> When(Func<T, bool> allows) => When((item, _) => allows(item));
 
@@ -381,6 +402,16 @@ public sealed class InputAction<T, TInput, TId, TService>(string name) : ActionO
 	name
 ), IInputAction<TId, TService> where T : class where TInput : class where TService : class
 {
+	/// <summary>
+	/// A request that carries an <c>Idempotency-Key</c> runs once: the same key again is answered as the first time. Needs an
+	/// <see cref="IIdempotencyStore"/>.
+	/// </summary>
+	public InputAction<T, TInput, TId, TService> Idempotent()
+	{
+		Once = true;
+		return this;
+	}
+
 	/// <inheritdoc cref="UpdateOperation{T,TId,TService}.When(Func{T,bool})"/>
 	public InputAction<T, TInput, TId, TService> When(Func<T, bool> allows) => When((item, _) => allows(item));
 
@@ -455,6 +486,16 @@ internal interface IInputRunner<TId, TService> where TService : class
 
 public sealed class CollectionAction<TId, TService>(string name) : ActionOperation<TId, TService>(name) where TService : class
 {
+	/// <summary>
+	/// A request that carries an <c>Idempotency-Key</c> runs once: the same key again is answered as the first time. Needs an
+	/// <see cref="IIdempotencyStore"/>.
+	/// </summary>
+	public CollectionAction<TId, TService> Idempotent()
+	{
+		Once = true;
+		return this;
+	}
+
 	internal Func<TService, RequestContext, ValueTask<object?>>? Call;
 	internal override bool OnCollection => true;
 

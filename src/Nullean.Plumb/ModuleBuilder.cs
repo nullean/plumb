@@ -84,6 +84,11 @@ public sealed class ModuleBuilder<T, TId, TService> where T : class where TId : 
 		return download;
 	}
 
+	internal bool Once { get; private set; }
+
+	/// <summary>Create and every action of this module honour an <c>Idempotency-Key</c>. Uploads do not: their body is not kept.</summary>
+	public void Idempotent() => Once = true;
+
 	/// <summary>Anything else: ordinary minimal API calls under the module's route.</summary>
 	public void Routes(Action<IEndpointRouteBuilder> map) => CustomRoutes.Add(map);
 
