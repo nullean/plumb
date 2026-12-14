@@ -1,0 +1,52 @@
+using Microsoft.AspNetCore.Html;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
+using RazorSlices;
+
+namespace Nullean.Plumb.Html;
+
+// The messages waiting to be written into the page being rendered. Whoever gets there first writes them, so they show once:
+// a root layout that asks with PlumbNotices(), or else the page itself.
+internal static class Notices
+{
+	private static readonly object Key = new();
+
+	public static bool Any(HttpContext context) => context.Items.ContainsKey(Key);
+
+	public static void Add(HttpContext context, IReadOnlyList<string> messages)
+	{
+		if (messages.Count == 0)
+			return;
+		if (context.Items[Key] is not List<IReadOnlyList<string>> groups)
+			context.Items[Key] = groups = [];
+		groups.Add(messages);
+	}
+
+	public static IHtmlContent Take(HttpContext context)
+	{
+		if (context.Items[Key] is not List<IReadOnlyList<string>> groups)
+			return HtmlString.Empty;
+		_ = context.Items.Remove(Key);
+		var html = new HtmlContentBuilder();
+		foreach (var messages in groups)
+			_ = html.AppendHtml(Markup.Notices(messages));
+		return html;
+	}
+}
+
+/// <summary>
+/// What a layout a page declares itself (<c>IUsesLayout</c>) needs from Plumb, having no <see cref="Page"/> to ask. Call both once, in the
+/// outermost one.
+/// </summary>
+public static class LayoutSlices
+{
+	/// <summary>What <c>@Model.Head</c> writes in <c>Common/Layout.cshtml</c>: what htmx needs, and every <see cref="IHeadContent"/>.</summary>
+	public static IHtmlContent PlumbHead(this RazorSlice slice) =>
+		slice.HttpContext is { } context ? HtmlPages.Head(context, context.RequestServices.GetServices<IHeadContent>()) : Page.Htmx;
+
+	/// <summary>
+	/// What a change before this page warned about, and a form's warnings. A page that declares its own layout shows them only where its layouts
+	/// say <c>@this.PlumbNotices()</c>. Any other page shows them by itself.
+	/// </summary>
+	public static IHtmlContent PlumbNotices(this RazorSlice slice) => slice.HttpContext is { } context ? Notices.Take(context) : HtmlString.Empty;
+}

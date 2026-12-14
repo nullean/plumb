@@ -53,9 +53,15 @@ public sealed record EntityView<T>(string Title, Func<T> Empty, IReadOnlyList<Fi
 public sealed class HtmlViews
 {
 	private readonly Dictionary<Type, object> _views = [];
+	private readonly Dictionary<Type, Func<Page, RazorSlice>> _layouts = [];
 
 	/// <summary>Wraps a page in the app's layout; the generator points this at <c>Common/Layout.cshtml</c> when there is one.</summary>
 	public Func<Page, RazorSlice>? Layout { get; set; }
+
+	/// <summary>A module's own layout, instead of <see cref="Layout"/>: the generator adds one for <c>{Module}/Layout.cshtml</c>.</summary>
+	public void AddLayout(Type module, Func<Page, RazorSlice> layout) => _layouts[module] = layout;
+
+	internal RazorSlice? Wrap(Type? module, Page page) => (module is not null ? _layouts.GetValueOrDefault(module) ?? Layout : Layout)?.Invoke(page);
 
 	public void Add<T>(EntityView<T> view) where T : class => _views[typeof(T)] = view;
 

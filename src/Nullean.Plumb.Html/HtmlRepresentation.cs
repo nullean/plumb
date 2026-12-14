@@ -132,8 +132,7 @@ internal sealed class HtmlRepresentation(HtmlViews views, IEnumerable<IHeadConte
 			shape = shape with { Rows = rows };
 		var model = new FormModel<T>(shape, csrf);
 		var slice = view.FormPage?.Invoke(model) ?? new HtmlSlice(DefaultPages.Form(model));
-		var warnings = Warnings(violations);
-		return Render(context, view.Title, warnings.Count == 0 ? slice : new NoticedSlice([.. warnings.Select(w => w.Message)], slice), status);
+		return Render(context, view.Title, slice, status, [.. Warnings(violations).Select(w => w.Message)]);
 	}
 
 	private static IReadOnlyList<Violation> Warnings(IReadOnlyList<Violation> violations) => [.. violations.Where(v => v.Severity != Severity.Error)];
@@ -155,5 +154,6 @@ internal sealed class HtmlRepresentation(HtmlViews views, IEnumerable<IHeadConte
 		return Task.CompletedTask;
 	}
 
-	private Task Render(HttpContext context, string title, RazorSlice body, int status) => HtmlPages.Render(context, views, head, title, body, status);
+	private Task Render(HttpContext context, string title, RazorSlice body, int status, IReadOnlyList<string>? warnings = null) =>
+		HtmlPages.Render(context, views, head, title, body, status, warnings);
 }

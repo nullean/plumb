@@ -84,14 +84,20 @@ public sealed class PlumbHtmlGenerator : IIncrementalGenerator
 		var done = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
 		foreach (var module in modules.Where(m => done.Add(m.Entity)))
 		{
-			var folder = module.Module.Name.EndsWith("Module", System.StringComparison.Ordinal)
-				? module.Module.Name.Substring(0, module.Module.Name.Length - "Module".Length)
-				: module.Module.Name;
+			var folder = Folder(module.Module);
 			var title = Words(Discovery.Pattern(module.Entity.Name).Substring(1).Replace('-', ' '));
 			View(shapes, source, module.Entity, title, hasId: true, folder, slices);
 		}
 		foreach (var input in inputs.Where(done.Add))
 			View(shapes, source, input, Words(input.Name), hasId: false, null, slices);
+
+		foreach (var module in modules)
+		{
+			var folder = Folder(module.Module);
+			var own = slices.FirstOrDefault(s => s.Folder == folder && s.Name == "Layout");
+			if (folder != "Common" && own.Type is not null)
+				source.AppendLine($"\t\t\t\tviews.AddLayout(typeof({Discovery.Full(module.Module)}), static page => {own.Type}.Create(page));");
+		}
 
 		var layout = slices.FirstOrDefault(s => s.Folder == "Common" && s.Name == "Layout");
 		if (layout.Type is not null)
@@ -126,6 +132,10 @@ public sealed class PlumbHtmlGenerator : IIncrementalGenerator
 		}
 		return result;
 	}
+
+	// where a module's .cshtml files are: NotesModule's in Notes/
+	private static string Folder(INamedTypeSymbol module) =>
+		module.Name.EndsWith("Module", System.StringComparison.Ordinal) ? module.Name.Substring(0, module.Name.Length - "Module".Length) : module.Name;
 
 	private static string Identifier(string name)
 	{

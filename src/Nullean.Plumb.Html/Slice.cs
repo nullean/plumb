@@ -31,12 +31,12 @@ internal sealed class DefaultLayout(Page page) : RazorSlice
 	}
 }
 
-// what a change before this page warned about, above it
-internal sealed class NoticedSlice(IReadOnlyList<string> notices, RazorSlice page) : RazorSlice
+// A page without its layouts, below any messages still waiting: RazorSlices renders a partial on its own, whatever layout it declares.
+internal sealed class PartialSlice(RazorSlice page) : RazorSlice
 {
 	public override async Task ExecuteAsync()
 	{
-		WriteHtml(Markup.Notices(notices));
+		WriteHtml(this.PlumbNotices());
 		_ = await RenderPartialAsync(page).ConfigureAwait(false);
 	}
 }

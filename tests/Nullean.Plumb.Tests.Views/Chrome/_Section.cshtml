@@ -1,0 +1,12 @@
+@inherits RazorLayoutSlice<SectionModel>
+@implements IUsesLayout<_Chrome, ChromeModel>
+@functions {
+	public ChromeModel LayoutModel => Model;
+
+	// the chrome only asks its direct child, so this hands the page's sections up
+	protected override async Task ExecuteSectionAsync(string name)
+	{
+		await RenderSectionAsync(name);
+	}
+}
+<div data-layout="section" data-section="@Model.Section">@await RenderBodyAsync()</div>

@@ -112,6 +112,21 @@ public class GeneratorTests
 	}
 
 	[Test]
+	public async Task A_layout_in_a_modules_folder_is_that_modules_alone()
+	{
+		var run = Host.Generate(App, ["/app/BlogEntry/Layout.cshtml", "/app/Common/Layout.cshtml"]);
+
+		run.Errors.Should().BeEmpty();
+		run
+			.Generated
+			.Should()
+			.Contain("views.AddLayout(typeof(global::App.Features.BlogEntry.BlogEntryModule), static page => global::App.BlogEntry.Layout.Create(page));")
+			.And
+			.Contain("views.Layout = static page => global::App.Common.Layout.Create(page);");
+		await Task.CompletedTask;
+	}
+
+	[Test]
 	public async Task A_dependency_with_two_implementations_is_left_to_the_app()
 	{
 		var run = Host.Generate(App.Replace("public sealed class Store : IStore;", "public sealed class Store : IStore; public sealed class Other : IStore;"));

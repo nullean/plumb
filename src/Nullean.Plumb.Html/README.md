@@ -50,6 +50,41 @@ htmx asked for a part of the page.
 `@Model.Head` carries what htmx needs and whatever is registered as `IHeadContent`.
 [Nullean.Plumb.Assets](https://www.nuget.org/packages/Nullean.Plumb.Assets) registers the tags of a Vite build.
 
+## Layouts
+
+`Notes/Layout.cshtml` is the layout of everything `NotesModule` renders, its default, error and confirm pages included,
+instead of `Common/Layout.cshtml`.
+
+A page can bring layouts of its own instead, with RazorSlices' `IUsesLayout`, nested as deep as you like and across
+assemblies. Plumb then renders the page in those and in none of its own. Plumb's two layouts can declare `IUsesLayout`
+too, so the default pages sit in the same outer layout as yours.
+
+```cshtml
+@inherits RazorSlice<ShowModel<Note>>
+@implements IUsesLayout<_Section, SectionModel>
+@functions {
+	public SectionModel LayoutModel => new(Model.Item.Title);
+}
+<main>@Model.Item.Body</main>
+```
+
+```cshtml
+@inherits RazorLayoutSlice<ChromeModel>
+<!DOCTYPE html>
+<html lang="en">
+<head>@this.PlumbHead()<title>@Model.Title</title>@await RenderSectionAsync("head")</head>
+<body>@this.PlumbNotices()@await RenderBodyAsync()</body>
+</html>
+```
+
+In the outermost layout of your own:
+
+- `@this.PlumbNotices()` writes what a change warned about, and a form's warnings. Without it they are not shown.
+- `@this.PlumbHead()` writes what `@Model.Head` does in `Common/Layout.cshtml`, registered `IHeadContent` included.
+
+RazorSlices asks only a layout's direct child for a section, so a layout in the middle hands the page's sections up:
+`protected override async Task ExecuteSectionAsync(string name) { await RenderSectionAsync(name); }`.
+
 ## Forms
 
 A rejected post comes back as the form with a 422, each message beside its field. A successful one redirects with a 303.

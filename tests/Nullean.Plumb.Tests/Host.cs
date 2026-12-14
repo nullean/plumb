@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Nullean.Plumb.Html;
 using Nullean.Plumb.Proxy;
 
 namespace Nullean.Plumb.Tests;
@@ -51,6 +52,9 @@ public sealed partial class Host(WebApplication app) : IAsyncDisposable
 
 	public AssetStore Assets => app.Services.GetRequiredService<AssetStore>();
 
+	/// <summary>The pages and layouts HTML renders, for a test that puts a .cshtml of its own in.</summary>
+	public HtmlViews Views => app.Services.GetRequiredService<HtmlViews>();
+
 	/// <summary>Everything the modules of this assembly take, for a test that builds its own app.</summary>
 	public static void Services(WebApplicationBuilder builder, string upstream = "http://127.0.0.1:1")
 	{
@@ -69,7 +73,14 @@ public sealed partial class Host(WebApplication app) : IAsyncDisposable
 		builder.Services.AddAuthorization(o => o.AddPolicy(DiariesModule.Policy, p => p.AddRequirements(new AuthorOnly())));
 	}
 
-	public static async Task<Host> Start(bool json = true, bool html = true, string prefix = "", string upstream = "http://127.0.0.1:1", string? also = null)
+	public static async Task<Host> Start(
+		bool json = true,
+		bool html = true,
+		string prefix = "",
+		string upstream = "http://127.0.0.1:1",
+		string? also = null,
+		IHeadContent? head = null
+	)
 	{
 		var builder = WebApplication.CreateBuilder();
 		builder.WebHost.UseTestServer();
@@ -80,6 +91,8 @@ public sealed partial class Host(WebApplication app) : IAsyncDisposable
 			_ = modules.AddJson();
 		if (html)
 			_ = modules.AddHtml();
+		if (head is not null)
+			builder.Services.AddSingleton(head);
 		var app = builder.Build();
 		app.UseAuthentication();
 		app.UseAuthorization();
