@@ -1,0 +1,36 @@
+:root {
+    color-scheme: light dark;
+}
+body {
+    font: 16px/1.5 system-ui, sans-serif;
+    max-width: 42rem;
+    margin: 2rem auto;
+    padding: 0 16px;
+}
+input[type='text'],
+textarea {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+    font: inherit;
+}
+.field-error {
+    color: light-dark(#a40000, #ff8a8a);
+}
+.actions,
+.inline {
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    align-items: center;
+}
+td,
+th {
+    text-align: left;
+    padding: 0.25rem 0.75rem 0.25rem 0;
+}
+char-count output {
+    display: block;
+    opacity: 0.7;
+    font-size: 0.875rem;
+}

@@ -1,10 +1,11 @@
+using Microsoft.AspNetCore.Html;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Primitives;
 using RazorSlices;
 
 namespace Nullean.Plumb.Html;
 
-internal sealed class HtmlRepresentation(HtmlViews views) : IRepresentation
+internal sealed class HtmlRepresentation(HtmlViews views, IEnumerable<IHeadContent> head) : IRepresentation
 {
 	public string Type => "text";
 	public string Subtype => "html";
@@ -164,8 +165,16 @@ internal sealed class HtmlRepresentation(HtmlViews views) : IRepresentation
 		var fragment = headers["HX-Request"] != StringValues.Empty && headers["HX-Boosted"] == StringValues.Empty;
 		if (Flash.Take(context) is { Count: > 0 } notices)
 			body = new NoticedSlice(notices, body);
-		var page = fragment ? body : Wrap(new Page(title, body));
+		var page = fragment ? body : Wrap(WithHead(context, new Page(title, body)));
 		return Results.RazorSlice(page, status).ExecuteAsync(context);
+	}
+
+	private Page WithHead(HttpContext context, Page page)
+	{
+		var content = new HtmlContentBuilder().AppendHtml(page.Head);
+		foreach (var more in head)
+			_ = content.AppendHtml(more.Render(context));
+		return page with { Head = content };
 	}
 
 	private RazorSlice Wrap(Page page) => views.Layout?.Invoke(page) ?? new DefaultLayout(page);

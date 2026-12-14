@@ -1,6 +1,4 @@
-using System.Text.Json;
 using System.Text.RegularExpressions;
-using Microsoft.Extensions.FileProviders;
 
 namespace Nullean.Plumb.Assets;
 
@@ -10,30 +8,15 @@ internal sealed partial class HashedNames
 {
 	private readonly HashSet<string> _emitted = [];
 
-	public HashedNames(IFileProvider files)
+	public HashedNames(IReadOnlyDictionary<string, Chunk> manifest)
 	{
-		var manifest = files.GetFileInfo(".vite/manifest.json");
-		if (!manifest.Exists)
-			return;
-
-		using var stream = manifest.CreateReadStream();
-		using var document = JsonDocument.Parse(stream);
-		foreach (var chunk in document.RootElement.EnumerateObject())
+		foreach (var chunk in manifest.Values)
 		{
-			var name = chunk.Value.TryGetProperty("name", out var n) ? n.GetString() : null;
-			if (chunk.Value.TryGetProperty("file", out var file) && file.GetString() is { } path)
-			{
-				// "styles.css" for the entry "styles" is a name the config fixed
-				if (Path.GetFileNameWithoutExtension(path) != name)
-					Add(path);
-			}
-			foreach (var property in (ReadOnlySpan<string>)["css", "assets"])
-			{
-				if (!chunk.Value.TryGetProperty(property, out var more))
-					continue;
-				foreach (var item in more.EnumerateArray())
-					Add(item.GetString()!);
-			}
+			// "styles.css" for the entry "styles" is a name the config fixed
+			if (Path.GetFileNameWithoutExtension(chunk.File) != chunk.Name)
+				Add(chunk.File);
+			foreach (var path in chunk.Css.Concat(chunk.Assets))
+				Add(path);
 		}
 	}
 

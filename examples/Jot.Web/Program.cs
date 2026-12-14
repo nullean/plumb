@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using Jot.Domain;
 using Jot.Services;
 using Jot.Web;
+using Nullean.Plumb.Assets;
 using Nullean.Plumb.Proxy;
 
 var builder = WebApplication.CreateSlimBuilder(args);
@@ -13,11 +14,13 @@ builder.Services.AddOpenApi();
 // the store takes an id source, and what a singleton takes has to be a singleton too
 builder.Services.AddSingleton<IIdSource, RandomIdSource>();
 builder.Services.AddSingleton<INoteStore, InMemoryNoteStore>();
-builder.Services.AddModules().AddJson().AddHtml();
+// every page's head loads what Vite built from frontend/src/main.ts
+builder.Services.AddModules().AddJson().AddHtml().AddAssets(a => a.Entry("src/main.ts"));
 builder.Services.AddForwarding();
 
 var app = builder.Build();
 
+app.UseAssets();
 app.MapModules();
 app.MapOpenApi();
 // another Jot, under /remote, when one is configured: its cookies and ours stay apart

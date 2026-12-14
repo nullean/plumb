@@ -11,7 +11,9 @@ updates:
       nuget:
         patterns: ["*"]
   - package-ecosystem: npm
-    directory: /examples/Split/Jot.Split.Api/frontend
+    directories:
+      - /examples/Jot.Web/frontend
+      - /examples/Split/Jot.Split.Api/frontend
     schedule:
       interval: weekly
     cooldown:

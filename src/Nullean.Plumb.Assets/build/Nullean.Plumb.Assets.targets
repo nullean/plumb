@@ -98,6 +98,11 @@
         <_Parameter1>Nullean.Plumb.FrontendBuilt</_Parameter1>
         <_Parameter2>$(_PlumbBuilt)</_Parameter2>
       </AssemblyAttribute>
+      <!-- Debug only, so no release carries a path of the machine that built it -->
+      <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute" Condition="'$(Configuration)' == 'Debug'">
+        <_Parameter1>Nullean.Plumb.FrontendOutput</_Parameter1>
+        <_Parameter2>$(_PlumbOutput)</_Parameter2>
+      </AssemblyAttribute>
     </ItemGroup>
   </Target>
 </Project>

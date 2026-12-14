@@ -27,7 +27,65 @@ export default defineConfig({
 })
 ```
 
-While developing, browse Vite's dev server: it reloads in place and sends `/api` to the app.
+## RazorSlices pages
+
+With [Nullean.Plumb.Html](https://www.nuget.org/packages/Nullean.Plumb.Html), name the entry points and every page loads
+them. The tags go into `@Model.Head`, so a layout does not change.
+
+```csharp
+builder.Services.AddModules().AddHtml().AddAssets(a => a.Entry("src/main.ts"));
+```
+
+```ts
+export default defineConfig({
+	build: {
+		manifest: true,                               // how a page finds the built files
+		rolldownOptions: { input: 'src/main.ts' },    // there is no index.html
+	},
+})
+```
+
+An entry gets its stylesheet, the styles of what it imports, a `modulepreload` for shared chunks and its module script.
+An entry the build does not have stops the app at start.
+
+Keep the pages working without JavaScript and enhance them. A custom element wakes up wherever its markup appears,
+fragments htmx swaps in included:
+
+```ts
+import 'htmx.org'
+customElements.define('char-count', class extends HTMLElement { connectedCallback() { /* ... */ } })
+```
+
+## Working on the frontend
+
+In Development, two things work without rebuilding the app.
+
+**A build that watches.** A Debug build records where the frontend builds into, and the app serves that folder ahead of
+what is embedded. Pages reload themselves when it changes.
+
+```bash
+npm run watch                                  # in the frontend folder
+PlumbFrontendSkipBuild=true dotnet watch       # in the project
+```
+
+`PlumbFrontendSkipBuild` keeps a `dotnet` build from building the frontend over what Vite is watching.
+
+**Vite's dev server**, for hot reload. A single-page app needs no setting: browse Vite and let it proxy `/api` to the app.
+For RazorSlices pages, browse the app and tell it where Vite is, in `appsettings.Development.json` or:
+
+```bash
+Assets__DevServer=http://localhost:5173 dotnet run
+```
+
+```ts
+server: {
+	origin: 'http://localhost:5173',             // urls inside the sources point back at Vite
+	cors: { origin: 'http://localhost:5280' },   // the app's origin
+}
+```
+
+Plumb writes the `@vite/client` tag and the entries. React's fast refresh also needs the preamble script from
+`@vitejs/plugin-react`, which Plumb does not write.
 
 ## The build
 
