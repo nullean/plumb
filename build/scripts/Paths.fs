@@ -28,7 +28,8 @@ let Output = DirectoryInfo(Path.Combine(Root.FullName, ".artifacts", "build-outp
 // Every package this repository ships: the packable projects under src/ (each carries its source generator, which is not a package of its own).
 let mapProjectToNuget =
     [ "Nullean.Plumb"
-      "Nullean.Plumb.Html" ]
+      "Nullean.Plumb.Html"
+      "Nullean.Plumb.Proxy" ]
     |> List.fold (fun (m: Map<string, string>) name -> m.Add(name, name)) Map.empty<string, string>
 
 let buildOnlyPackages = Set.empty<string>

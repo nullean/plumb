@@ -17,6 +17,7 @@ let run (binary: string) =
     let url = "http://127.0.0.1:5937"
     let start = ProcessStartInfo(binary, UseShellExecute = false)
     start.Environment["ASPNETCORE_URLS"] <- url
+    start.Environment["Remote"] <- url
     use app =
         match Process.Start start with
         | null -> failwithf "could not start %s" binary
@@ -87,5 +88,11 @@ let run (binary: string) =
 
         let status, body = send HttpMethod.Get $"/notes/{id}/as-text" "*/*" None
         expect "a download writes the pipe" (status = HttpStatusCode.OK && body.Length > 0)
+
+        let status, body = send HttpMethod.Get "/remote/notes" "application/json" None
+        expect "a request is forwarded" (status = HttpStatusCode.OK && body.Contains "from a form")
+
+        let status, _ = send HttpMethod.Post "/remote/notes" "application/json" (json """{"title":"forwarded"}""")
+        expect "with its body" (status = HttpStatusCode.Created)
     finally
         if not app.HasExited then app.Kill()

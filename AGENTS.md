@@ -24,7 +24,7 @@ mise run release   # show the release draft; `mise run release publish` releases
 
 | Path | What |
 |---|---|
-| `src/Nullean.Plumb`, `src/Nullean.Plumb.Html` | the two packages, `net10.0;net11.0`, trim/AOT clean |
+| `src/Nullean.Plumb`, `.Html`, `.Proxy` | the packages (`.Proxy` forwards over YARP), `net10.0;net11.0`, trim/AOT clean |
 | `src/*.SourceGenerators` | `netstandard2.0`, each packed into its package; `Discovery.cs` is compiled into both |
 | `examples/Jot.{Domain,Services,Web}` | one app answering HTML and JSON |
 | `examples/Split/` | the same domain as shared modules, an API host and an HTML host |

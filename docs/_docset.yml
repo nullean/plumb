@@ -8,3 +8,4 @@ toc:
   - file: index.md
   - file: modules.md
   - file: html.md
+  - file: proxy.md

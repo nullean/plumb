@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Nullean.Plumb.Proxy;
 
 namespace Nullean.Plumb.Tests;
 
@@ -36,7 +37,7 @@ public sealed partial class Host(WebApplication app) : IAsyncDisposable
 
 	public AssetStore Assets => app.Services.GetRequiredService<AssetStore>();
 
-	public static async Task<Host> Start(bool json = true, bool html = true, string prefix = "")
+	public static async Task<Host> Start(bool json = true, bool html = true, string prefix = "", string upstream = "http://127.0.0.1:1")
 	{
 		var builder = WebApplication.CreateBuilder();
 		builder.WebHost.UseTestServer();
@@ -46,6 +47,8 @@ public sealed partial class Host(WebApplication app) : IAsyncDisposable
 		builder.Services.AddSingleton<BookStore>();
 		builder.Services.AddSingleton<MemoStore>();
 		builder.Services.AddSingleton<AssetStore>();
+		builder.Services.AddForwarding();
+		builder.Services.AddSingleton(new Upstream { Url = upstream });
 		builder.Services.AddAuthentication("header").AddScheme<AuthenticationSchemeOptions, HeaderSignIn>("header", null);
 		builder.Services.AddAuthorization();
 		var modules = builder.Services.AddModules();

@@ -17,6 +17,7 @@
     <Project Path="src/Nullean.Plumb.SourceGenerators/Nullean.Plumb.SourceGenerators.csproj" />
     <Project Path="src/Nullean.Plumb.Html/Nullean.Plumb.Html.csproj" />
     <Project Path="src/Nullean.Plumb.Html.SourceGenerators/Nullean.Plumb.Html.SourceGenerators.csproj" />
+    <Project Path="src/Nullean.Plumb.Proxy/Nullean.Plumb.Proxy.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Nullean.Plumb.Tests/Nullean.Plumb.Tests.csproj" />

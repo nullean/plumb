@@ -10,6 +10,7 @@
     <PackageReference Include="RazorSlices" />
     <ProjectReference Include="../Jot.Services/Jot.Services.csproj" />
     <ProjectReference Include="../../src/Nullean.Plumb.Html/Nullean.Plumb.Html.csproj" />
+    <ProjectReference Include="../../src/Nullean.Plumb.Proxy/Nullean.Plumb.Proxy.csproj" />
     <!-- analyzers come with the packages; a project reference has to ask for them -->
     <ProjectReference Include="../../src/Nullean.Plumb.SourceGenerators/Nullean.Plumb.SourceGenerators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../../src/Nullean.Plumb.Html.SourceGenerators/Nullean.Plumb.Html.SourceGenerators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />

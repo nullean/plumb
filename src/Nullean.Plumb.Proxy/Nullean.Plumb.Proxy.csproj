@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Forwards Nullean.Plumb routes to another HTTP service, streaming both ways, on YARP's forwarder. The app's cookies and credentials stay behind unless you say otherwise.</Description>
+    <PackageTags>aspnetcore proxy bff yarp aot</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Yarp.ReverseProxy" />
+    <ProjectReference Include="../Nullean.Plumb/Nullean.Plumb.csproj" />
+  </ItemGroup>
+</Project>

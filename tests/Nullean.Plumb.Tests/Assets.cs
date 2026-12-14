@@ -2,6 +2,8 @@ using System.Buffers;
 using System.Runtime.CompilerServices;
 using System.Text;
 using Microsoft.AspNetCore.Html;
+using Microsoft.Extensions.DependencyInjection;
+using Nullean.Plumb.Proxy;
 
 namespace Nullean.Plumb.Tests;
 
@@ -9,6 +11,12 @@ public sealed record Asset
 {
 	public int Id { get; init; }
 	public string Name { get; init; } = "";
+}
+
+/// <summary>Where the forwarding tests' other service listens.</summary>
+public sealed class Upstream
+{
+	public string Url { get; set; } = "http://127.0.0.1:1";
 }
 
 public sealed class AssetStore
@@ -30,6 +38,7 @@ public sealed class AssetsModule : Module<Asset, int, AssetStore>
 	protected override void Configure(ModuleBuilder<Asset, int, AssetStore> f)
 	{
 		f.Show.Use((s, id) => s.Find(id));
+		f.Forward("/{id}/mirror/{**rest}", services => services.GetRequiredService<Upstream>().Url + "/items/{id}");
 		f.Events.Use((s, cancellation) => s.Watch(cancellation));
 		f.Download("content").Use((_, id) => id == 1 ? Download.Stream(new MemoryStream("0123456789"u8.ToArray()), "text/plain", "ten.txt") : null);
 		f.Download("piped").Use(
