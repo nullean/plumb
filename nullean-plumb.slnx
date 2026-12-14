@@ -2,10 +2,10 @@
   <Folder Name="/build/">
     <Project Path="build/scripts/scripts.fsproj" />
   </Folder>
-  <Folder Name="/examples/">
-    <Project Path="examples/Jot.Domain/Jot.Domain.csproj" />
-    <Project Path="examples/Jot.Services/Jot.Services.csproj" />
-    <Project Path="examples/Jot.Web/Jot.Web.csproj" />
+  <Folder Name="/examples/Jot/">
+    <Project Path="examples/Jot/Jot.Domain/Jot.Domain.csproj" />
+    <Project Path="examples/Jot/Jot.Services/Jot.Services.csproj" />
+    <Project Path="examples/Jot/Jot.Web/Jot.Web.csproj" />
   </Folder>
   <Folder Name="/examples/Split/">
     <Project Path="examples/Split/Jot.Split.Modules/Jot.Split.Modules.csproj" />
