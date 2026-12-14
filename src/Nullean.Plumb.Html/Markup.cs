@@ -90,7 +90,8 @@ internal static class Markup
 		IReadOnlyList<string>? messages,
 		FieldRules? rules,
 		bool mayBeBlank,
-		Attributes? own = null
+		Attributes? own = null,
+		FormEnhancement? htmx = null
 	)
 	{
 		var id = Id(name);
@@ -130,7 +131,9 @@ internal static class Markup
 				$"<input type=\"hidden\" name=\"{Encode(name)}\" value=\"false\">" +
 					$"<input{Attributes.Write(own, [("type", "checkbox"), .. common, ("value", "true"), ("checked", value == "true" ? Attributes.Bare : null)])}>",
 			// neither what was typed nor what is stored is written back into a page
-			InputKind.Password => $"<input{Attributes.Write(own, [("type", "password"), .. enforced, ("autocomplete", "new-password")])}>",
+			// nothing writes it back, so a swap of the form leaves the element as it is
+			InputKind.Password =>
+				$"<input{Attributes.Write(own, [("type", "password"), .. enforced, ("autocomplete", "new-password"), ("hx-preserve", htmx is null ? null : "true")])}>",
 			_ =>
 				$"<input{Attributes.Write(own, [("type", Type(kind)), ("step", Step(kind, rules)), .. enforced, ("value", value ?? ""), ("autocomplete", "off")])}>"
 		};

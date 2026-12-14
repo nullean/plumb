@@ -76,7 +76,8 @@ internal static class FieldRendering
 				context.Claim(path),
 				field.Rules,
 				context.MayBeBlank || (field.Kind == InputKind.Password && context.Existing),
-				attributes
+				attributes,
+				context.Htmx
 			);
 	}
 

@@ -112,6 +112,16 @@ public class HtmxTests
 	}
 
 	[Test]
+	public async Task A_password_typed_before_a_row_button_is_kept_across_the_swap()
+	{
+		await using var plain = await Host.Start();
+		await using var enhanced = await Host.Start(htmx: true);
+
+		Tag(await Page(plain, "/accounts/new"), "type=\"password\"").Should().NotContain("hx-preserve");
+		Tag(await Page(enhanced, "/accounts/new"), "type=\"password\"").Should().Contain("hx-preserve=\"true\"");
+	}
+
+	[Test]
 	public async Task The_answer_to_such_a_button_holds_the_form_it_is_looked_for_in()
 	{
 		await using var host = await Host.Start(htmx: true);
