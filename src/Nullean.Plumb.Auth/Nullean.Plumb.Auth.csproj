@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Sign-in for Nullean.Plumb apps: a cookie session, OpenID Connect and GitHub, the login and logout routes, and the same claims whoever signed the user in.</Description>
+    <PackageTags>aspnetcore authentication oidc oauth github aot</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" />
+    <PackageReference Include="Microsoft.Bcl.Cryptography" />
+    <ProjectReference Include="../Nullean.Plumb.Html/Nullean.Plumb.Html.csproj" PrivateAssets="contentfiles;build" />
+  </ItemGroup>
+</Project>

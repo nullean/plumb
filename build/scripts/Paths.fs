@@ -30,7 +30,8 @@ let mapProjectToNuget =
     [ "Nullean.Plumb"
       "Nullean.Plumb.Html"
       "Nullean.Plumb.Proxy"
-      "Nullean.Plumb.Assets" ]
+      "Nullean.Plumb.Assets"
+      "Nullean.Plumb.Auth" ]
     |> List.fold (fun (m: Map<string, string>) name -> m.Add(name, name)) Map.empty<string, string>
 
 let buildOnlyPackages = Set.empty<string>

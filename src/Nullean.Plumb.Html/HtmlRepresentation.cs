@@ -1,6 +1,4 @@
-using Microsoft.AspNetCore.Html;
 using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.Primitives;
 using RazorSlices;
 
 namespace Nullean.Plumb.Html;
@@ -157,25 +155,5 @@ internal sealed class HtmlRepresentation(HtmlViews views, IEnumerable<IHeadConte
 		return Task.CompletedTask;
 	}
 
-	// htmx asking for a part of the page gets the fragment; a boosted navigation is a whole page like any other
-	private Task Render(HttpContext context, string title, RazorSlice body, int status)
-	{
-		context.Response.Headers.Append("Vary", "HX-Request");
-		var headers = context.Request.Headers;
-		var fragment = headers["HX-Request"] != StringValues.Empty && headers["HX-Boosted"] == StringValues.Empty;
-		if (Flash.Take(context) is { Count: > 0 } notices)
-			body = new NoticedSlice(notices, body);
-		var page = fragment ? body : Wrap(WithHead(context, new Page(title, body)));
-		return Results.RazorSlice(page, status).ExecuteAsync(context);
-	}
-
-	private Page WithHead(HttpContext context, Page page)
-	{
-		var content = new HtmlContentBuilder().AppendHtml(page.Head);
-		foreach (var more in head)
-			_ = content.AppendHtml(more.Render(context));
-		return page with { Head = content };
-	}
-
-	private RazorSlice Wrap(Page page) => views.Layout?.Invoke(page) ?? new DefaultLayout(page);
+	private Task Render(HttpContext context, string title, RazorSlice body, int status) => HtmlPages.Render(context, views, head, title, body, status);
 }

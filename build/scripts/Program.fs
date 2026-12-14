@@ -106,7 +106,7 @@ let main argv =
               // each package carries its source generator as an analyzer; without it the package restores and builds, and then AddModules()
               // or AddHtml() does not exist for whoever installs it. The validator does not look at what else a package holds, so check here.
               // Nullean.Plumb.Assets has no generator: it carries the targets that build and embed a frontend, lost the same quiet way
-              for name in expected |> List.filter (fun n -> n <> "Nullean.Plumb.Proxy") do
+              for name in expected |> List.filter (fun n -> n <> "Nullean.Plumb.Proxy" && n <> "Nullean.Plumb.Auth") do
                   // "Nullean.Plumb.0.1.0" and not "Nullean.Plumb.Html.0.1.0"
                   let path = packages |> Array.find (packedAs name)
                   use zip = Compression.ZipFile.OpenRead path

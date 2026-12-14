@@ -34,6 +34,7 @@ app.MapModules();
 | [Nullean.Plumb.Html](src/Nullean.Plumb.Html/README.md) | RazorSlices pages, forms, htmx, antiforgery |
 | [Nullean.Plumb.Proxy](src/Nullean.Plumb.Proxy/README.md) | forwarding to another HTTP service |
 | [Nullean.Plumb.Assets](src/Nullean.Plumb.Assets/README.md) | a Vite or other frontend build, embedded and served |
+| [Nullean.Plumb.Auth](src/Nullean.Plumb.Auth/README.md) | sign-in with OpenID Connect and GitHub, the login and logout routes |
 
 [`examples/`](examples) has one app that answers HTML and JSON, and the same domain split into an API host and an HTML
 host. See [AGENTS.md](AGENTS.md) to build it.
