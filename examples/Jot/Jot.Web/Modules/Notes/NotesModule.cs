@@ -3,7 +3,7 @@ using Jot.Services;
 using Jot.Web.Common;
 using Nullean.Plumb;
 
-namespace Jot.Web.Features.Notes;
+namespace Jot.Web.Modules.Notes;
 
 /// <summary>Everything the notes slice does, in one place. Its pages are the default ones, apart from <c>ShowPage.cshtml</c> next to it.</summary>
 public sealed class NotesModule : Module<Note, Guid, NoteService>
