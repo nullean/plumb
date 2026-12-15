@@ -157,17 +157,17 @@
 }
 
 @layer ds.pages {
-	/* The landing page's mesh: ice and deep-blue glows on near-black, fixed behind the page. Toned down here (about half
-	   the landing page's strength) so prose keeps its contrast; in light the same glows, as a pale wash on paper.
+	/* The landing page's mesh: ice and deep-blue glows on near-black, fixed behind the page. A little under
+	   the landing page's strength so prose keeps its contrast; in light the same glows, as a pale wash on paper.
 	   Black drops it, as black means black. */
 	body.navigation-preview {
 		background-color: var(--color-page);
 		background-image:
-			radial-gradient(at 8% 18%, rgb(92 200 255 / var(--ds-l, 16%) var(--ds-d, 10%)) 0, transparent 55%),
-			radial-gradient(at 92% 6%, rgb(46 110 190 / var(--ds-l, 14%) var(--ds-d, 15%)) 0, transparent 50%),
-			radial-gradient(at 60% 78%, rgb(46 110 190 / var(--ds-l, 10%) var(--ds-d, 11%)) 0, transparent 55%),
-			radial-gradient(at 22% 88%, rgb(92 200 255 / var(--ds-l, 10%) var(--ds-d, 5%)) 0, transparent 50%),
-			radial-gradient(at 80% 48%, rgb(46 110 190 / var(--ds-l, 8%) var(--ds-d, 8%)) 0, transparent 50%);
+			radial-gradient(at 8% 18%, rgb(92 200 255 / var(--ds-l, 16%) var(--ds-d, 15%)) 0, transparent 55%),
+			radial-gradient(at 92% 6%, rgb(46 110 190 / var(--ds-l, 14%) var(--ds-d, 22%)) 0, transparent 50%),
+			radial-gradient(at 60% 78%, rgb(46 110 190 / var(--ds-l, 10%) var(--ds-d, 17%)) 0, transparent 55%),
+			radial-gradient(at 22% 88%, rgb(92 200 255 / var(--ds-l, 10%) var(--ds-d, 7%)) 0, transparent 50%),
+			radial-gradient(at 80% 48%, rgb(46 110 190 / var(--ds-l, 8%) var(--ds-d, 12%)) 0, transparent 50%);
 		background-attachment: fixed;
 	}
 
@@ -285,5 +285,68 @@
 	.prose kbd,
 	.kbd {
 		font-family: var(--font-mono);
+	}
+}
+
+@layer ds.pages {
+	/* The mark, large, behind every page: fixed at the bottom left, where the sidebar column is empty below its short nav,
+	   so it stays while the page scrolls and sits under no text; faint enough that prose and code keep their contrast. In light the same file is inverted to deep blue on paper. */
+	body.navigation-preview::after {
+		content: '';
+		position: fixed;
+		left: -7vw;
+		bottom: -24vh;
+		width: min(40vw, 620px);
+		height: min(84vh, 960px);
+		background: url('/images/plumb-glyph.svg') no-repeat left bottom / contain;
+		opacity: 0.11;
+		pointer-events: none;
+		z-index: -1;
+	}
+
+	:root[data-theme='light'] body.navigation-preview::after {
+		filter: invert(1) hue-rotate(180deg);
+		opacity: 0.09;
+	}
+
+	@media (prefers-color-scheme: light) {
+		:root:not([data-theme]) body.navigation-preview::after {
+			filter: invert(1) hue-rotate(180deg);
+			opacity: 0.09;
+		}
+	}
+
+	[data-theme='black'] body.navigation-preview::after {
+		opacity: 0.08;
+	}
+
+	/* The landing page's section label: a // before each h2, in the accent, in mono. */
+	.prose h2::before {
+		content: '// ';
+		color: var(--color-accent);
+		font-family: var(--font-mono);
+		font-weight: 500;
+		font-size: 0.62em;
+		letter-spacing: 0;
+		vertical-align: 0.18em;
+	}
+
+	/* Code lifts off the page the way the landing page's terminal does. */
+	.code-block {
+		box-shadow: 0 24px 60px -28px rgb(0 0 0 / var(--ds-l, 30%) var(--ds-d, 70%));
+	}
+
+	/* A table is a card, as on the landing page: hairline border, rounded, a surface of its own. */
+	.prose .table-wrapper {
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-lg);
+		background: var(--color-surface);
+		overflow: hidden;
+		box-shadow: 0 24px 60px -34px rgb(0 0 0 / var(--ds-l, 24%) var(--ds-d, 60%));
+	}
+
+	/* The header's lower edge carries the accent, like the landing page's nav hairline. */
+	.site-header {
+		border-bottom: 1px solid color-mix(in srgb, var(--color-accent) 22%, transparent);
 	}
 }
