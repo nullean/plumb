@@ -87,6 +87,39 @@ server: {
 Plumb writes the `@vite/client` tag and the entries. React's fast refresh also needs the preamble script from
 `@vitejs/plugin-react`, which Plumb does not write.
 
+## Files your code reads
+
+For a file the code reads itself, such as a stylesheet written inline, an image a mail carries or a SQL script, list it:
+
+```xml
+<ItemGroup>
+  <PlumbStatic Include="notes.css" />
+  <PlumbStatic Include="images/**/*.png" />
+  <PlumbStatic Include="../shared/logo.svg" Link="images/logo.svg" />  <!-- outside the project: Link names it -->
+</ItemGroup>
+```
+
+Each file is built into the assembly and named after its path, so a renamed or missing file fails the build:
+
+```csharp
+using Nullean.Plumb.Assets;
+
+Static.NotesCss.ReadString();       // the text, read once and kept
+Static.ImagesLogoSvg.OpenRead();    // a new stream of the bytes
+Static.ImagesLogoSvg.ContentType;   // image/svg+xml, from the extension
+```
+
+`Static` is internal to the project that lists the files. Nothing serves them unless the app does. This needs no
+frontend and no Node. These files are not the frontend's: `PlumbFrontendRoot` embeds and serves what Vite writes.
+
+A [file-based app](https://learn.microsoft.com/dotnet/core/sdk/file-based-apps) has properties and no items, so it
+separates the paths with `;`:
+
+```csharp
+#:package Nullean.Plumb.Assets@<version>
+#:property PlumbStaticFiles=notes.css;logo.png
+```
+
 ## The build
 
 `npm ci` runs when `package.json` or the lock file changes, `npm run build` when something in the frontend folder or a

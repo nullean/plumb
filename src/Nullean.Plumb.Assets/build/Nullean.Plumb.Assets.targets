@@ -11,6 +11,34 @@
     <DefaultItemExcludes>$(DefaultItemExcludes);$(PlumbFrontendRoot.TrimEnd('/').TrimEnd('\'))/**</DefaultItemExcludes>
   </PropertyGroup>
 
+  <!-- Files the code reads by name: <PlumbStatic Include="notes.css" /> is Static.NotesCss. A file-based app, which has
+       properties but no items, says #:property PlumbStaticFiles=notes.css -->
+  <ItemGroup>
+    <PlumbStatic Include="$(PlumbStaticFiles)" />
+    <Watch Include="@(PlumbStatic)" />
+    <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="PlumbStaticPath" />
+  </ItemGroup>
+
+  <!-- the generator reads the paths from the editorconfig the SDK writes, so this runs ahead of that, design-time builds included -->
+  <Target Name="_PlumbStaticFiles" BeforeTargets="BeforeBuild;GenerateMSBuildEditorConfigFileShouldRun" Condition="'@(PlumbStatic)' != ''">
+    <ItemGroup>
+      <_PlumbStatic Include="@(PlumbStatic)">
+        <PlumbStaticPath>$([MSBuild]::MakeRelative('$(MSBuildProjectDirectory)', '%(FullPath)').Replace('\', '/'))</PlumbStaticPath>
+      </_PlumbStatic>
+      <_PlumbStatic Condition="'%(_PlumbStatic.Link)' != ''">
+        <PlumbStaticPath>$([System.String]::Copy('%(_PlumbStatic.Link)').Replace('\', '/'))</PlumbStaticPath>
+      </_PlumbStatic>
+    </ItemGroup>
+    <Error Condition="!Exists('%(_PlumbStatic.FullPath)')" Text="There is no %(_PlumbStatic.FullPath), listed as PlumbStatic." />
+    <Error
+      Condition="$([System.String]::Copy('%(_PlumbStatic.PlumbStaticPath)').StartsWith('..'))"
+      Text="%(_PlumbStatic.FullPath) is outside the project: give the PlumbStatic item a Link, the path it is known by." />
+    <ItemGroup>
+      <EmbeddedResource Include="@(_PlumbStatic->'%(FullPath)')" LogicalName="plumb-static/%(_PlumbStatic.PlumbStaticPath)" WithCulture="false" />
+      <AdditionalFiles Include="@(_PlumbStatic->'%(FullPath)')" />
+    </ItemGroup>
+  </Target>
+
   <!-- A multi-targeted project builds its frontend once: without a TargetFramework every inner build asks for the same thing. -->
   <Target Name="_PlumbFrontendOnce" Condition="'$(PlumbFrontendRoot)' != '' And '$(DesignTimeBuild)' != 'true' And '$(PlumbFrontendSkipBuild)' != 'true'">
     <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="PlumbFrontendBuild" RemoveProperties="TargetFramework;RuntimeIdentifier;SelfContained" />

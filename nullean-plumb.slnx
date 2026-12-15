@@ -19,6 +19,7 @@
     <Project Path="src/Nullean.Plumb/Nullean.Plumb.csproj" />
     <Project Path="src/Nullean.Plumb.SourceGenerators/Nullean.Plumb.SourceGenerators.csproj" />
     <Project Path="src/Nullean.Plumb.Assets/Nullean.Plumb.Assets.csproj" />
+    <Project Path="src/Nullean.Plumb.Assets.SourceGenerators/Nullean.Plumb.Assets.SourceGenerators.csproj" />
     <Project Path="src/Nullean.Plumb.Html/Nullean.Plumb.Html.csproj" />
     <Project Path="src/Nullean.Plumb.Html.SourceGenerators/Nullean.Plumb.Html.SourceGenerators.csproj" />
     <Project Path="src/Nullean.Plumb.Proxy/Nullean.Plumb.Proxy.csproj" />
