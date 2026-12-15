@@ -355,6 +355,105 @@
   .hero .inner { grid-template-columns: 1.25fr 1fr; }
   .hero h1 { font-size: clamp(2rem, 3.2vw, 2.9rem); text-wrap: balance; }
   .hero-code .terminal-body, .hero-code .code-panel pre { font-size: 0.72rem; }
+
+  /* ───────────────  show and tell: proof strip, tree, pipeline, layouts, composites, frames, ladder, areas  ─────────────── */
+  .proof { border-top: 1px solid var(--line-soft); border-bottom: 1px solid var(--line-soft); }
+  .proof .inner { display: grid; grid-template-columns: repeat(4, 1fr); padding-top: 0; padding-bottom: 0; }
+  .proof-item { padding: 2rem 1.6rem; border-right: 1px solid var(--line-soft); }
+  .proof-item:first-child { padding-left: 0; } .proof-item:last-child { border-right: 0; }
+  .proof-n { font: 700 2.2rem/1 var(--display); letter-spacing: -0.03em; color: var(--accent); }
+  .proof-n small { font: 500 0.8rem var(--mono); letter-spacing: 0; color: var(--muted); margin-left: 0.4rem; }
+  .proof-t { margin-top: 0.65rem; font-size: 0.74rem; color: var(--muted); line-height: 1.65; }
+  .proof-t code, .cap code, .lines code, .section-sub code { color: var(--text); }
+  /* a grid track will not shrink below its content: let each child scroll inside itself */
+  .split > *, .areas > *, .frames > *, .ladder > *, .flow > * { min-width: 0; }
+  .tree { max-width: 100%; }
+
+  .tree { background: var(--bg2); border: 1px solid var(--line); border-radius: 8px; padding: 1.2rem 1.4rem; font-size: 0.76rem;
+    line-height: 1.8; overflow-x: auto; white-space: pre; color: var(--dim); margin: 0; }
+  .tree .dir { color: var(--text); } .tree .ct { color: var(--dim); }
+  .tree .mod { color: var(--accent); font-weight: 700; } .tree .page { color: #fff; } .tree .comp { color: var(--second-hi); }
+  .tree .hl { display: block; background: rgba(92,200,255,0.09); margin: 0 -1.4rem; padding: 0 1.4rem; }
+  .says { list-style: none; display: grid; gap: 1.3rem; margin-top: 0.2rem; }
+  .says li { font-size: 0.82rem; color: var(--muted); line-height: 1.7; }
+  .says b { display: block; color: var(--text); font: 700 0.98rem var(--display); letter-spacing: -0.02em; margin-bottom: 0.15rem; }
+  .says code { color: var(--text); }
+
+  .pipe { display: flex; align-items: stretch; margin-bottom: 2.4rem; }
+  .pipe-arrow { flex: none; align-self: center; color: var(--accent); font-size: 1rem; padding: 0 0.55rem; }
+  .pipe-step { flex: 1 1 0; min-width: 0; background: var(--bg2); border: 1px solid var(--line); border-radius: 6px; padding: 1rem 1.1rem; }
+  .pipe-step b { display: block; font: 700 0.8rem var(--mono); color: var(--text); }
+  .pipe-step span { font-size: 0.7rem; color: var(--muted); }
+  .pipe-step.end { border-color: var(--accent); } .pipe-step.end b { color: var(--accent); }
+
+  .lines { list-style: none; display: grid; gap: 0.95rem; }
+  .lines li { display: grid; grid-template-columns: 11rem 1fr; gap: 1rem; font-size: 0.76rem; color: var(--muted); line-height: 1.65; }
+  .lines li b { color: var(--text); font-weight: 500; }
+  .stack { display: grid; gap: 1rem; min-width: 0; }
+  .code-panel + .code-panel { margin-top: 0; }
+  .code-panel pre { margin: 0; }
+  .stack .code-panel pre, .split .code-panel pre { font-size: 0.73rem; }
+  .nest { border: 1px solid var(--line); border-radius: 10px; padding: 1.1rem; background: var(--bg2); }
+  .nest-l { border: 1px solid rgba(92,200,255,0.22); border-radius: 8px; padding: 0.95rem 1rem 1rem; margin-top: 0.8rem; background: rgba(92,200,255,0.045); }
+  .nest-l .nest-l { background: rgba(92,200,255,0.08); }
+  .nest-name { font: 700 0.78rem var(--mono); color: var(--accent); } .nest-note { font-size: 0.7rem; color: var(--muted); }
+
+  .flow { display: grid; grid-template-columns: 1fr auto 1fr; gap: 1rem; align-items: center; margin-bottom: 1.6rem; }
+  .flow-in { display: grid; gap: 0.6rem; }
+  .chip-box { background: var(--bg2); border: 1px solid var(--line); border-radius: 6px; padding: 0.7rem 0.95rem; font-size: 0.74rem; }
+  .chip-box b { display: block; color: var(--text); font-weight: 700; } .chip-box span { color: var(--muted); font-size: 0.7rem; }
+  .chip-box.out { border-color: var(--accent); } .chip-box.out b { color: var(--accent); }
+  .flow-arrow { font-size: 1.6rem; color: var(--accent); }
+
+  .browser { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--bg2); box-shadow: 0 30px 70px -34px rgba(0,0,0,0.85); }
+  .browser-bar { display: flex; align-items: center; gap: 7px; padding: 0.6rem 0.9rem; border-bottom: 1px solid var(--line-soft); background: rgba(255,255,255,0.025); }
+  .browser-url { margin-left: 0.6rem; flex: 1; font-size: 0.68rem; color: var(--dim); background: rgba(255,255,255,0.04); border-radius: 5px; padding: 0.22rem 0.7rem; }
+  .browser img { display: block; width: 100%; height: auto; }
+  .browser .halves { display: grid; grid-template-columns: 1fr 1fr; }
+  .browser .halves img { height: 100%; object-fit: cover; object-position: top left; }
+  .cap { font-size: 0.74rem; color: var(--muted); margin-top: 0.85rem; line-height: 1.65; }
+  .frames { display: grid; grid-template-columns: 1fr 1fr; gap: 1.6rem; align-items: start; }
+
+  .ladder { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; background: var(--line-soft); border: 1px solid var(--line-soft); border-radius: 8px; overflow: hidden; }
+  .rung { background: var(--bg2); padding: 1.7rem 1.6rem; min-width: 0; }
+  .rung-n { font: 700 0.66rem var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent); }
+  .rung h3 { font: 700 1.1rem var(--display); letter-spacing: -0.02em; margin: 0.55rem 0 0.5rem; }
+  .rung p { font-size: 0.76rem; color: var(--muted); line-height: 1.7; margin-bottom: 0.9rem; }
+  .rung pre { background: var(--bg); border: 1px solid var(--line-soft); border-radius: 5px; padding: 0.7rem 0.85rem; font-size: 0.7rem; line-height: 1.75; overflow-x: auto; color: var(--text); }
+
+  .areas-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 2rem; flex-wrap: wrap; margin-bottom: 2.2rem; }
+  .areas-head .section-sub { margin-bottom: 0; }
+  .areas-q { font: 500 0.82rem var(--mono); color: var(--text); background: var(--bg2); border: 1px solid var(--line); border-radius: 6px; padding: 0.6rem 0.9rem; width: 15rem; }
+  .areas-q::placeholder { color: var(--dim); } .areas-q:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .areas { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 3rem; align-items: start; }
+  .tabs { display: flex; flex-direction: column; gap: 2px; position: sticky; top: 24px; }
+  .tab { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 12px; height: 40px; padding: 0 12px; border-radius: 6px; color: var(--dim);
+    font: 500 0.8rem var(--mono); cursor: pointer; }
+  .tab:hover { color: var(--text); background: rgba(255,255,255,0.04); }
+  .tab[aria-selected="true"] { color: var(--text); background: rgba(255,255,255,0.07); }
+  .tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .tab svg { flex: none; } .tab .n { margin-left: auto; font-size: 0.7rem; color: var(--dim); font-style: normal; }
+  .panel[hidden], .lines li[hidden] { display: none; }
+  .panel .ph { display: none; font: 700 0.95rem var(--display); margin: 1.6rem 0 0.8rem; }
+  .areas.searching .panel .ph { display: block; } .areas.searching .panel .ex { display: none; } .areas.searching .panel .lines { margin-top: 0; }
+  .panel .ex { margin-bottom: 1.5rem; }
+  .none { display: none; color: var(--muted); font-size: 0.82rem; } .areas.empty .none { display: block; }
+  .term { background: var(--bg2); border: 1px solid var(--line); border-radius: 6px; padding: 1rem 1.2rem; font-size: 0.74rem; line-height: 1.85; overflow-x: auto; white-space: pre; color: var(--muted); }
+  .term .p { color: var(--accent); } .term .h { color: var(--text); } .term .ok { color: #8be0a4; } .term .bad { color: #ff9b95; }
+
+  .pkgs { border: 1px solid var(--line-soft); border-radius: 8px; overflow: hidden; }
+  .pkg { display: grid; grid-template-columns: 15rem 1fr auto; gap: 1rem; align-items: baseline; padding: 0.95rem 1.4rem; background: var(--bg2); text-decoration: none; color: inherit; }
+  .pkg + .pkg { border-top: 1px solid var(--line-soft); } .pkg:hover { background: var(--bg3); }
+  .pkg b { font-weight: 700; color: var(--text); } .pkg span { color: var(--muted); font-size: 0.76rem; } .pkg i { font-style: normal; color: var(--accent); font-size: 0.74rem; }
+
+  @media (max-width: 900px) {
+    .proof .inner { grid-template-columns: 1fr 1fr; } .proof-item { padding: 1.4rem 1rem 1.4rem 0; } .proof-item:nth-child(2) { border-right: 0; }
+    .proof-item:nth-child(n+3) { border-top: 1px solid var(--line-soft); }
+    .frames, .flow, .ladder { grid-template-columns: 1fr; } .flow-arrow { transform: rotate(90deg); justify-self: center; }
+    .areas { grid-template-columns: 1fr; gap: 1.2rem; } .tabs { position: static; flex-direction: row; overflow-x: auto; gap: 6px; padding-bottom: 4px; scrollbar-width: none; }
+    .tab { flex: none; border: 1px solid var(--line); } .lines li { grid-template-columns: 1fr; gap: 0.1rem; } .pkg { grid-template-columns: 1fr; gap: 0.2rem; }
+    .pipe { flex-direction: column; } .pipe-arrow { transform: rotate(90deg); padding: 0.3rem 0; } .areas-q { width: 100%; }
+  }
 </style>
 </head>
 <body>
@@ -392,10 +491,10 @@
             </svg>
     </a>
     <ul class="nav-links">
-      <li><a href="#why">why</a></li>
-      <li><a href="#features">features</a></li>
-      <li><a href="#projects">projects</a></li>
-      <li><a href="#quickstart">quick start</a></li>
+      <li><a href="#slices">slices</a></li>
+      <li><a href="#frontend">frontend</a></li>
+      <li><a href="#pages">pages</a></li>
+      <li><a href="#more">more</a></li>
       <li><a href="getting-started/">docs</a></li>
     </ul>
     <a class="nav-cta" href="https://github.com/nullean/plumb">github →</a>
@@ -405,8 +504,8 @@
 <!-- ══════════════  HERO  ══════════════ -->
 <section class="hero" data-bg="v3">
   <!-- docs/images/plumb-mark-animated.svg, the glyph only, inlined so it settles in on load -->
-  <svg class="hero-bg" xmlns="http://www.w3.org/2000/svg" viewBox="40 14 112 164" aria-hidden="true" focusable="false">
-    <g class="glyph"><defs><linearGradient id="plbbg-sT1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d4f1ff"/><stop offset="1" stop-color="#8fdcff"/></linearGradient><linearGradient id="plbbg-sT2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a8e4ff"/><stop offset="1" stop-color="#6fcfff"/></linearGradient><linearGradient id="plbbg-sT3" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#86d8ff"/><stop offset="1" stop-color="#4dbdf5"/></linearGradient><linearGradient id="plbbg-sL" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4aa8d8"/><stop offset="1" stop-color="#2f7fae"/></linearGradient><linearGradient id="plbbg-sR" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f84b4"/><stop offset="1" stop-color="#1d5a80"/></linearGradient></defs><g class="plb-bob"><path d="M81,172.88 A15,8.66 0 0 0 96,181.54 L96,200.88 Z" fill="#ffffff"/><path d="M111,172.88 A15,8.66 0 0 1 96,181.54 L96,200.88 Z" fill="#b3dcf3"/><line x1="96" y1="181.54" x2="96" y2="200.88" stroke="#7fb9d9" stroke-width="1"/><ellipse cx="96" cy="172.88" rx="15" ry="8.66" fill="#f4fbff"/><path d="M81,172.88 A15,8.66 0 0 0 111,172.88" fill="none" stroke="#fff" stroke-width="1.2"/></g><rect x="93.5" y="142.94" width="5" height="29.939999999999998" rx="2.5" fill="#fff"/><g class="plb-slab" style="--i:2"><polygon points="58,133.94 96,155.88 96,164.88 58,142.94" fill="url(#plbbg-sL)"/><polygon points="134,133.94 96,155.88 96,164.88 134,142.94" fill="url(#plbbg-sR)"/><polygon points="58,133.94 96,112.0 134,133.94 96,155.88" fill="url(#plbbg-sT3)"/><polyline points="58,142.94 96,164.88 134,142.94" fill="none" stroke="#06202f" stroke-opacity=".55" stroke-width="1"/><polyline points="58,133.94 96,155.88 134,133.94" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="1.2" stroke-linejoin="round"/><line x1="96" y1="155.88" x2="96" y2="164.88" stroke="#fff" stroke-opacity=".22" stroke-width="1"/></g><rect x="93.75" y="115.94" width="4.5" height="18.0" rx="2.25" fill="#fff"/><g class="plb-slab" style="--i:1"><polygon points="58,115.94 96,137.88 96,146.88 58,124.94" fill="url(#plbbg-sL)"/><polygon points="134,115.94 96,137.88 96,146.88 134,124.94" fill="url(#plbbg-sR)"/><polygon points="58,115.94 96,94.0 134,115.94 96,137.88" fill="url(#plbbg-sT2)"/><polyline points="58,124.94 96,146.88 134,124.94" fill="none" stroke="#06202f" stroke-opacity=".55" stroke-width="1"/><polyline points="58,115.94 96,137.88 134,115.94" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="1.2" stroke-linejoin="round"/><line x1="96" y1="137.88" x2="96" y2="146.88" stroke="#fff" stroke-opacity=".22" stroke-width="1"/></g><rect x="93.75" y="97.94" width="4.5" height="18.0" rx="2.25" fill="#fff"/><g class="plb-slab" style="--i:0"><polygon points="58,97.94 96,119.88 96,128.88 58,106.94" fill="url(#plbbg-sL)"/><polygon points="134,97.94 96,119.88 96,128.88 134,106.94" fill="url(#plbbg-sR)"/><polygon points="58,97.94 96,76.0 134,97.94 96,119.88" fill="url(#plbbg-sT1)"/><polyline points="58,106.94 96,128.88 134,106.94" fill="none" stroke="#06202f" stroke-opacity=".55" stroke-width="1"/><polyline points="58,97.94 96,119.88 134,97.94" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="1.2" stroke-linejoin="round"/><line x1="96" y1="119.88" x2="96" y2="128.88" stroke="#fff" stroke-opacity=".22" stroke-width="1"/><ellipse cx="96" cy="97.94" rx="6.46" ry="3.73" fill="#06202f"/></g><rect class="plb-ln" x="93.5" y="48.0" width="5" height="49.94" rx="2.5" fill="#fff"/><circle cx="96" cy="48.0" r="8" fill="#fff"/></g></g>
+  <svg class="hero-bg" xmlns="http://www.w3.org/2000/svg" viewBox="50 14 92 164" aria-hidden="true" focusable="false">
+    <g class="glyph"><g transform="translate(96 96) scale(0.9324) translate(-96 -120.44)"><defs><linearGradient id="plbbg-sT1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d4f1ff"/><stop offset="1" stop-color="#8fdcff"/></linearGradient><linearGradient id="plbbg-sT2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a8e4ff"/><stop offset="1" stop-color="#6fcfff"/></linearGradient><linearGradient id="plbbg-sT3" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#86d8ff"/><stop offset="1" stop-color="#4dbdf5"/></linearGradient><linearGradient id="plbbg-sL" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4aa8d8"/><stop offset="1" stop-color="#2f7fae"/></linearGradient><linearGradient id="plbbg-sR" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f84b4"/><stop offset="1" stop-color="#1d5a80"/></linearGradient></defs><g class="plb-bob"><path d="M81,172.88 A15,8.66 0 0 0 96,181.54 L96,200.88 Z" fill="#ffffff"/><path d="M111,172.88 A15,8.66 0 0 1 96,181.54 L96,200.88 Z" fill="#b3dcf3"/><line x1="96" y1="181.54" x2="96" y2="200.88" stroke="#7fb9d9" stroke-width="1"/><ellipse cx="96" cy="172.88" rx="15" ry="8.66" fill="#f4fbff"/><path d="M81,172.88 A15,8.66 0 0 0 111,172.88" fill="none" stroke="#fff" stroke-width="1.2"/></g><rect x="93.5" y="142.94" width="5" height="29.939999999999998" rx="2.5" fill="#fff"/><g class="plb-slab" style="--i:2"><polygon points="58,133.94 96,155.88 96,164.88 58,142.94" fill="url(#plbbg-sL)"/><polygon points="134,133.94 96,155.88 96,164.88 134,142.94" fill="url(#plbbg-sR)"/><polygon points="58,133.94 96,112.0 134,133.94 96,155.88" fill="url(#plbbg-sT3)"/><polyline points="58,142.94 96,164.88 134,142.94" fill="none" stroke="#06202f" stroke-opacity=".55" stroke-width="1"/><polyline points="58,133.94 96,155.88 134,133.94" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="1.2" stroke-linejoin="round"/><line x1="96" y1="155.88" x2="96" y2="164.88" stroke="#fff" stroke-opacity=".22" stroke-width="1"/></g><rect x="93.75" y="115.94" width="4.5" height="18.0" rx="2.25" fill="#fff"/><g class="plb-slab" style="--i:1"><polygon points="58,115.94 96,137.88 96,146.88 58,124.94" fill="url(#plbbg-sL)"/><polygon points="134,115.94 96,137.88 96,146.88 134,124.94" fill="url(#plbbg-sR)"/><polygon points="58,115.94 96,94.0 134,115.94 96,137.88" fill="url(#plbbg-sT2)"/><polyline points="58,124.94 96,146.88 134,124.94" fill="none" stroke="#06202f" stroke-opacity=".55" stroke-width="1"/><polyline points="58,115.94 96,137.88 134,115.94" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="1.2" stroke-linejoin="round"/><line x1="96" y1="137.88" x2="96" y2="146.88" stroke="#fff" stroke-opacity=".22" stroke-width="1"/></g><rect x="93.75" y="97.94" width="4.5" height="18.0" rx="2.25" fill="#fff"/><g class="plb-slab" style="--i:0"><polygon points="58,97.94 96,119.88 96,128.88 58,106.94" fill="url(#plbbg-sL)"/><polygon points="134,97.94 96,119.88 96,128.88 134,106.94" fill="url(#plbbg-sR)"/><polygon points="58,97.94 96,76.0 134,97.94 96,119.88" fill="url(#plbbg-sT1)"/><polyline points="58,106.94 96,128.88 134,106.94" fill="none" stroke="#06202f" stroke-opacity=".55" stroke-width="1"/><polyline points="58,97.94 96,119.88 134,97.94" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="1.2" stroke-linejoin="round"/><line x1="96" y1="119.88" x2="96" y2="128.88" stroke="#fff" stroke-opacity=".22" stroke-width="1"/><ellipse cx="96" cy="97.94" rx="6.46" ry="3.73" fill="#06202f"/></g><rect class="plb-ln" x="93.5" y="48.0" width="5" height="49.94" rx="2.5" fill="#fff"/><circle cx="96" cy="48.0" r="8" fill="#fff"/></g></g>
   </svg>
   <div class="inner">
     <div>
@@ -467,156 +566,126 @@ app.<span class="c-key">MapModules</span>();</pre>
   </div>
 </section>
 
+<section class="proof"><div class="inner">
+  <div class="proof-item"><div class="proof-n">6<small>lines</small></div><p class="proof-t">of module: list, show, create, update, delete and one action. The routes, content negotiation and validation follow.</p></div>
+  <div class="proof-item"><div class="proof-n">19.6<small>MB</small></div><p class="proof-t">one native binary with its Vite frontend inside: <code>Club</code>, published NativeAOT, on macOS arm64.</p></div>
+  <div class="proof-item"><div class="proof-n">1<small>build</small></div><p class="proof-t"><code>npm run build</code> runs inside <code>dotnet build</code>, and the output is embedded in the assembly.</p></div>
+  <div class="proof-item"><div class="proof-n">113<small>lines</small></div><p class="proof-t">for a whole app in one file, comments included: <code>dotnet run notes.cs</code>, HTML and JSON on the same routes.</p></div>
+</div></section>
+
 <hr class="divider"/>
 
-<!-- ══════════════  WHY  ══════════════ -->
-<section class="section reveal" id="why">
+<section class="section reveal" id="slices">
   <div class="inner">
-    <p class="section-label">// why plumb</p>
-    <h2 class="section-title">Fast to build.<br/>Typed. AOT safe.</h2>
-    <p class="section-sub">
-      plumb is a thin framework around ASP.NET Core. It adds what a slice needs and leaves the rest of ASP.NET Core as it is.
-    </p>
-    <div class="grid-3">
-      <a class="card" href="getting-started/">
-        <div class="card-kicker">fast to build</div>
-        <div class="card-title">Three commands<br/>to a running app</div>
-        <p class="card-body">
-          The template makes the domain, services and web host, and <code>dotnet run</code> starts it. Or run one
-          <code>.cs</code> file. Six lines of module give you the routes, content negotiation between JSON and HTML,
-          and validation.
-        </p>
-        <span class="card-more">getting started →</span>
-      </a>
-      <a class="card" href="modules/">
-        <div class="card-kicker">typed</div>
-        <div class="card-title">Nothing is<br/>matched by name</div>
-        <p class="card-body">
-          A module names the service method behind each operation, so the compiler checks the call. Routes are generated
-          (<code>NoteRoutes.Archive(id)</code>), and so is a typed client. A key that routes cannot carry is the build
-          error <code>PLMB010</code>.
-        </p>
-        <span class="card-more">modules →</span>
-      </a>
-      <a class="card" href="https://github.com/nullean/plumb/blob/main/.github/workflows/ci.yml">
-        <div class="card-kicker">aot safe</div>
-        <div class="card-title">No reflection<br/>over your types</div>
-        <p class="card-body">
-          Generators write the routes, so nothing reflects over your types. CI publishes an example app as a native
-          binary on Linux and Windows, runs it and sends it HTTP requests.
-        </p>
-        <span class="card-more">the CI job →</span>
-      </a>
+    <p class="section-label">// vertical slices</p>
+    <h2 class="section-title">One folder per slice.</h2>
+    <p class="section-sub">The module, its pages, its composers, its download and its layout all sit in <code>Modules/Notes/</code>. The domain and the services stay plain projects beside the web project.</p>
+    <div class="split">
+      <div><pre class="tree"><span class="ct"></span><span class="dir">Jot/</span>
+<span class="ct">├─ </span><span class="dir">Jot.Domain/</span>
+<span class="ct">│  └─ </span>Note.cs                         <span class="ct">the record and its rules</span>
+<span class="ct">├─ </span><span class="dir">Jot.Services/</span>
+<span class="ct">│  ├─ </span>NoteService.cs                  <span class="ct">plain service, no HTTP types</span>
+<span class="ct">│  └─ </span>NoteStore.cs
+<span class="ct">└─ </span><span class="dir">Jot.Web/</span>
+<span class="ct">   ├─ </span>Program.cs
+<span class="ct">   ├─ </span><span class="dir">Common/</span>
+<span class="ct">   │  ├─ </span><span class="page">Layout.cshtml</span>                <span class="ct">wraps the default pages</span>
+<span class="ct">   │  ├─ </span><span class="page">_Chrome.cshtml</span>               <span class="ct">the html shell and nav</span>
+<span class="ct">   │  ├─ </span>Chrome.cs
+<span class="ct">   │  ├─ </span>LastRead.cs
+<span class="ct">   │  └─ </span>NoteOwner.cs                 <span class="ct">who may change a note</span>
+<span class="ct">   ├─ </span><span class="dir">Modules/</span>
+<span class="ct">   │  ├─ </span><span class="dir">Home/</span>
+<span class="ct">   │  │  └─ </span><span class="mod">HomeModule.cs</span>
+<span class="hl"><span class="ct">   │  └─ </span><span class="dir">Notes/</span>                       <span class="ct">one slice, one folder</span>
+<span class="ct">   │     ├─ </span><span class="mod">NotesModule.cs</span>            <span class="ct">which method does what</span>
+<span class="ct">   │     ├─ </span><span class="page">ShowPage.cshtml</span>
+<span class="ct">   │     ├─ </span><span class="page">FormPage.cshtml</span>
+<span class="ct">   │     ├─ </span><span class="page">_Section.cshtml</span>           <span class="ct">the slice's own layout</span>
+<span class="ct">   │     ├─ </span><span class="comp">Views.cs</span>                  <span class="ct">view composers</span>
+<span class="ct">   │     ├─ </span>AsText.cs                 <span class="ct">a download</span>
+<span class="ct">   │     └─ </span>ExportNotes.cs            <span class="ct">a plain minimal API route</span></span><span class="ct">   └─ </span><span class="dir">frontend/</span>                       <span class="ct">Vite, built by dotnet build</span>
+<span class="ct">      ├─ </span>package.json
+<span class="ct">      ├─ </span>vite.config.ts
+<span class="ct">      └─ </span>src/main.ts</pre><p class="cap"><code>examples/Jot</code>, with a few files left out.</p></div>
+      <ul class="says">
+        <li><b>A module is a class.</b> <code>NotesModule</code> names a service method for each operation. Nothing is matched by name, so the compiler checks the call.</li>
+        <li><b>A page is optional.</b> Without <code>ShowPage.cshtml</code> the default page answers. Add the file and it replaces that page, and only that page.</li>
+        <li><b>A slice brings what it needs.</b> Composers, a download, an upload, a route of its own, and a layout that only its pages use.</li>
+        <li><b>The services know no HTTP.</b> A call that needs the user or a header takes a <code>RequestContext</code>; the service takes plain values.</li>
+      </ul>
     </div>
   </div>
 </section>
 
 <hr class="divider"/>
 
-<!-- ══════════════  FEATURES  ══════════════ -->
-<section class="section reveal" id="features">
+<section class="section reveal" id="frontend">
   <div class="inner">
-    <p class="section-label">// what a module gives you</p>
-    <h2 class="section-title">Routes, negotiation,<br/>validation, clients.</h2>
-    <p class="section-sub">
-      Each operation names one method of your service. An operation you do not declare is not mapped.
-    </p>
-
-    <div class="grid-3">
-      <a class="card" href="modules/">
-        <div class="card-kicker">routes</div>
-        <div class="card-title">Routes<br/>from a module</div>
-        <p class="card-body">
-          <code>List</code>, <code>Show</code>, <code>Create</code>, <code>Update</code> and <code>Delete</code> map to
-          <code>GET</code>, <code>POST</code>, <code>PUT</code> and <code>DELETE</code>. A <code>null</code> from
-          <code>Show</code> or <code>Update</code>, or a <code>false</code> from <code>Delete</code>, answers <code>404</code>.
-        </p>
-        <span class="card-more">modules →</span>
-      </a>
-      <a class="card" href="html/">
-        <div class="card-kicker">content negotiation</div>
-        <div class="card-title">JSON or HTML,<br/>from the same route</div>
-        <p class="card-body">
-          The <code>Accept</code> header picks the answer. With <code>AddHtml()</code> the routes also serve list, show and
-          form pages, with antiforgery and htmx fragments. An <code>Accept</code> nothing can answer gets <code>406</code>.
-        </p>
-        <span class="card-more">HTML →</span>
-      </a>
-      <a class="card" href="modules/">
-        <div class="card-kicker">validation</div>
-        <div class="card-title">Rules<br/>from the record</div>
-        <p class="card-body">
-          A broken rule answers <code>400</code> as <code>application/problem+json</code>, every rule at once. An HTML form
-          comes back with <code>422</code> and each message beside its field.
-        </p>
-        <span class="card-more">modules →</span>
-      </a>
-      <a class="card" href="modules/">
-        <div class="card-kicker blue">actions · state machines</div>
-        <div class="card-title">Actions say<br/>when they apply</div>
-        <p class="card-body">
-          An action such as <code>archive</code> is <code>POST /notes/{id}/archive</code>. <code>When</code> limits the items
-          it applies to. A state machine permits a trigger only where it can fire, and any other call gets <code>409</code>.
-        </p>
-        <span class="card-more">modules →</span>
-      </a>
-      <a class="card" href="modules/">
-        <div class="card-kicker blue">typed client</div>
-        <div class="card-title">A typed client<br/>from the module</div>
-        <p class="card-body">
-          Add <code>[GenerateClient]</code> and plumb writes a client into the module's assembly. A refusal throws
-          <code>ModuleClientException</code> with the status, the problem and the errors per field.
-        </p>
-        <span class="card-more">modules →</span>
-      </a>
-      <a class="card" href="modules/">
-        <div class="card-kicker blue">retries · versions</div>
-        <div class="card-title">Retries and<br/>version conflicts</div>
-        <p class="card-body">
-          A <code>POST</code> with an <code>Idempotency-Key</code> header runs once and replays the stored answer, from a store
-          you supply. <code>Show</code> answers a version as an <code>ETag</code>, and an update that sends a stale
-          <code>If-Match</code> gets <code>409</code>.
-        </p>
-        <span class="card-more">modules →</span>
-      </a>
+    <p class="section-label">// frontend, built in</p>
+    <h2 class="section-title">Vite and dotnet are one build.</h2>
+    <p class="section-sub"><code>npm ci</code> and <code>npm run build</code> run inside <code>dotnet build</code>. The output is embedded in the assembly, so a NativeAOT publish is still one binary.</p>
+    <div class="pipe">
+      <div class="pipe-step"><b>src/main.ts</b><span>your frontend, with Vite</span></div><span class="pipe-arrow">→</span>
+      <div class="pipe-step"><b>npm run build</b><span>runs inside dotnet build</span></div><span class="pipe-arrow">→</span>
+      <div class="pipe-step"><b>embedded</b><span>in the assembly</span></div><span class="pipe-arrow">→</span>
+      <div class="pipe-step"><b>dotnet publish</b><span>NativeAOT</span></div><span class="pipe-arrow">→</span>
+      <div class="pipe-step end"><b>Club.Web</b><span>one file, 19.6 MB</span></div>
+    </div>
+    <div class="split">
+      <div class="stack">
+        <div class="code-panel"><div class="code-panel-head">Club.Web.csproj</div>
+<pre><span class="c-tag">&lt;PublishAot&gt;</span>true<span class="c-tag">&lt;/PublishAot&gt;</span>
+<span class="c-tag">&lt;PlumbFrontendRoot&gt;</span>frontend<span class="c-tag">&lt;/PlumbFrontendRoot&gt;</span></pre></div>
+        <div class="code-panel"><div class="code-panel-head">Program.cs</div>
+<pre>builder.Services.<span class="c-key">AddModules</span>().<span class="c-key">AddHtml</span>()
+    .<span class="c-key">AddAssets</span>(a =&gt; a.<span class="c-key">Entry</span>(<span class="c-str">"src/main.ts"</span>));
+app.<span class="c-key">UseAssets</span>();</pre></div>
+        <div class="code-panel"><div class="code-panel-head">terminal: develop against it</div>
+<pre><span class="c-ns">$</span> npm run watch                              <span class="c-com"># in frontend/</span>
+<span class="c-ns">$</span> PlumbFrontendSkipBuild=true dotnet watch  <span class="c-com"># pages reload themselves</span></pre></div>
+      </div>
+      <ul class="lines">
+        <li><b>Pages find their files</b><span>Name the entry points and the tags go into <code>@Model.Head</code>: the stylesheet, the styles of what it imports, a <code>modulepreload</code> for shared chunks and the module script.</span></li>
+        <li><b>Hashed files, cached</b><span><code>assets/main-BkH3sdQa.js</code> is kept by the browser for a year. Any other file is revalidated with <code>ETag</code>.</span></li>
+        <li><b>Hot reload</b><span>Or point the app at Vite's dev server with <code>Assets__DevServer=http://localhost:5173</code>, and keep Vite's hot reload.</span></li>
+        <li><b>Single-page apps</b><span><code>app.MapSpa()</code> answers <code>index.html</code> for the routes the browser owns, next to <code>MapModules("/api")</code>.</span></li>
+        <li><b>Other files by name</b><span><code>&lt;PlumbStatic Include="notes.css" /&gt;</code> becomes <code>Static.NotesCss</code>. A renamed or missing file fails the build.</span></li>
+      </ul>
     </div>
   </div>
 </section>
 
 <hr class="divider"/>
 
-<!-- ══════════════  PROJECTS  ══════════════ -->
-<section class="section reveal" id="projects">
+<section class="section reveal" id="layouts">
   <div class="inner">
-    <p class="section-label">// the projects</p>
-    <h2 class="section-title">Domain, services, web.</h2>
-    <p class="section-sub">
-      Each project holds one kind of thing. Only the web project knows about HTTP; the other two take plain values.
-    </p>
-    <div class="grid-3">
-      <div class="card">
-        <div class="card-kicker">.Domain</div>
-        <div class="card-title">Records<br/>and rules</div>
-        <p class="card-body">
-          The <code>Note</code> record and its <a href="https://entities.nullean.net">Nullean.Entities</a> rules:
-          what a note is, and what makes one valid.
-        </p>
+    <p class="section-label">// nested layouts</p>
+    <h2 class="section-title">Layouts nest, across assemblies.</h2>
+    <p class="section-sub">A page names its layout with RazorSlices' <code>IUsesLayout</code>, and a layout can name one too, as deep as you like. The slice's layout sits inside the app's.</p>
+    <div class="split">
+      <div><div class="nest">
+        <div class="nest-name">_Chrome.cshtml</div><div class="nest-note">the html shell, the nav, the notices</div>
+        <div class="nest-l"><div class="nest-name">_Section.cshtml</div><div class="nest-note">the notes layout: a footer saying how many notes there are</div>
+          <div class="nest-l"><div class="nest-name">ShowPage.cshtml</div><div class="nest-note">the note itself</div></div>
+        </div>
       </div>
-      <div class="card">
-        <div class="card-kicker">.Services</div>
-        <div class="card-title">Plain<br/>services</div>
-        <p class="card-body">
-          A <code>NoteService</code> with <code>All</code>, <code>Find</code>, <code>Add</code> and so on, free of HTTP types.
-          A call that needs the user or a header takes a <code>RequestContext</code>.
-        </p>
-      </div>
-      <div class="card">
-        <div class="card-kicker blue">.Web</div>
-        <div class="card-title">Which method<br/>does what</div>
-        <p class="card-body">
-          The module that names a service method for each operation, with <code>AddModules()</code> and
-          <code>MapModules()</code>. The only project that knows about HTTP.
-        </p>
+      <p class="cap">An htmx fragment of the page gets no layout at all. plumb&#8217;s own layouts can name one too, so the default pages sit in the same outer layout as yours.</p></div>
+      <div class="stack">
+        <div class="code-panel"><div class="code-panel-head">Modules/Notes/ShowPage.cshtml</div>
+<pre><span class="c-kw">@inherits</span> <span class="c-type">Slice</span>&lt;<span class="c-type">NoteShow</span>&gt;
+<span class="c-kw">@implements</span> <span class="c-type">IUsesLayout</span>&lt;<span class="c-type">_Section</span>, <span class="c-type">SectionModel</span>&gt;
+<span class="c-kw">@functions</span> {
+    <span class="c-kw">public</span> <span class="c-type">SectionModel</span> LayoutModel =&gt; Model.Layout;
+}
+&lt;main id="main"&gt;
+    &lt;h1&gt;@Model.Page.Item.Title&lt;/h1&gt;</pre></div>
+        <div class="code-panel"><div class="code-panel-head">Modules/Notes/_Section.cshtml</div>
+<pre><span class="c-kw">@inherits</span> <span class="c-type">RazorLayoutSlice</span>&lt;<span class="c-type">SectionModel</span>&gt;
+<span class="c-kw">@implements</span> <span class="c-type">IUsesLayout</span>&lt;<span class="c-type">_Chrome</span>, <span class="c-type">ChromeModel</span>&gt;
+<span class="c-kw">@await</span> RenderBodyAsync()
+&lt;footer&gt;@Model.Count notes&lt;/footer&gt;</pre></div>
       </div>
     </div>
   </div>
@@ -624,88 +693,203 @@ app.<span class="c-key">MapModules</span>();</pre>
 
 <hr class="divider"/>
 
-<!-- ══════════════  QUICK START  ══════════════ -->
+<section class="section reveal" id="composites">
+  <div class="inner">
+    <p class="section-label">// view composites</p>
+    <h2 class="section-title">A page gets the model it needs.</h2>
+    <p class="section-sub">A composer builds the model of one page from whatever the app registered: the loaded record, the request, a service. A page whose <code>@inherits</code> does not match its composer does not compile.</p>
+    <div class="split">
+      <div>
+        <div class="flow">
+          <div class="flow-in">
+            <div class="chip-box"><b>ShowModel&lt;Note&gt;</b><span>what plumb loaded</span></div>
+            <div class="chip-box"><b>Chrome</b><span>the nav and the title, from the request</span></div>
+            <div class="chip-box"><b>NoteService</b><span>how many notes there are</span></div>
+          </div>
+          <div class="flow-arrow">→</div>
+          <div class="chip-box out"><b>NoteShow</b><span>the page, and the model of its layout: what ShowPage.cshtml inherits</span></div>
+        </div>
+        <p class="cap">One composer for one page, or a generic one for every page of yours that has none. Two composers for one model is the build error <code>PLMB010</code>.</p>
+      </div>
+      <div class="code-panel"><div class="code-panel-head">Modules/Notes/Views.cs</div>
+<pre><span class="c-kw">public sealed record</span> <span class="c-type">NoteShow</span>(
+    <span class="c-type">ShowModel</span>&lt;<span class="c-type">Note</span>&gt; Page, <span class="c-type">SectionModel</span> Layout);
+
+<span class="c-kw">public sealed class</span> <span class="c-type">NoteShowComposer</span>(
+    <span class="c-type">Chrome</span> chrome, <span class="c-type">NoteService</span> notes)
+    : <span class="c-type">IViewComposer</span>&lt;<span class="c-type">ShowModel</span>&lt;<span class="c-type">Note</span>&gt;, <span class="c-type">NoteShow</span>&gt;
+{
+    <span class="c-kw">public</span> <span class="c-type">ValueTask</span>&lt;<span class="c-type">NoteShow</span>&gt; <span class="c-key">Compose</span>(
+        <span class="c-type">ShowModel</span>&lt;<span class="c-type">Note</span>&gt; model, <span class="c-type">HttpContext</span> context)
+    {
+        <span class="c-kw">var</span> page = chrome.<span class="c-key">For</span>(context, model.Item.Title);
+        <span class="c-kw">return new</span>(<span class="c-kw">new</span> <span class="c-type">NoteShow</span>(model, <span class="c-kw">new</span> <span class="c-type">SectionModel</span>(
+            page.Title, page.Nav, notes.<span class="c-key">All</span>().Count)));
+    }
+}</pre></div>
+    </div>
+  </div>
+</section>
+
+<hr class="divider"/>
+
+<section class="section reveal" id="pages">
+  <div class="inner">
+    <p class="section-label">// pages and style</p>
+    <h2 class="section-title">Working pages before you write one.</h2>
+    <p class="section-sub">With no <code>.cshtml</code> and no stylesheet, a module answers list, show and form pages, in light and dark. <code>EnhanceWithHtmx()</code> makes them search, check and act without a reload.</p>
+    <div class="browser"><div class="browser-bar"><span class="dot dot-r"></span><span class="dot dot-y"></span><span class="dot dot-g"></span><span class="browser-url">localhost:5290/members: Club, the default pages, search as you type</span></div>
+      <div class="halves"><img src="images/shots/club-search-dark.jpg" alt="The members list in the default dark style, filtered by a search" loading="lazy"/><img src="images/shots/club-search-light.jpg" alt="The same list in the default light style" loading="lazy"/></div></div>
+    <div class="frames" style="margin-top:1.6rem">
+      <div><div class="browser"><div class="browser-bar"><span class="dot dot-r"></span><span class="dot dot-y"></span><span class="dot dot-g"></span><span class="browser-url">localhost:5290/members: Suspend, in place</span></div><img src="images/shots/club-suspend-dark.jpg" alt="A member row after Suspend, the list unchanged otherwise" loading="lazy"/></div>
+        <p class="cap">A row's <b>Suspend</b> acts in place: the page comes back, one element is swapped, and the reader keeps their place.</p></div>
+      <ul class="says" style="padding-top:.4rem">
+        <li><b>Search as you type</b> One input per property of the list's query record, and infinite scroll over <code>UsePaged</code>.</li>
+        <li><b>One line turns it on</b> <code>EnhanceWithHtmx(o =&gt; o.InfiniteScroll = true)</code>. Block the scripts and everything still works, with whole pages.</li>
+        <li><b>Light and dark</b> The default styles follow the browser's colour scheme, sit in <code>@layer plumb</code> and lose to any rule of yours. <code>WithoutDefaultStyles()</code> turns them off.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<hr class="divider"/>
+
+<section class="section reveal" id="forms">
+  <div class="inner">
+    <p class="section-label">// forms</p>
+    <h2 class="section-title">Your record is the form.</h2>
+    <p class="section-sub">The annotations on the record become the inputs and the checks. A browser checks them first. A rule only the server knows answers as you type.</p>
+    <div class="split">
+      <div class="stack">
+        <div class="code-panel"><div class="code-panel-head">Member.cs</div>
+<pre>[<span class="c-type">Required</span>(ErrorMessage = <span class="c-str">"Tell us your name."</span>)]
+[<span class="c-type">StringLength</span>(<span class="c-val">60</span>, MinimumLength = <span class="c-val">2</span>,
+    ErrorMessage = <span class="c-str">"A name is 2 to 60 characters."</span>)]
+<span class="c-kw">public string</span> Name { <span class="c-kw">get</span>; <span class="c-kw">init</span>; } = <span class="c-str">""</span>;
+
+[<span class="c-type">UIHint</span>(<span class="c-str">"range"</span>)]
+[<span class="c-type">Range</span>(<span class="c-val">0</span>, <span class="c-val">10</span>, ErrorMessage = <span class="c-str">"Experience is 0 to 10."</span>)]
+<span class="c-kw">public int</span> Experience { <span class="c-kw">get</span>; <span class="c-kw">init</span>; }
+
+<span class="c-kw">public</span> <span class="c-type">IReadOnlyList</span>&lt;<span class="c-type">Instrument</span>&gt; Instruments { <span class="c-kw">get</span>; <span class="c-kw">init</span>; } = [];
+
+<span class="c-com">// a rule only the server knows, asked as you type</span>
+<span class="c-type">Constraints</span>&lt;<span class="c-type">Member</span>&gt;.Define
+    .<span class="c-key">Must</span>(m =&gt; m.Nickname,
+        nickname =&gt; nickname <span class="c-kw">is not</span>
+            (<span class="c-str">"admin"</span> <span class="c-kw">or</span> <span class="c-str">"club"</span> <span class="c-kw">or</span> <span class="c-str">"everyone"</span>),
+        <span class="c-str">"That nickname is the club's own."</span>)</pre></div>
+        <p class="cap">A slider from <code>[UIHint("range")]</code>, a date picker from <code>DateOnly</code>, and a row per instrument with buttons to add and remove: all rendered on the server.</p>
+      </div>
+      <div><div class="browser"><div class="browser-bar"><span class="dot dot-r"></span><span class="dot dot-y"></span><span class="dot dot-g"></span><span class="browser-url">localhost:5290/members/new: a live check</span></div><img src="images/shots/club-form-dark.jpg" alt="The join form with a message under the nickname field from a server-only rule" loading="lazy"/></div>
+        <p class="cap">Typing <b>admin</b> as a nickname: the message is the server's, shown under the field without a reload.</p></div>
+    </div>
+  </div>
+</section>
+
+<hr class="divider"/>
+
+<section class="section reveal" id="architecture">
+  <div class="inner">
+    <p class="section-label">// fits your architecture</p>
+    <h2 class="section-title">Start in one file. Split when you need to.</h2>
+    <p class="section-sub">The module is the unit you move. Each rung is a real example in the repository.</p>
+    <div class="ladder">
+      <div class="rung"><div class="rung-n">one file</div><h3>notes.cs</h3>
+        <p>A whole app: 113 lines, HTML and JSON on the same routes, a stylesheet built into the binary. It publishes NativeAOT.</p>
+<pre>#:sdk Microsoft.NET.Sdk.Web
+#:package Nullean.Plumb.Html@0.2.0
+#:package Nullean.Entities@0.6.1</pre></div>
+      <div class="rung"><div class="rung-n">one host</div><h3>Jot</h3>
+        <p>A domain, services and a web project. The same routes answer JSON or HTML by <code>Accept</code>, and a successful form post answers <code>303</code>.</p>
+<pre>builder.Services
+    .AddModules().AddJson().AddHtml();
+app.MapModules();</pre></div>
+      <div class="rung"><div class="rung-n">split hosts</div><h3>Split</h3>
+        <p>The slices live in a library with no HTML and no JSON. An API host serves them with a Vite single-page app; an HTML host serves the same modules with the default pages.</p>
+<pre>app.MapModules("/api");
+app.MapSpa();   // the API host</pre></div>
+    </div>
+    <p class="cap" style="margin-top:1.2rem">Pages can ride in a library too: a Razor class library carries a module's pages, layouts and composers, and the app's <code>AddHtml()</code> finds them.</p>
+  </div>
+</section>
+
+<hr class="divider"/>
+
+<section class="section reveal" id="more">
+  <div class="inner">
+    <p class="section-label">// everything else</p>
+    <div class="areas-head"><div><h2 class="section-title" style="margin-bottom:.6rem">Built to grow with the app.</h2>
+      <p class="section-sub">Pick an area, or search. 30 things in six areas, each from the docs.</p></div>
+      <input class="areas-q" id="aq" type="search" placeholder="search, e.g. 409" aria-label="Search the areas" autocomplete="off"/></div>
+    <div class="areas" id="areas">
+      <div class="tabs" role="tablist" aria-label="Areas"><button type="button" role="tab" class="tab" data-g="requests" aria-selected="true"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 5h10m0 0L9 2m3 3L9 8M14 11H4m0 0l3-3m-3 3l3 3"/></svg>Requests and answers<i class="n">5</i></button><button type="button" role="tab" class="tab" data-g="forms" aria-selected="false"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="11" height="11" rx="1.5"/><path d="M5 6h6M5 9h4"/></svg>Forms<i class="n">6</i></button><button type="button" role="tab" class="tab" data-g="streams" aria-selected="false"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 8c1.5-4 3-4 4.5 0s3 4 4.5 0 2-4 4-2"/></svg>Streams and files<i class="n">4</i></button><button type="button" role="tab" class="tab" data-g="signin" aria-selected="false"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5 7V5a3 3 0 016 0v2"/></svg>Sign-in and auth<i class="n">5</i></button><button type="button" role="tab" class="tab" data-g="state" aria-selected="false"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8a5 5 0 019-3m1-2v3h-3M13 8a5 5 0 01-9 3m-1 2v-3h3"/></svg>State and safety<i class="n">4</i></button><button type="button" role="tab" class="tab" data-g="clients" aria-selected="false"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="4" cy="8" r="2"/><circle cx="12" cy="4" r="2"/><circle cx="12" cy="12" r="2"/><path d="M6 7.2l4-2.4M6 8.8l4 2.4"/></svg>Clients and hosts<i class="n">6</i></button></div>
+      <div><div class="panel" data-g="requests"><h3 class="ph">Requests and answers</h3><div class="ex term"><span class="p">$</span> <span class="h">curl /members -H 'Accept: application/json'</span>
+{"items":[{"id":1,"name":"Bea Berg","nickname":"bea-berg-1", …}, …],"next":"25"}
+
+<span class="p">$</span> <span class="h">curl -i /members -H 'Accept: application/xml'</span>
+<span class="bad">HTTP/1.1 406 Not Acceptable</span>
+Content-Type: application/problem+json
+{"status":406,"detail":"This route answers text/html and application/json."}</div><ul class="lines"><li><b>Content negotiation</b><span>The <code>Accept</code> header picks JSON or HTML on the same route. Nothing it can answer gets <code>406</code>, before anything runs.</span></li><li><b>Problem details</b><span>Errors answer <code>application/problem+json</code>. A broken rule is a <code>400</code> with every rule at once, keyed by the JSON name.</span></li><li><b>Not found</b><span>A <code>null</code> from <code>Show</code> or <code>Update</code>, or a <code>false</code> from <code>Delete</code>, answers <code>404</code>.</span></li><li><b>Paging and search</b><span><code>UsePaged</code> answers <code>items</code> and <code>next</code>, and a query record gives <code>?q=</code>.</span></li><li><b>OpenAPI</b><span>Each JSON route, its errors and its results are described, and <code>MapOpenApi()</code> serves the document.</span></li></ul></div><div class="panel" data-g="forms" hidden><h3 class="ph">Forms</h3><div class="ex term"><span class="p">$</span> <span class="h">curl -X POST /members/_validate -H 'Accept: application/json' -d '{"nickname":"admin", …}'</span>
+<span class="bad">HTTP/1.1 400 Bad Request</span>
+{"status":400,"errors":{"nickname":["That nickname is the club's own."]}}
+
+<span class="p">$</span> <span class="h">curl -i -X POST /members/_validate -H 'Accept: application/json' -d '{ a valid member }'</span>
+<span class="ok">HTTP/1.1 204 No Content</span></div><ul class="lines"><li><b>Annotations become attributes</b><span><code>[Required]</code>, <code>[StringLength]</code>, <code>[Range]</code> and <code>[RegularExpression]</code> set <code>required</code>, <code>minlength</code>, <code>max</code> and <code>pattern</code>. The browser checks before anything is posted.</span></li><li><b>Checks as you type</b><span>With <code>EnhanceWithHtmx()</code> a changed input asks the server, and the answer shows under the field.</span></li><li><b>Validate routes</b><span><code>AddValidateRoutes()</code> maps <code>POST /members/_validate</code>: <code>204</code> or the problem the write would give, and nothing is written. Off by default.</span></li><li><b>Inputs from types</b><span><code>[DataType(DataType.Password)]</code> is a password no page ever writes back. <code>[UIHint("range")]</code> is a slider. <code>DateOnly</code> is a date picker.</span></li><li><b>Rows and lists</b><span>Nested records, lists of rows with add and remove, and lists of mixed types (<code>[JsonDerivedType]</code> or a union), all rendered on the server.</span></li><li><b>Rejected posts</b><span>A rejected post comes back as the form with <code>422</code>, each message beside its field.</span></li></ul></div><div class="panel" data-g="streams" hidden><h3 class="ph">Streams and files</h3><div class="ex code-panel"><div class="code-panel-head">Modules/Notes/NotesModule.cs</div>
+<pre>f.Events.<span class="c-key">Use</span>((notes, cancellation) =&gt; notes.<span class="c-key">Watch</span>(cancellation));
+f.<span class="c-key">Download</span>(<span class="c-str">"as-text"</span>).<span class="c-key">Use</span>((notes, id) =&gt; notes.<span class="c-key">Find</span>(id) <span class="c-kw">is</span> { } note ? <span class="c-type">AsText</span>.<span class="c-key">From</span>(note) : <span class="c-kw">null</span>);
+f.<span class="c-key">Upload</span>(<span class="c-str">"import"</span>)
+    .<span class="c-key">Authorize</span>(<span class="c-type">NoteOwner</span>.Policy)
+    .<span class="c-key">MaxBytes</span>(<span class="c-val">1_000_000</span>)
+    .<span class="c-key">UseAsync</span>(<span class="c-kw">async</span> (notes, id, upload, cancellation) =&gt; { <span class="c-com">/* upload.Files(cancellation) */</span> });</pre></div><ul class="lines"><li><b>Server-sent events</b><span><code>f.Events</code> streams a list as it changes.</span></li><li><b>Downloads</b><span><code>f.Download("as-text")</code> sends a file. A stream that can seek answers range requests.</span></li><li><b>Uploads</b><span><code>upload.Files()</code> is an <code>IAsyncEnumerable</code> of files, with a size limit from <code>MaxBytes</code>.</span></li><li><b>Streaming results</b><span><code>UseStream</code> over an <code>IAsyncEnumerable&lt;T&gt;</code> is an array sent item by item for JSON, and a table once all have arrived for HTML.</span></li></ul></div><div class="panel" data-g="signin" hidden><h3 class="ph">Sign-in and auth</h3><div class="ex code-panel"><div class="code-panel-head">Modules/Notes/NotesModule.cs, Common/NoteOwner.cs</div>
+<pre>f.Update.<span class="c-key">Authorize</span>(<span class="c-type">NoteOwner</span>.Policy).<span class="c-key">Use</span>((notes, id, note) =&gt; notes.<span class="c-key">Replace</span>(id, note));
+f.Delete.<span class="c-key">Authorize</span>(<span class="c-type">NoteOwner</span>.Policy).<span class="c-key">Use</span>((notes, id) =&gt; notes.<span class="c-key">Remove</span>(id));
+
+<span class="c-com">// the note itself is the resource the policy is asked about</span>
+options.<span class="c-key">AddPolicy</span>(Policy, p =&gt; p.<span class="c-key">RequireAssertion</span>(c =&gt;
+    c.Resource <span class="c-kw">is</span> <span class="c-type">Note</span> note &amp;&amp; note.<span class="c-key">MayBeChangedBy</span>(<span class="c-key">Id</span>(c.User))));</pre></div><ul class="lines"><li><b>Sign-in</b><span><code>Nullean.Plumb.Auth</code> sets up OpenID Connect and GitHub, with the login and logout routes.</span></li><li><b>Policies on the item</b><span><code>Authorize</code> hands the loaded item to a resource-based policy, so a rule can be about this note.</span></li><li><b>Pages follow</b><span>Default pages leave out the buttons a policy would refuse. In a page of your own, ask <code>Model.Can("delete")</code>.</span></li><li><b>Each client, its refusal</b><span>A browser is redirected as the scheme says, htmx gets <code>401</code> with <code>HX-Redirect</code>, and JSON gets problem details.</span></li><li><b>Who is asking</b><span>A call can take a <code>RequestContext</code>: the user, headers and cookies. The service stays free of HTTP types.</span></li></ul></div><div class="panel" data-g="state" hidden><h3 class="ph">State and safety</h3><div class="ex code-panel"><div class="code-panel-head">a module</div>
+<pre><span class="c-kw">var</span> lifecycle = f.<span class="c-key">Machine</span>(<span class="c-type">Post</span>.Lifecycle, post =&gt; post.Status);
+lifecycle.<span class="c-key">Action</span>(<span class="c-type">PostTrigger</span>.Submit).<span class="c-key">Use</span>((posts, id) =&gt; posts.<span class="c-key">Submit</span>(id));  <span class="c-com">// POST /posts/{id}/submit</span>
+
+f.Create.<span class="c-key">Use</span>((payments, payment) =&gt; payments.<span class="c-key">Add</span>(payment)).<span class="c-key">Idempotent</span>();
+f.<span class="c-key">Version</span>(note =&gt; note.Version);</pre></div><ul class="lines"><li><b>State machines</b><span>A trigger is possible only where the machine permits it. Otherwise <code>409</code>, and the default pages do not offer the button.</span></li><li><b>Not now, not you</b><span><code>When</code> says which items an update, a delete or an action applies to. Anything else is <code>409</code>.</span></li><li><b>Retries</b><span><code>Idempotent()</code> makes a <code>POST</code> with an <code>Idempotency-Key</code> run once and replay the stored answer with <code>Idempotency-Replayed: true</code>. You supply the store.</span></li><li><b>Lost updates</b><span><code>Show</code> answers the version as an <code>ETag</code>. An update that sends a stale <code>If-Match</code> is refused with <code>409</code>.</span></li></ul></div><div class="panel" data-g="clients" hidden><h3 class="ph">Clients and hosts</h3><div class="ex code-panel"><div class="code-panel-head">another app</div>
+<pre>[<span class="c-type">GenerateClient</span>]
+<span class="c-kw">public sealed class</span> <span class="c-type">NotesModule</span> : <span class="c-type">Module</span>&lt;<span class="c-type">Note</span>, <span class="c-type">Guid</span>, <span class="c-type">NoteService</span>&gt; { <span class="c-com">/* ... */</span> }
+
+<span class="c-kw">var</span> notes = <span class="c-kw">new</span> <span class="c-type">NoteClient</span>(http, <span class="c-type">AppJson</span>.Default.Options);
+<span class="c-kw">var</span> note = <span class="c-kw">await</span> notes.<span class="c-key">CreateAsync</span>(<span class="c-kw">new</span> <span class="c-type">Note</span> { Title = <span class="c-str">"Hello"</span> });</pre></div><ul class="lines"><li><b>A typed client</b><span><code>[GenerateClient]</code> writes <code>NoteClient</code> into the module&#8217;s assembly. A refusal throws <code>ModuleClientException</code> with the status, the problem and the errors per field.</span></li><li><b>Typed routes</b><span>Helpers such as <code>NoteRoutes.Archive(id)</code> are generated from the module.</span></li><li><b>Forwarding</b><span><code>Nullean.Plumb.Proxy</code> forwards routes to another HTTP service.</span></li><li><b>Keys and nesting</b><span>Composite keys and records under records: <code>/orders/{order}/lines/{number}</code>.</span></li><li><b>Pages from a library</b><span>A Razor class library carries a module&#8217;s pages, layouts and composers, and the app&#8217;s <code>AddHtml()</code> finds them. It publishes NativeAOT.</span></li><li><b>Two hosts, one set of modules</b><span>An API host and an HTML host over the same library of slices: <code>examples/Split</code>.</span></li></ul></div><p class="none" id="anone">Nothing matches. Try one word.</p></div>
+    </div>
+  </div>
+</section>
+
+<hr class="divider"/>
+
 <section class="section reveal" id="quickstart">
   <div class="inner">
     <p class="section-label">// quick start</p>
     <h2 class="section-title">One template.<br/>Then run it.</h2>
-    <p class="section-sub">
-      The template makes the domain, services and web host for you. It needs the .NET 11 SDK.
-      Prefer one file? <a href="single-file/">A whole app fits in one <code>.cs</code> file</a>.
-    </p>
-    <div class="split">
-      <div class="steps">
-        <div class="step">
-          <div class="step-num">01</div>
-          <div><div class="step-title">Install the template</div>
-          <div class="step-body">One time, from NuGet.</div></div>
-        </div>
-        <div class="step">
-          <div class="step-num">02</div>
-          <div><div class="step-title">Create an app</div>
-          <div class="step-body">A domain, services and a web host, named for your app.</div></div>
-        </div>
-        <div class="step">
-          <div class="step-num">03</div>
-          <div><div class="step-title">Run it</div>
-          <div class="step-body">The web host answers JSON and HTML on the same routes.</div></div>
-        </div>
-      </div>
-      <div class="code-panel">
-        <div class="code-panel-head">terminal</div>
+    <p class="section-sub">The template makes the domain, services and web host for you. It needs the .NET 11 SDK. Prefer one file? <a href="single-file/">A whole app fits in one <code>.cs</code> file</a>.</p>
+    <div class="code-panel"><div class="code-panel-head">terminal</div>
 <pre><span class="c-ns">$</span> dotnet new install <span class="c-key">Nullean.Plumb.Templates</span>
 <span class="c-ns">$</span> dotnet new plumb -n <span class="c-key">Acme.Notes</span>
-<span class="c-ns">$</span> dotnet run --project Acme.Notes/Acme.Notes.Web</pre>
-      </div>
-    </div>
+<span class="c-ns">$</span> dotnet run --project Acme.Notes/Acme.Notes.Web</pre></div>
   </div>
 </section>
 
 <hr class="divider"/>
 
-<!-- ══════════════  PACKAGES  ══════════════ -->
 <section class="section reveal" id="packages">
   <div class="inner">
     <p class="section-label">// packages</p>
-    <h2 class="section-title">Take what<br/>the app needs.</h2>
+    <h2 class="section-title">Take what the app needs.</h2>
     <p class="section-sub">Start with <code>Nullean.Plumb</code>. Each other package adds one concern.</p>
-    <div class="grid-3">
-      <a class="card" href="https://www.nuget.org/packages/Nullean.Plumb">
-        <div class="card-kicker">nuget</div>
-        <div class="card-title">Nullean.Plumb</div>
-        <p class="card-body">Modules, routes, JSON, ProblemDetails and OpenAPI.</p>
-        <span class="card-more">nuget ↗</span>
-      </a>
-      <a class="card" href="https://www.nuget.org/packages/Nullean.Plumb.Html">
-        <div class="card-kicker">nuget</div>
-        <div class="card-title">Nullean.Plumb.Html</div>
-        <p class="card-body">RazorSlices pages, forms, htmx and antiforgery.</p>
-        <span class="card-more">nuget ↗</span>
-      </a>
-      <a class="card" href="https://www.nuget.org/packages/Nullean.Plumb.Proxy">
-        <div class="card-kicker">nuget</div>
-        <div class="card-title">Nullean.Plumb.Proxy</div>
-        <p class="card-body">Forwarding to another HTTP service.</p>
-        <span class="card-more">nuget ↗</span>
-      </a>
-      <a class="card" href="https://www.nuget.org/packages/Nullean.Plumb.Assets">
-        <div class="card-kicker blue">nuget</div>
-        <div class="card-title">Nullean.Plumb.Assets</div>
-        <p class="card-body">A Vite or other frontend build, embedded and served.</p>
-        <span class="card-more">nuget ↗</span>
-      </a>
-      <a class="card" href="https://www.nuget.org/packages/Nullean.Plumb.Auth">
-        <div class="card-kicker blue">nuget</div>
-        <div class="card-title">Nullean.Plumb.Auth</div>
-        <p class="card-body">Sign-in with OpenID Connect and GitHub, and the login and logout routes.</p>
-        <span class="card-more">nuget ↗</span>
-      </a>
-      <a class="card" href="https://www.nuget.org/packages/Nullean.Plumb.Templates">
-        <div class="card-kicker blue">nuget</div>
-        <div class="card-title">Nullean.Plumb.Templates</div>
-        <p class="card-body">The <code>dotnet new plumb</code> template.</p>
-        <span class="card-more">nuget ↗</span>
-      </a>
+    <div class="pkgs">
+      <a class="pkg" href="https://www.nuget.org/packages/Nullean.Plumb"><b>Nullean.Plumb</b><span>Modules, routes, JSON, ProblemDetails and OpenAPI.</span><i>nuget ↗</i></a>
+      <a class="pkg" href="https://www.nuget.org/packages/Nullean.Plumb.Html"><b>Nullean.Plumb.Html</b><span>RazorSlices pages, forms, htmx and antiforgery.</span><i>nuget ↗</i></a>
+      <a class="pkg" href="https://www.nuget.org/packages/Nullean.Plumb.Assets"><b>Nullean.Plumb.Assets</b><span>A Vite or other frontend build, embedded and served.</span><i>nuget ↗</i></a>
+      <a class="pkg" href="https://www.nuget.org/packages/Nullean.Plumb.Auth"><b>Nullean.Plumb.Auth</b><span>Sign-in with OpenID Connect and GitHub.</span><i>nuget ↗</i></a>
+      <a class="pkg" href="https://www.nuget.org/packages/Nullean.Plumb.Proxy"><b>Nullean.Plumb.Proxy</b><span>Forwarding to another HTTP service.</span><i>nuget ↗</i></a>
+      <a class="pkg" href="https://www.nuget.org/packages/Nullean.Plumb.Templates"><b>Nullean.Plumb.Templates</b><span>The <code>dotnet new plumb</code> template.</span><i>nuget ↗</i></a>
     </div>
   </div>
 </section>
@@ -777,6 +961,37 @@ app.<span class="c-key">MapModules</span>();</pre>
     }, { threshold: 0.08 });
     els.forEach(function(el) { io.observe(el); });
   }
+
+  (function () {
+    var wrap = document.getElementById('areas'), q = document.getElementById('aq');
+    var tabs = [].slice.call(wrap.querySelectorAll('.tab')), panels = [].slice.call(wrap.querySelectorAll('.panel'));
+    var current = tabs[0].dataset.g;
+    function show(g) {
+      current = g;
+      tabs.forEach(function (t) { t.setAttribute('aria-selected', t.dataset.g === g ? 'true' : 'false'); });
+      panels.forEach(function (p) { p.hidden = p.dataset.g !== g; });
+    }
+    function filter() {
+      var v = q.value.trim().toLowerCase(), any = false;
+      wrap.classList.toggle('searching', !!v);
+      if (!v) { panels.forEach(function (p) { [].forEach.call(p.querySelectorAll('li'), function (li) { li.hidden = false; }); }); show(current); wrap.classList.remove('empty'); return; }
+      tabs.forEach(function (t) { t.setAttribute('aria-selected', 'false'); });
+      panels.forEach(function (p) {
+        var hit = 0;
+        [].forEach.call(p.querySelectorAll('li'), function (li) { var m = li.textContent.toLowerCase().indexOf(v) > -1; li.hidden = !m; if (m) hit++; });
+        p.hidden = hit === 0; if (hit) any = true;
+      });
+      wrap.classList.toggle('empty', !any);
+    }
+    tabs.forEach(function (t, i) {
+      t.addEventListener('click', function () { q.value = ''; show(t.dataset.g); filter(); });
+      t.addEventListener('keydown', function (e) {
+        var k = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : 0;
+        if (!k) return; e.preventDefault(); var n = tabs[(i + k + tabs.length) % tabs.length]; n.focus(); q.value = ''; show(n.dataset.g); filter();
+      });
+    });
+    q.addEventListener('input', filter);
+  })();
 </script>
 </div>
 </body>
