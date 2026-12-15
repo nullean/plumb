@@ -52,6 +52,7 @@ internal static class Styles
 		.search label { margin: 0; }
 		.search input:not([type=checkbox]), .search select { width: auto; }
 		[data-plumb-more] td, [data-plumb-more]:is(li, div) { text-align: center; }
+		[hidden] { display: none; }
 		}
 		""";
 

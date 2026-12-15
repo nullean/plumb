@@ -29,6 +29,21 @@ public class StyleTests
 	}
 
 	[Test]
+	public async Task A_hidden_element_stays_hidden()
+	{
+		await using var host = await Host.Start();
+
+		var page = await Page(host);
+
+		// a form's hidden submit button has to lose to the button rule, which sets display, so the rule comes after it
+		page.Should().Contain("[hidden] { display: none; }");
+		page
+			.IndexOf("[hidden] { display: none; }", StringComparison.Ordinal)
+			.Should()
+			.BeGreaterThan(page.IndexOf("button, .btn { display: inline-block;", StringComparison.Ordinal));
+	}
+
+	[Test]
 	[Arguments("<link rel=\"stylesheet\" href=\"/app.css\">")]
 	[Arguments("<STYLE>body{}</STYLE>")]
 	public async Task An_app_that_brings_styles_to_the_head_gets_none(string head)
