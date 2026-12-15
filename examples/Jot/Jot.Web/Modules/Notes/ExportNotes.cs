@@ -1,6 +1,6 @@
 using Jot.Services;
 
-namespace Jot.Web.Features.Notes;
+namespace Jot.Web.Modules.Notes;
 
 public static class ExportNotes
 {

@@ -3,7 +3,7 @@ using System.Text;
 using Jot.Domain;
 using Nullean.Plumb;
 
-namespace Jot.Web.Features.Notes;
+namespace Jot.Web.Modules.Notes;
 
 internal static class AsText
 {

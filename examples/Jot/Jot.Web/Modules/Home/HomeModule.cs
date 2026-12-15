@@ -1,6 +1,6 @@
 using Nullean.Plumb;
 
-namespace PlumbApp.Web.Features.Home;
+namespace Jot.Web.Modules.Home;
 
 /// <summary>A slice with no entity maps its own routes.</summary>
 public sealed class HomeModule : IModule

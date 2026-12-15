@@ -2,7 +2,7 @@ using Nullean.Plumb;
 using PlumbApp.Domain;
 using PlumbApp.Services;
 
-namespace PlumbApp.Web.Features.Notes;
+namespace PlumbApp.Web.Modules.Notes;
 
 /// <summary>Everything the notes slice does, in one place. Its pages are the default ones, apart from <c>ShowPage.cshtml</c> next to it.</summary>
 public sealed class NotesModule : Module<Note, Guid, NoteService>

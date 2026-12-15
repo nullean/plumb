@@ -3,7 +3,7 @@ using Jot.Services;
 using Jot.Web.Common;
 using Nullean.Plumb.Html;
 
-namespace Jot.Web.Features.Notes;
+namespace Jot.Web.Modules.Notes;
 
 /// <summary>What the notes' own layout needs on top of the chrome's.</summary>
 public sealed record SectionModel(string Title, IReadOnlyList<NavItem> Nav, int Count) : ChromeModel(Title, Nav);
