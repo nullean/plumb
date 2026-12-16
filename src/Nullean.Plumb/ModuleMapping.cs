@@ -1020,7 +1020,10 @@ internal sealed class ModuleMapper<T, TId, TService>(
 
 	private IEndpointConventionBuilder Add(Operation operation, string method, string template, RequestDelegate handler)
 	{
-		var endpoint = group.MapMethods(template, [method], _key.Parents ? UnderParent(handler) : handler);
+		var called = _key.Parents ? UnderParent(handler) : handler;
+		if (operation.Retirement is { } retirement)
+			called = Retiring(called, retirement);
+		var endpoint = group.MapMethods(template, [method], called);
 		var name = operation switch
 		{
 			_ when ReferenceEquals(operation, _f.Create) => ModuleRequest.Create,
@@ -1031,10 +1034,20 @@ internal sealed class ModuleMapper<T, TId, TService>(
 		};
 		if (name is not null)
 			_ = endpoint.WithMetadata(new OperationName(name));
+		// what OpenAPI reads as deprecated
+		if (operation.Retirement is not null)
+			_ = endpoint.WithMetadata(new ObsoleteAttribute());
 		foreach (var convention in operation.Conventions)
 			convention(endpoint);
 		return endpoint;
 	}
+
+	private static RequestDelegate Retiring(RequestDelegate handler, Deprecation retirement) =>
+		context =>
+		{
+			retirement.Apply(context.Response);
+			return handler(context);
+		};
 
 	// every route under another record, the item's included, is a 404 when the path's part of the key does not parse
 	private RequestDelegate UnderParent(RequestDelegate handler) =>

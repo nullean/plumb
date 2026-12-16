@@ -17,6 +17,7 @@ public abstract class Operation
 	internal Func<object, RequestContext, bool>? Condition;
 	internal Func<object, bool>? Permits;
 	internal bool Once;
+	internal Deprecation? Retirement;
 
 	internal Func<object, RequestContext, bool>? Allows
 	{
@@ -34,6 +35,19 @@ public abstract class Operation
 	public Operation Endpoint(Action<IEndpointConventionBuilder> configure)
 	{
 		Conventions.Add(configure);
+		return this;
+	}
+
+	/// <summary>
+	/// Announces that this operation goes away on <paramref name="sunset"/>. Every response carries a <c>Deprecation</c> header
+	/// (<see href="https://www.rfc-editor.org/rfc/rfc9745">RFC 9745</see>: the date it was deprecated, <paramref name="since"/>, or when this
+	/// is called) and a <c>Sunset</c> header (<see href="https://www.rfc-editor.org/rfc/rfc8594">RFC 8594</see>), and, on net11.0, the OpenAPI document marks
+	/// the operation <c>deprecated</c> (net10.0's generator ignores it). The operation keeps answering after the date: retiring it is yours. A
+	/// <paramref name="documentation"/> link is sent as <c>Link: &lt;...&gt;; rel="deprecation"</c>. Not applied to an operation given to <see cref="Replace"/>.
+	/// </summary>
+	public Operation Deprecated(DateTimeOffset sunset, DateTimeOffset? since = null, Uri? documentation = null)
+	{
+		Retirement = new Deprecation(since ?? DateTimeOffset.UtcNow, sunset, documentation);
 		return this;
 	}
 
@@ -556,4 +570,24 @@ internal static class BodyShape<TValue> where TValue : class
 
 	private static void Body(TValue body)
 	{ }
+}
+
+/// <summary>What <see cref="Operation.Deprecated"/> announces, as the header values it sends.</summary>
+internal sealed class Deprecation(DateTimeOffset since, DateTimeOffset sunset, Uri? documentation)
+{
+	// RFC 9745: a structured field Date, the seconds since the epoch after an @
+	private readonly string _deprecation = "@" + since.ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+	// RFC 8594: an HTTP-date
+	private readonly string _sunset = sunset.ToUniversalTime().ToString("r", System.Globalization.CultureInfo.InvariantCulture);
+
+	private readonly string? _link = documentation is null ? null : $"<{documentation.OriginalString}>; rel=\"deprecation\"";
+
+	public void Apply(HttpResponse response)
+	{
+		response.Headers["Deprecation"] = _deprecation;
+		response.Headers["Sunset"] = _sunset;
+		if (_link is not null)
+			response.Headers.Append("Link", _link);
+	}
 }

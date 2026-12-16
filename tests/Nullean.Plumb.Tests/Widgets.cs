@@ -120,6 +120,13 @@ public sealed class TagsModule : Module<Tag, int, WidgetService>
 	protected override void Configure(ModuleBuilder<Tag, int, WidgetService> f)
 	{
 		f.Show.Use((_, id) => id == 1 ? new Tag { Id = 1, Name = "Urgent" } : null);
-		f.Delete.Use((_, id) => id == 1);
+		f
+			.Delete
+			.Use((_, id) => id == 1)
+			.Deprecated(
+				new DateTimeOffset(2030, 6, 30, 23, 59, 59, TimeSpan.Zero),
+				new DateTimeOffset(2029, 1, 1, 0, 0, 0, TimeSpan.Zero),
+				new Uri("https://example.com/tags-gone")
+			);
 	}
 }
