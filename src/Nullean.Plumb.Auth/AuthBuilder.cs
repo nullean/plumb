@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Net.Http.Headers;
 using System.Security.Claims;
 using System.Text.Json;
@@ -7,6 +8,8 @@ using Microsoft.AspNetCore.Authentication.OAuth;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
 
 namespace Nullean.Plumb.Auth;
 
@@ -43,6 +46,8 @@ public sealed class AuthBuilder
 	/// </summary>
 	public AuthBuilder ApiKey(Action<ApiKeyOptions>? configure = null)
 	{
+		Authentication.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<ApiKeyOptions>, ApiKeyOptionsValidator>());
+		_ = Authentication.Services.AddOptions<ApiKeyOptions>(ApiKeyDefaults.Scheme).ValidateOnStart();
 		_ = Authentication.AddScheme<ApiKeyOptions, ApiKeyHandler>(
 			ApiKeyDefaults.Scheme,
 			null,
@@ -59,6 +64,7 @@ public sealed class AuthBuilder
 	/// </summary>
 	public AuthBuilder OpenIdConnect(string scheme, string displayName, Action<OpenIdConnectOptions> configure)
 	{
+		Stop<OpenIdConnectOptions>(scheme, o => StartupChecks.OpenIdConnect(scheme, o));
 		_ = Authentication.AddOpenIdConnect(scheme, displayName, o =>
 		{
 			o.SignInScheme = CookieAuthenticationDefaults.AuthenticationScheme;
@@ -84,6 +90,7 @@ public sealed class AuthBuilder
 	/// </summary>
 	public AuthBuilder GitHub(Action<OAuthOptions> configure)
 	{
+		Stop<OAuthOptions>("github", StartupChecks.GitHub);
 		_ = Authentication.AddOAuth("github", "GitHub", o =>
 		{
 			o.SignInScheme = CookieAuthenticationDefaults.AuthenticationScheme;
@@ -102,6 +109,19 @@ public sealed class AuthBuilder
 			configure(o);
 		});
 		return this;
+	}
+
+	// The framework checks a handler's options when the first request makes one (and an app with a remote handler makes it for every request),
+	// with a message that does not say which provider or where to set it. This is the same check at start, with the way to fix it. The check runs
+	// as a post-configure, which comes before the framework's validation and after whatever the app configured, however it did.
+	private void Stop<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] TOptions>(
+		string scheme,
+		Action<TOptions> check
+	) where TOptions : class
+	{
+		var services = Authentication.Services;
+		_ = services.PostConfigure(scheme, check);
+		_ = services.AddOptions<TOptions>(scheme).ValidateOnStart();
 	}
 
 	private static async Task ReadUser(OAuthCreatingTicketContext context)

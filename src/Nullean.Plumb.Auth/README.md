@@ -17,6 +17,8 @@ app.MapModules();
 app.MapSignIn(); // GET /login, POST /logout
 ```
 
+A provider without what it needs (a `ClientSecret`, an `Authority`, an API key or store) stops the app at start, saying which setting.
+
 Then require it where it matters: `f.Group(g => g.RequireAuthorization())`.
 
 ## APIs

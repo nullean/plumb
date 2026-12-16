@@ -194,6 +194,18 @@ builder.Services.AddSingleton<IIdSource, RandomIdSource>();
 builder.Services.AddSingleton<INoteStore, InMemoryNoteStore>(); // takes an IIdSource
 ```
 
+A singleton of yours that takes a scoped service would keep the first request's instance for good. In `Development` the
+host stops at start for that. Elsewhere Plumb checks when the host starts, and stops the app with the types named:
+
+```text
+A singleton takes a scoped service, which it would keep from the first request on:
+  - ... Cannot consume scoped service 'Notes.IIdSource' from singleton 'Notes.InMemoryNoteStore'.
+```
+
+The check builds the container once more, with the framework's own validation, and creates nothing. It sees what
+`ServiceDescriptor`s say. A singleton registered with a factory (`AddSingleton(sp => ...)`) is not looked into, and fails
+only in `Development`, when the factory asks for the scoped service.
+
 ## Validate routes
 
 `AddModules().AddJson().AddValidateRoutes()` maps `POST /notes/_validate`, `/notes/{id}/_validate` and
