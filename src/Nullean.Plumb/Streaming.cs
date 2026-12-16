@@ -168,6 +168,16 @@ public sealed class DownloadOperation<T, TId, TService>(string name) : Operation
 		return this;
 	}
 
+	/// <summary>
+	/// The <c>Cache-Control</c> of a success of this operation, and of nothing else: an error answers none. Plumb never sets one itself, and does
+	/// not know whether the answer is for one user: when it is, say <c>private</c> and add a <c>Vary</c> for what tells users apart (<c>Cookie</c>, <c>Authorization</c>).
+	/// </summary>
+	public DownloadOperation<T, TId, TService> CacheControl(string directives)
+	{
+		Cache = Directives(directives);
+		return this;
+	}
+
 	/// <summary>Null is a 404.</summary>
 	public DownloadOperation<T, TId, TService> Use(Func<TService, TId, Download?> call)
 	{

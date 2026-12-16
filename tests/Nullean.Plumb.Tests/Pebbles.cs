@@ -67,5 +67,6 @@ public sealed class PebbleStore
 [GenerateClient]
 public sealed class PebblesModule : Module<Pebble, int, PebbleStore>
 {
-	protected override void Configure(ModuleBuilder<Pebble, int, PebbleStore> f) => f.List.Query<PebbleQuery>().UsePaged((s, query) => s.Page(query)).Limit(5);
+	protected override void Configure(ModuleBuilder<Pebble, int, PebbleStore> f) =>
+		f.List.Query<PebbleQuery>().UsePaged((s, query) => s.Page(query)).Limit(5).CacheControl("max-age=5");
 }

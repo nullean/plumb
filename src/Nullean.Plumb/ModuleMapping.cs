@@ -182,10 +182,12 @@ internal sealed class ModuleMapper<T, TId, TService>(
 				if (list.Stream is { } stream)
 				{
 					var items = stream(Service(context), query, Request(context));
+					Cached(context, list);
 					await representation.WriteAsync(context, new Reply<T>.Streamed(items)).ConfigureAwait(false);
 					return;
 				}
 				var page = await list.Call!(Service(context), query, Request(context)).ConfigureAwait(false);
+				Cached(context, list);
 				if (list.IsPaged)
 					ListLinks.Write(context, page);
 				await representation.WriteAsync(
@@ -221,6 +223,12 @@ internal sealed class ModuleMapper<T, TId, TService>(
 				if (!await Permitted(context, representation, _f.Show, item).ConfigureAwait(false))
 					return;
 				Tag(context, item);
+				Cached(context, _f.Show);
+				if (NotModified(context))
+				{
+					context.Response.StatusCode = StatusCodes.Status304NotModified;
+					return;
+				}
 				await representation.WriteAsync(context, new Reply<T>.Shown(item)).ConfigureAwait(false);
 			}),
 			id: true,
@@ -616,6 +624,7 @@ internal sealed class ModuleMapper<T, TId, TService>(
 					await Problems.WriteAsync(context, Problems.Of(StatusCodes.Status404NotFound, "Not found.")).ConfigureAwait(false);
 				return;
 			}
+			Cached(context, download);
 			await Streams.Send(context, file).ConfigureAwait(false);
 		}).WithMetadata(new ExcludeFromDescriptionAttribute());
 	}
@@ -818,6 +827,25 @@ internal sealed class ModuleMapper<T, TId, TService>(
 	private const string FormVersionField = "_version";
 
 	private static string ETag(string version) => $"\"{Uri.EscapeDataString(version)}\"";
+
+	private static void Cached(HttpContext context, Operation operation)
+	{
+		if (operation.Cache is { } directives)
+			context.Response.Headers.CacheControl = directives;
+	}
+
+	/// <summary>Whether the client already has this version: <c>If-None-Match</c> names it, or <c>*</c>. Tags compare weakly, as RFC 9110 has it for this header.</summary>
+	private static bool NotModified(HttpContext context)
+	{
+		if (!HttpMethods.IsGet(context.Request.Method) || context.Response.Headers.ETag.ToString() is not { Length: > 0 } sent)
+			return false;
+		var current = EntityTagHeaderValue.Parse(sent);
+		return context
+			.Request
+			.GetTypedHeaders()
+			.IfNoneMatch
+			.Any(tag => tag.Equals(EntityTagHeaderValue.Any) || tag.Compare(current, useStrongComparison: false));
+	}
 
 	private void Tag(HttpContext context, T item)
 	{
