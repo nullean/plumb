@@ -59,7 +59,7 @@ public sealed class MemosModule : Module<Memo, int, MemoStore>
 	protected override void Configure(ModuleBuilder<Memo, int, MemoStore> f)
 	{
 		f.Version(m => m.Version);
-		f.Show.Use((s, id) => s.Find(id));
+		f.Show.CacheControl("private, max-age=60").Use((s, id) => s.Find(id));
 		f.Update.When(m => !m.Locked).UseResult((s, _, memo, request) => s.Replace(memo, request.ExpectedVersion));
 		f.Delete.UseResult((s, id) => s.Remove(id));
 		f.Action("publish").When(m => !m.Locked).Use((s, _) => s.Publish());

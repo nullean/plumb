@@ -47,6 +47,99 @@ public class SafetyTests
 		response.Headers.ETag!.Tag.Should().Be("\"1\"");
 	}
 
+	private static async Task<HttpResponseMessage> Conditional(Host host, string? ifNoneMatch, string accept = "application/json", string path = "/memos/1")
+	{
+		using var request = new HttpRequestMessage(HttpMethod.Get, path);
+		request.Headers.Accept.ParseAdd(accept);
+		if (ifNoneMatch is not null)
+			request.Headers.TryAddWithoutValidation("If-None-Match", ifNoneMatch);
+		return await host.Client.SendAsync(request);
+	}
+
+	[Test]
+	[Arguments("\"1\"")]
+	[Arguments("W/\"1\"")]
+	[Arguments("*")]
+	[Arguments("\"7\", \"1\"")]
+	[Arguments("\"7\",W/\"1\"")]
+	public async Task A_client_that_has_the_current_version_is_told_so(string ifNoneMatch)
+	{
+		await using var host = await Host.Start();
+
+		using var response = await Conditional(host, ifNoneMatch);
+
+		response.StatusCode.Should().Be(HttpStatusCode.NotModified);
+		response.Headers.ETag!.Tag.Should().Be("\"1\"");
+		response.Headers.CacheControl!.ToString().Should().Be("max-age=60, private");
+		response.Headers.Vary.Should().Contain("Accept");
+		(await response.Content.ReadAsStringAsync()).Should().BeEmpty();
+	}
+
+	[Test]
+	[Arguments(null)]
+	[Arguments("\"7\"")]
+	[Arguments("\"7\", \"8\"")]
+	[Arguments("1")]
+	public async Task A_client_that_has_another_version_gets_the_item(string? ifNoneMatch)
+	{
+		await using var host = await Host.Start();
+
+		using var response = await Conditional(host, ifNoneMatch);
+
+		response.StatusCode.Should().Be(HttpStatusCode.OK);
+		response.Headers.ETag!.Tag.Should().Be("\"1\"");
+		(await response.Content.ReadAsStringAsync()).Should().Contain("Draft");
+	}
+
+	[Test]
+	public async Task A_page_answers_not_modified_too()
+	{
+		await using var host = await Host.Start();
+
+		using var response = await Conditional(host, "\"1\"", "text/html");
+
+		response.StatusCode.Should().Be(HttpStatusCode.NotModified);
+		response.Headers.ETag!.Tag.Should().Be("\"1\"");
+	}
+
+	[Test]
+	public async Task A_changed_item_is_sent_again()
+	{
+		await using var host = await Host.Start();
+		using var changed = await Api(host, HttpMethod.Put, "/memos/1", "\"1\"", Changed);
+
+		using var response = await Conditional(host, "\"1\"");
+
+		response.StatusCode.Should().Be(HttpStatusCode.OK);
+		response.Headers.ETag!.Tag.Should().Be("\"2\"");
+	}
+
+	[Test]
+	public async Task An_item_that_is_not_there_is_a_404_with_no_cache_control()
+	{
+		await using var host = await Host.Start();
+
+		using var response = await Conditional(host, "*", path: "/memos/2");
+
+		response.StatusCode.Should().Be(HttpStatusCode.NotFound);
+		response.Headers.CacheControl.Should().BeNull();
+	}
+
+	[Test]
+	public async Task A_success_says_how_long_it_may_be_kept_and_a_refusal_says_nothing()
+	{
+		await using var host = await Host.Start(html: false);
+
+		using var item = await Conditional(host, null);
+		using var list = await host.Client.GetAsync("/pebbles");
+		using var other = await host.Client.GetAsync("/pebbles?limit=99");
+
+		item.Headers.CacheControl!.ToString().Should().Be("max-age=60, private");
+		list.Headers.CacheControl!.ToString().Should().Be("max-age=5");
+		other.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+		other.Headers.CacheControl.Should().BeNull();
+	}
+
 	[Test]
 	[Arguments(null, 428)]
 	[Arguments("\"7\"", 412)]

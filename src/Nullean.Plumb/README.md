@@ -95,6 +95,16 @@ in the service.
 A key that routes cannot carry is the error `PLMB010`: it has to be `IParsable`, or a record whose constructor takes
 only `IParsable` values it has properties for.
 
+## Caching
+
+```csharp
+f.Version(note => note.Version);                  // Show answers an ETag, and honours If-None-Match with a 304
+f.Show.CacheControl("private, max-age=60");       // Cache-Control on the success of Show, List or a Download
+```
+
+A 304 keeps the `ETag` and the `Cache-Control` and has no body. Errors answer no `Cache-Control`. Plumb sets none by itself:
+for an answer that depends on the user, say `private` and add `Vary: Cookie` or `Vary: Authorization` yourself.
+
 ## Retries
 
 ```csharp

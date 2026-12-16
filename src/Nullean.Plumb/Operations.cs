@@ -18,6 +18,8 @@ public abstract class Operation
 	internal Func<object, bool>? Permits;
 	internal bool Once;
 	internal Deprecation? Retirement;
+	// the Cache-Control of a success
+	internal string? Cache;
 
 	internal Func<object, RequestContext, bool>? Allows
 	{
@@ -30,6 +32,12 @@ public abstract class Operation
 		}
 	}
 	internal abstract bool HasCall { get; }
+
+	internal static string Directives(string value)
+	{
+		ArgumentException.ThrowIfNullOrWhiteSpace(value);
+		return value.Any(char.IsControl) ? throw new ArgumentException("A header value is one line.", nameof(value)) : value;
+	}
 
 	/// <summary>Adds conventions (authorization, filters, rate limits) to the endpoints this operation maps.</summary>
 	public Operation Endpoint(Action<IEndpointConventionBuilder> configure)
@@ -67,6 +75,16 @@ public sealed class ListOperation<T, TService> : Operation where T : class where
 	internal bool IsPaged;
 	internal int? MaxLimit;
 	internal override bool HasCall => Call is not null || Stream is not null;
+
+	/// <summary>
+	/// The <c>Cache-Control</c> of a success of this operation, and of nothing else: an error answers none. Plumb never sets one itself, and does
+	/// not know whether the answer is for one user: when it is, say <c>private</c> and add a <c>Vary</c> for what tells users apart (<c>Cookie</c>, <c>Authorization</c>).
+	/// </summary>
+	public ListOperation<T, TService> CacheControl(string directives)
+	{
+		Cache = Directives(directives);
+		return this;
+	}
 
 	/// <summary>
 	/// The most a client may ask for with <c>?limit=</c>. A larger number, or one under 1, is a 400 that names the maximum; Plumb does not rewrite
@@ -193,6 +211,16 @@ public sealed class ShowOperation<T, TId, TService> : Operation where T : class 
 	public ShowOperation<T, TId, TService> Authorize(string policy)
 	{
 		Policy = policy;
+		return this;
+	}
+
+	/// <summary>
+	/// The <c>Cache-Control</c> of a success of this operation, and of nothing else: an error answers none. Plumb never sets one itself, and does
+	/// not know whether the answer is for one user: when it is, say <c>private</c> and add a <c>Vary</c> for what tells users apart (<c>Cookie</c>, <c>Authorization</c>).
+	/// </summary>
+	public ShowOperation<T, TId, TService> CacheControl(string directives)
+	{
+		Cache = Directives(directives);
 		return this;
 	}
 

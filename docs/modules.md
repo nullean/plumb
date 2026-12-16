@@ -279,6 +279,24 @@ f.Update.UseResult((notes, id, note, request) => notes.Replace(id, note, request
 Show answers the version as an `ETag`. Update and delete have to send it back, as `If-Match` or in the hidden field
 the forms carry: 412 when the item has changed since, 428 when nothing was sent. Actions are not checked.
 
+Show also answers a conditional GET. A client that sends the version it holds as `If-None-Match` (a tag, a list of
+tags, weak or strong, or `*`) gets a 304 with the `ETag` and no body, for JSON and HTML pages alike. The service is
+still called, because the version comes from the item: the saving is the body, not the lookup. A refusal (404, 403) is
+answered before the version is compared.
+
+## Cache-Control
+
+```csharp
+f.Show.CacheControl("private, max-age=60").Use((notes, id) => notes.Find(id));
+f.List.CacheControl("public, max-age=5").UsePaged(...);
+```
+
+`CacheControl` on `Show`, `List` or a `Download` sets the header on the success of that operation only. Errors and
+all other operations answer none, and a 304 keeps it. Plumb never chooses one for you and does not know whether an
+answer depends on who asks. When it does, write `private` and add a `Vary` for what tells users apart, for example
+`Vary: Cookie` or `Vary: Authorization`, in your own middleware or a `Group` filter: Plumb adds only `Vary: Accept`.
+The value is a string, so any directive works and nothing is checked beyond being a single line.
+
 Plumb's check alone cannot stop two writes that arrive together. Compare and write in one step in the service, and
 refuse with a violation whose `ConstraintId` is `"conflict"`, which is answered with a 409. Mark the property
 `[Editable(false)]` so no form edits it.
