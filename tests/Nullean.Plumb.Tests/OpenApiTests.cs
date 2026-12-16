@@ -205,4 +205,30 @@ public class OpenApiTests
 
 		response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
 	}
+
+	[Test]
+	public async Task A_deprecated_operation_says_so_in_the_document_and_in_its_headers()
+	{
+		await using var host = await Host.Start();
+		var document = JsonElement.Parse(await host.Client.GetStringAsync("/openapi/v1.json"));
+
+		var delete = Operation(document, "/tags/{id}", "delete");
+		var get = Operation(document, "/tags/{id}", "get");
+		var deleted = await host.Client.DeleteAsync("/tags/1");
+		var found = await host.Client.GetAsync("/tags/1");
+
+#if NET11_0_OR_GREATER
+		// net10.0's document generator does not read it
+		delete.GetProperty("deprecated").GetBoolean().Should().BeTrue();
+		get.TryGetProperty("deprecated", out _).Should().BeFalse();
+#else
+		_ = (delete, get);
+#endif
+		// RFC 9745: a date as seconds since the epoch; RFC 8594: an HTTP-date
+		deleted.Headers.GetValues("Deprecation").Should().Equal("@1861920000");
+		deleted.Headers.GetValues("Sunset").Should().Equal("Sun, 30 Jun 2030 23:59:59 GMT");
+		deleted.Headers.GetValues("Link").Should().Equal("<https://example.com/tags-gone>; rel=\"deprecation\"");
+		found.Headers.Contains("Deprecation").Should().BeFalse();
+		found.Headers.Contains("Sunset").Should().BeFalse();
+	}
 }

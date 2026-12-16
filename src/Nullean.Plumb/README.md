@@ -201,8 +201,8 @@ builder.Services.AddSingleton<INoteStore, InMemoryNoteStore>(); // takes an IIdS
 
 ## OpenAPI
 
-Plumb describes each JSON route to ASP.NET. Add `Microsoft.AspNetCore.OpenApi` and `MapOpenApi()` for the document;
-a browsable page over it is not included.
+Plumb describes each JSON route to ASP.NET. Add `Microsoft.AspNetCore.OpenApi` and `MapOpenApi()` for the document,
+and `MapApiReference()` for a [Scalar](https://scalar.com) page over it.
 
 - **Operation ids** are the module and what it does: `Notes.List`, `Notes.Get`, `Notes.Create`, `Notes.Update`,
   `Notes.Delete`, `Notes.Archive`, `Notes.RemoveArchived`. `Module` is dropped from the class name. They are also the
@@ -216,6 +216,37 @@ a browsable page over it is not included.
 
 Posting an action without a body needs no `Content-Type` and no token, also in a host with HTML, from a client or from
 the app's own page.
+
+### API reference page
+
+```csharp
+app.MapOpenApi();
+app.MapApiReference(); // GET /scalar, in Development only
+```
+
+The page is a few lines of HTML that load Scalar's standalone script from a CDN (`ApiReference.DefaultScript`, pinned to
+one version). The alternative, a package that embeds Scalar's 5 MB bundle, would ship it in every app, whether the page
+is on or not. The page is off outside Development: pass `always: true` to map it everywhere, and
+`pattern:`, `document:` and `script:` to move it. Nothing is fetched at build time.
+
+The page has no inline script, so a strict `Content-Security-Policy` needs `script-src` to allow the script's origin
+(and `style-src` to allow inline styles, which Scalar sets). An app that is offline, or allows no other origin, serves
+a copy of the script and passes its path as `script:`.
+
+### Deprecating an operation
+
+```csharp
+f.Delete.Use((s, id) => s.Remove(id)).Deprecated(sunset: new DateTimeOffset(2027, 6, 30, 0, 0, 0, TimeSpan.Zero));
+```
+
+Every response of that operation carries `Deprecation: @1781000000` ([RFC 9745](https://www.rfc-editor.org/rfc/rfc9745):
+a structured-field date, the day it was deprecated, which is `since:` or the moment `Deprecated` is called) and
+`Sunset: Wed, 30 Jun 2027 00:00:00 GMT` ([RFC 8594](https://www.rfc-editor.org/rfc/rfc8594): an HTTP-date). The
+OpenAPI document marks the operation `deprecated: true` on net11.0; net10.0's generator ignores it. A `documentation:` link is sent as
+`Link: <...>; rel="deprecation"`. The operation keeps answering after the date: removing it is yours to do. An
+operation given to `Replace` is not changed, and the generated typed client does not mark its method `[Obsolete]`.
+
+Plumb has no API versions: use `Asp.Versioning` for those.
 
 ## What a request gets
 
