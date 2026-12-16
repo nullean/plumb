@@ -130,3 +130,28 @@ public sealed class TagsModule : Module<Tag, int, WidgetService>
 			);
 	}
 }
+
+public sealed record Person
+{
+	public int Id { get; init; }
+	public string Name { get; init; } = "";
+}
+
+// the route is the irregular plural of the entity
+public sealed class PeopleModule : Module<Person, int, WidgetService>
+{
+	protected override void Configure(ModuleBuilder<Person, int, WidgetService> f) =>
+		f.Show.Use((_, id) => id == 1 ? new Person { Id = 1, Name = "Ada" } : null);
+}
+
+public sealed record Gizmo
+{
+	public int Id { get; init; }
+}
+
+// the route is the attribute's
+[Module("/contraptions")]
+public sealed class GizmosModule : Module<Gizmo, int, WidgetService>
+{
+	protected override void Configure(ModuleBuilder<Gizmo, int, WidgetService> f) => f.Show.Use((_, id) => id == 1 ? new Gizmo { Id = 1 } : null);
+}
