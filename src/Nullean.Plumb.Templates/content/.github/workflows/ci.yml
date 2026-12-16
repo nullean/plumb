@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# nothing here writes to the repository or to anything else
+permissions:
+  contents: read
+
+jobs:
+  # Build every project and run the tests, which start the web host in memory.
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 11.0.x
+
+      - name: Build
+        run: dotnet build PlumbApp.slnx -c Release
+
+      - name: Test
+        run: dotnet test --solution PlumbApp.slnx -c Release --no-build
+
+  # The web host is trim and NativeAOT clean: publish it as the native binary it ships as, and start it.
+  aot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 11.0.x
+
+      - name: Publish NativeAOT
+        run: dotnet publish PlumbApp.Web/PlumbApp.Web.csproj -c Release -p:PublishAot=true -o publish
+
+      - name: Start the binary and ask for the notes
+        run: |
+          ASPNETCORE_URLS=http://127.0.0.1:5080 ./publish/PlumbApp.Web &
+          pid=$!
+          trap 'kill "$pid"' EXIT
+          for _ in $(seq 1 50); do
+            curl --silent --fail --header 'Accept: application/json' http://127.0.0.1:5080/notes && exit 0
+            sleep 0.2
+          done
+          echo "the published app did not answer" >&2
+          exit 1
+
+  # The Dockerfile builds the same binary into a runtime-deps image.
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the image
+        run: docker build --tag plumbapp .

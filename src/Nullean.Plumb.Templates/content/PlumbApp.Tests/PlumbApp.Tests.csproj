@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- starts the web host in memory, from its own Program.cs, and asserts on what it answers. TUnit runs on Microsoft.Testing.Platform, which ../global.json switches `dotnet test` to -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="TUnit" />
+    <PackageReference Include="Nullean.Plumb.Testing" />
+    <ProjectReference Include="../PlumbApp.Web/PlumbApp.Web.csproj" />
+  </ItemGroup>
+</Project>

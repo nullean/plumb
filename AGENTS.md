@@ -35,7 +35,7 @@ GitHub__ClientId=<id> GitHub__ClientSecret=<secret> dotnet run --project example
 |---|---|
 | `src/Nullean.Plumb`, `.Html`, `.Proxy`, `.Auth`, `.Testing` | the packages (`.Proxy` forwards over YARP, `.Auth` signs users in, `.Testing` starts an app in memory for tests), `net10.0;net11.0`, trim/AOT clean |
 | `src/Nullean.Plumb.Assets` | the package and the MSBuild targets (`build/`) that build and embed a frontend and the `PlumbStatic` files |
-| `src/Nullean.Plumb.Templates` | `dotnet new plumb`: files only; `build/scripts/TemplateSmoke.fs` builds and runs an app made from it |
+| `src/Nullean.Plumb.Templates` | `dotnet new plumb`: files only (the projects, a tests project, a CI workflow, a `Dockerfile`); `build/scripts/TemplateSmoke.fs` builds, tests and runs an app made from it and checks the workflow and `Dockerfile` |
 | `src/*.SourceGenerators` | `netstandard2.0`, each packed into its package; `Discovery.cs` is compiled into the base and HTML ones |
 | `examples/Jot/` | one app answering HTML and JSON, its pages enhanced by a Vite build; with GitHub configured, notes belong to who wrote them |
 | `examples/Club/` | a members' directory for what Plumb does in the browser: validation, htmx, search and infinite scroll, default styles |

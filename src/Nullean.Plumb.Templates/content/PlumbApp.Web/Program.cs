@@ -19,6 +19,9 @@ app.MapOpenApi();
 
 app.Run();
 
+// for the tests project, which starts the app from this file
+public partial class Program;
+
 namespace PlumbApp.Web
 {
 	[JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]

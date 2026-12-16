@@ -4,6 +4,8 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageVersion Include="Nullean.Plumb.Html" Version="PLUMB_VERSION" />
+    <PackageVersion Include="Nullean.Plumb.Testing" Version="PLUMB_VERSION" />
+    <PackageVersion Include="TUnit" Version="TUNIT_VERSION" />
     <PackageVersion Include="Nullean.Entities" Version="ENTITIES_VERSION" />
     <PackageVersion Include="RazorSlices" Version="SLICES_VERSION" />
     <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="OPENAPI_VERSION" />
