@@ -23,6 +23,8 @@ public static class AssetsRegistration
 		_ = builder.Services.AddSingleton<FrontendFiles>();
 		_ = builder.Services.AddSingleton<AssetTags>();
 		builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IHeadContent, AssetTags>(s => s.GetRequiredService<AssetTags>()));
+		// an app that only adds the assets has no UseAssets to stop it, and would fail on its first page
+		builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, AssetsCheck>());
 		return builder;
 	}
 
@@ -31,11 +33,7 @@ public static class AssetsRegistration
 	{
 		var files = Files(app.ApplicationServices);
 		// a wrong entry name should stop the app, not the first page someone asks for
-		if (files.DevServer is null)
-		{
-			foreach (var entry in files.Options.Entries)
-				_ = AssetTags.Find(files.Manifest.Chunks, entry);
-		}
+		AssetsCheck.Entries(files);
 		// static file middleware stands aside once routing has matched, and /assets/{id} of a module over an "Asset" matches every file
 		// in Vite's assets folder. A file of the build beats a route with parameters; a literal route keeps its path.
 		_ = app.Use((context, next) =>
@@ -138,4 +136,25 @@ public static class AssetsRegistration
 
 	private static FrontendFiles Files(IServiceProvider services) =>
 		services.GetService<FrontendFiles>() ?? throw new InvalidOperationException("Call AddModules().AddAssets() before using the frontend's files.");
+}
+
+// what AddAssets was given, checked as the host starts: the build is embedded and has the entries
+internal sealed class AssetsCheck(FrontendFiles files) : IHostedService
+{
+	public Task StartAsync(CancellationToken cancellationToken)
+	{
+		Entries(files);
+		return Task.CompletedTask;
+	}
+
+	public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+	// Vite's dev server serves the entries, and there is no manifest to look in
+	public static void Entries(FrontendFiles files)
+	{
+		if (files.DevServer is not null)
+			return;
+		foreach (var entry in files.Options.Entries)
+			_ = AssetTags.Find(files.Manifest.Chunks, entry);
+	}
 }

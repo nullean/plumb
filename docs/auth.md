@@ -37,6 +37,12 @@ app.MapSignIn();
 `returnUrl` has to be a path of this app. At the provider, register `/signin-{scheme}` (`/signin-entra`,
 `/signin-github`) as the redirect URI.
 
+A provider that is not set up stops the app at start, with the setting and where to give it, rather than failing a request:
+`ClientId` and `ClientSecret` for GitHub; `Authority` (or `MetadataAddress`) and `ClientId` for OpenID Connect; for API
+keys, a header, no empty key or name, and at least one key or a registered `IApiKeyStore`. Read a missing configuration
+value as nothing: `o.ClientSecret = builder.Configuration["GitHub:ClientSecret"]!` stops the app when the secret is not
+set.
+
 Nothing requires sign-in until you say so: see [Signing in](modules.md#signing-in) for requiring it, and for how JSON
 and htmx clients are answered.
 

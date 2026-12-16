@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Http.Json;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 
 namespace Nullean.Plumb;
 
@@ -36,6 +37,8 @@ public sealed class PlumbBuilder
 			services.AddSingleton<ModulePaths>();
 			services.AddSingleton<DescribedTypes>();
 			services.AddProblemDetails();
+			// the app's singletons are all registered by the time the host starts, so the check waits for that
+			services.AddSingleton<IHostedService>(sp => new ServiceLifetimeCheck(services, sp.GetRequiredService<IHostEnvironment>()));
 			AdaptChallenges(services);
 			// appended after the app's own configuration, so replacing the resolver does not lose the problem types
 			services.PostConfigure<JsonOptions>(o => o.SerializerOptions.TypeInfoResolverChain.Add(PlumbJsonContext.Default));
