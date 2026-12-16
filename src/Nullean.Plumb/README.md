@@ -13,6 +13,7 @@ public sealed class NotesModule : Module<Note, Guid, NoteService>
 		f.Show.Use((notes, id) => notes.Find(id));                   // GET    /notes/{id}   null is a 404
 		f.Create.Use((notes, note) => notes.Add(note));              // POST   /notes
 		f.Update.Use((notes, id, note) => notes.Replace(id, note));  // PUT    /notes/{id}   null is a 404
+		f.Patch.Use((notes, id, patch) => notes.Replace(id, patch.Value));  // PATCH  /notes/{id}   JSON Merge Patch
 		f.Delete.Use((notes, id) => notes.Remove(id));               // DELETE /notes/{id}   false is a 404
 	}
 }
@@ -164,8 +165,8 @@ await notes.RenameAsync(note.Id, new Rename { Title = "Hi" });
 | Declared | Method |
 |---|---|
 | `List` | `ListAsync`: a list, a `Paged<T>` or an `IAsyncEnumerable<T>`, taking the query record if there is one |
-| `Show`, `Update`, `Delete` | null or false when there is no such item |
-| `Version(...)` | `Show`, `Create` and `Update` answer `Versioned<T>`; `Update` and `Delete` take its version |
+| `Show`, `Update`, `Patch`, `Delete` | null or false when there is no such item |
+| `Version(...)` | `Show`, `Create`, `Update` and `Patch` answer `Versioned<T>`; `Update`, `Patch` and `Delete` take its version |
 | actions | what the call returns, when it returns a value |
 | `Upload`, `Download`, `Events` | take an `HttpContent`, give a `ClientFile`, give an `IAsyncEnumerable<T>` |
 | `.Idempotent()` | an `idempotencyKey` argument |
@@ -216,6 +217,28 @@ The check builds the container once more, with the framework's own validation, a
 `ServiceDescriptor`s say. A singleton registered with a factory (`AddSingleton(sp => ...)`) is not looked into, and fails
 only in `Development`, when the factory asks for the scoped service.
 
+## Partial updates
+
+```csharp
+f.Patch.Use((notes, id, patch) => notes.Replace(id, patch.Value));   // PATCH /notes/{id}   null is a 404
+```
+
+`PATCH` takes a JSON Merge Patch ([RFC 7396](https://www.rfc-editor.org/rfc/rfc7396)): the members to change, and `null`
+for one to clear. A member that is left out keeps its value, an object is merged, and a list is replaced as a whole.
+Plumb loads the stored item (`Show` is needed), merges the patch into it, checks the result as `Update` does, and gives
+the service a `Patch<T>`: `Value` is the merged record, `Fields` names what the client sent, and `IsSet(nameof(Note.Text))`
+asks about one member. It uses the generated JSON metadata of the record and no reflection, so it is trim and NativeAOT safe.
+
+- **Media type.** `application/merge-patch+json` or `application/json`: anything else is a 415. `OpenAPI` lists both.
+- **Null** clears a member the record can hold null in. Null for one it cannot (`string`, `int`, an object that is not
+  nullable) is a 400 keyed by the member. Inside a dictionary a null is kept as a null, not a removed key.
+- **Rules, versions and guards** are `Update`'s: `Check` runs on the merged record, `Version(...)` needs `If-Match` (412, 428),
+  and a `When` or an `Authorize` on `Update` applies to a patch too, so a patch cannot do what an update may not. Give
+  `Patch` its own `When` and `Authorize` to narrow it further. Authorization added to the endpoint
+  (`.Endpoint(e => e.RequireAuthorization(...))`) is per operation: add it to `Patch` as well.
+- **JSON only.** Forms have no `PATCH`, and there is no validate route.
+- **The typed client** gets `PatchAsync(id, JsonObject changes)` (and a `version` when there is one).
+
 ## Validate routes
 
 `AddModules().AddJson().AddValidateRoutes()` maps `POST /notes/_validate`, `/notes/{id}/_validate` and
@@ -227,7 +250,7 @@ Plumb describes each JSON route to ASP.NET. Add `Microsoft.AspNetCore.OpenApi` a
 and `MapApiReference()` for a [Scalar](https://scalar.com) page over it.
 
 - **Operation ids** are the module and what it does: `Notes.List`, `Notes.Get`, `Notes.Create`, `Notes.Update`,
-  `Notes.Delete`, `Notes.Archive`, `Notes.RemoveArchived`. `Module` is dropped from the class name. They are also the
+  `Notes.Patch`, `Notes.Delete`, `Notes.Archive`, `Notes.RemoveArchived`. `Module` is dropped from the class name. They are also the
   routes' endpoint names, so a second one of a kind (a module mapped twice) is numbered: `Notes.Get2`. Set your own with
   `.Endpoint(e => e.WithName("..."))`.
 - **Errors** are problem details, per route. 401, 403 and 406 are not listed.
@@ -321,5 +344,5 @@ authorization, routing, rate limits) is not seen: it never reaches Plumb.
 | A broken rule | 400, every one at once, keyed by the JSON name or the rule's id |
 | The service throws `ConstraintViolationException` | 400 |
 
-`Create` runs `Validate`, `Update` runs `Check` against the stored value, so rules about a change apply. Warnings never
+`Create` runs `Validate`, `Update` runs `Check` against the stored value, so rules about a change apply, and `Patch` runs it on the merged record. Warnings never
 reject: they come back as `notices`.

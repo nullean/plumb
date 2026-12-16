@@ -79,6 +79,7 @@ internal static class ModuleRequest
 	// no action can be called these: they are how an operation is told apart from an action of the same name
 	public const string Create = "+create";
 	public const string Update = "+update";
+	public const string Patch = "+patch";
 	public const string Delete = "+delete";
 
 	public static RequestContext Of(HttpContext context) =>

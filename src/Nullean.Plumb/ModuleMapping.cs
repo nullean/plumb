@@ -62,7 +62,7 @@ public static class ModuleMapping
 	}
 }
 
-internal sealed class ModuleMapper<T, TId, TService>(
+internal sealed partial class ModuleMapper<T, TId, TService>(
 	Module<T, TId, TService> module,
 	EntityShape<T, TId> shape,
 	RouteGroupBuilder group,
@@ -85,11 +85,14 @@ internal sealed class ModuleMapper<T, TId, TService>(
 	{
 		if (_f.Update.HasCall && _f.Show.Call is null)
 			throw new InvalidOperationException($"{module.GetType().Name} declares Update without Show: an update starts from the stored value.");
+		if (_f.Patch.HasCall && _f.Show.Call is null)
+			throw new InvalidOperationException($"{module.GetType().Name} declares Patch without Show: a patch is merged into the stored value.");
 
 		var named = new (string Name, Operation Declared)[]
 		{
 			(ModuleRequest.Create, _f.Create),
 			(ModuleRequest.Update, _f.Update),
+			(ModuleRequest.Patch, _f.Patch),
 			(ModuleRequest.Delete, _f.Delete)
 		}.Concat(_f.Actions.Select(a => (a.Name, Declared: (Operation)a))).Concat(_f.Downloads.Select(d => (d.Name, Declared: (Operation)d)));
 		var guards = named.ToDictionary(o => o.Name, o => new OperationGuard { Allows = o.Declared.Allows, Policy = o.Declared.Policy });
@@ -142,6 +145,7 @@ internal sealed class ModuleMapper<T, TId, TService>(
 		MapCreate();
 		MapShow();
 		MapUpdate();
+		MapPatch();
 		MapDelete();
 		foreach (var action in _f.Actions)
 			MapAction(action);
@@ -1060,6 +1064,7 @@ internal sealed class ModuleMapper<T, TId, TService>(
 		{
 			_ when ReferenceEquals(operation, _f.Create) => ModuleRequest.Create,
 			_ when ReferenceEquals(operation, _f.Update) => ModuleRequest.Update,
+			_ when ReferenceEquals(operation, _f.Patch) => ModuleRequest.Patch,
 			_ when ReferenceEquals(operation, _f.Delete) => ModuleRequest.Delete,
 			ActionOperation<TId, TService> action => action.Name,
 			_ => null
@@ -1210,6 +1215,7 @@ internal sealed class ModuleMapper<T, TId, TService>(
 			_ when ReferenceEquals(operation, _f.Show) => "Get",
 			_ when ReferenceEquals(operation, _f.Create) => "Create",
 			_ when ReferenceEquals(operation, _f.Update) => "Update",
+			_ when ReferenceEquals(operation, _f.Patch) => "Patch",
 			_ when ReferenceEquals(operation, _f.Delete) => "Delete",
 			ActionOperation<TId, TService> named => Pascal(named.Name),
 			_ => throw new InvalidOperationException($"No operation id for {operation.GetType().Name}.")

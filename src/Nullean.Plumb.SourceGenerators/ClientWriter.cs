@@ -42,6 +42,8 @@ internal sealed class ClientWriter(Compilation compilation, ModuleInfo module, R
 			Create(versioned, idempotent || create.Contains("Idempotent"));
 		if (Declared("Update", out _))
 			Update(versioned);
+		if (Declared("Patch", out _))
+			Patch(versioned);
 		if (Declared("Delete", out _))
 			Delete(versioned);
 		if (Declared("Events", out var events) && !events.Contains("Fragment"))
@@ -189,6 +191,16 @@ internal sealed class ClientWriter(Compilation compilation, ModuleInfo module, R
 		Method(
 			$"async {Task}<{result}?> UpdateAsync({Arguments(routes.ItemParameters, $"{_entity} value", versioned ? "string version" : "", $"{Token} cancellation = default")})",
 			$"await Send(global::System.Net.Http.HttpMethod.Put, {routes.ClientItem}, Body(value), cancellation, {(versioned ? "version, " : "")}missing: true) is {{ }} response ? await {read}(response, cancellation) : null"
+		);
+	}
+
+	private void Patch(bool versioned)
+	{
+		var (result, read) = Item(versioned);
+		_ = _taken.Add("PatchAsync");
+		Method(
+			$"async {Task}<{result}?> PatchAsync({Arguments(routes.ItemParameters, "global::System.Text.Json.Nodes.JsonObject changes", versioned ? "string version" : "", $"{Token} cancellation = default")})",
+			$"await Send(new global::System.Net.Http.HttpMethod(\"PATCH\"), {routes.ClientItem}, MergePatch(changes), cancellation, {(versioned ? "version, " : "")}missing: true) is {{ }} response ? await {read}(response, cancellation) : null"
 		);
 	}
 

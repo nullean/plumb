@@ -68,6 +68,12 @@ public sealed class DiariesModule : Module<Diary, int, DiaryStore>
 				s.Done.Add("update");
 				return diary;
 			});
+		// no policy of its own: a patch may not do what an update may not
+		f.Patch.Use((s, _, patch) =>
+		{
+			s.Done.Add("patch");
+			return patch.Value;
+		});
 		f
 			.Delete
 			.Authorize(Policy)

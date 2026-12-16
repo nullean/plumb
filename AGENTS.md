@@ -61,6 +61,7 @@ GitHub__ClientId=<id> GitHub__ClientSecret=<secret> dotnet run --project example
   record types. A list of strings with `[AllowedValues]` is one group of checkboxes, and so is a `[Flags]` enum. A single
   property of a base type or union is left off.
 - Lists page by cursor; `Sort<TField>`, `?limit`, `Total` and a `Link` header are opt-in per query record. No filtering beyond the query record, the HTML list's sortable headers and numbered pager (`PageJump`) need the query record's `Sort` and a service whose cursor is a position, and the `Link` header is not in the OpenAPI document.
+- `Patch` is a JSON Merge Patch of JSON bodies only: no `PATCH` for forms, no validate route, nothing in the HTML pages. A null clears a nullable member and keeps a nested dictionary entry as a null rather than removing the key. The typed client takes a `JsonObject`, not a typed patch.
 - A dependency the app registers as a singleton needs its own dependencies registered as singletons: `AddModules()`
   registers what it finds as scoped. Outside `Development` a startup check (`ServiceLifetimeCheck`) stops the app and
   names the types; a singleton registered with a factory is not looked into. The generator cannot see the app's
