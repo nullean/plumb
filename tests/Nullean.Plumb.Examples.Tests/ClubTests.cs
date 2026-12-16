@@ -41,6 +41,38 @@ public class ClubTests
 	}
 
 	[Test]
+	public async Task The_directory_has_sortable_headers_and_numbered_pages_once_it_is_counted_and_sorted()
+	{
+		await using var server = Start();
+
+		var plain = await server.Page("/members");
+		var counted = await server.Page("/members?total=true");
+		var sorted = await server.Page("/members?sort=-joined&total=true&limit=10&cursor=20");
+
+		// in id order a cursor is the last id, which says nothing of page 3: the total shows, the way forward is still "Load more"
+		plain
+			.Should()
+			.Contain("Count the members")
+			.And
+			.Contain("<th scope=\"col\"><a href=\"/members?sort=name\"")
+			.And
+			.Contain("hx-trigger=\"revealed, click\"");
+		counted
+			.Should()
+			.Contain("<span class=\"total\">200 in all</span>")
+			.And
+			.Contain("data-plumb-more")
+			.And
+			.NotContain("aria-current")
+			.And
+			.NotContain("Count the members");
+		sorted.Should().Contain("aria-sort=\"descending\"").And.Contain("<span aria-current=\"page\">3</span>").And.Contain("hx-select-oob=\"#plumb-shown\"");
+		sorted.Should().Contain("href=\"/members?sort=-joined&amp;total=true&amp;limit=10&amp;cursor=30\" rel=\"next\"").And.NotContain("data-plumb-more");
+		sorted.Should().Contain("<a href=\"/members?sort=-joined&amp;total=true&amp;limit=10\"").And.Contain(">20</a>");
+		sorted.Should().Contain("<th scope=\"col\">Status</th>");
+	}
+
+	[Test]
 	[Arguments("admin", HttpStatusCode.BadRequest)]
 	[Arguments("ada", HttpStatusCode.BadRequest)]
 	[Arguments("countess", HttpStatusCode.NoContent)]

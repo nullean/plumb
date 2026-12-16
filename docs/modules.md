@@ -369,7 +369,9 @@ Link: </notes?sort=-created&limit=20&cursor=20>; rel="next", </notes?sort=-creat
 ```
 
 `Sort<TField>.ToString()` writes the order back as it is in a query string, and `DescendingBy(field)` says which way a
-field is sorted (null when it is not), for a page that builds its own column headers. The default list page leaves
+field is sorted (null when it is not), for a page that builds its own column headers. The default list page makes those
+headers links and, with a total, shows a numbered pager when the service sets `Paged<T>.Jump` (see
+[Sorted columns, the total and numbered pages](html.md#sorted-columns-the-total-and-numbered-pages)). It leaves
 `sort`, `limit` and `total` out of the search form and keeps what was asked as hidden fields. The `Link` header is not in the
 OpenAPI document.
 

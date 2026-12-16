@@ -61,7 +61,19 @@ public sealed record Paged<T>(IReadOnlyList<T> Items, string? Next = null)
 	/// record), as an exact count can be slow on a large table. Written as <c>total</c> when set.
 	/// </summary>
 	public long? Total { get; init; }
+
+	/// <summary>
+	/// How to reach a numbered page, for a service whose cursor is a position it can compute. Null when it is not (a keyset cursor, the last id of the page
+	/// before, says nothing of page 3), and the HTML list then offers the total and the neighbouring pages only. Not written to the JSON.
+	/// </summary>
+	public PageJump? Jump { get; init; }
 }
+
+/// <summary>
+/// What a numbered pager needs of a cursor model: the page this is (from 1), how many items a page holds, and the cursor of page <c>n</c>, an empty
+/// text for the first. The pager has a page for each <c>Size</c> of <see cref="Paged{T}.Total"/>.
+/// </summary>
+public sealed record PageJump(int Current, int Size, Func<int, string> Cursor);
 
 /// <summary>One field of a <see cref="Sort{TField}"/> and the direction it sorts in.</summary>
 public readonly record struct SortField<TField>(TField Field, bool Descending) where TField : struct, Enum;

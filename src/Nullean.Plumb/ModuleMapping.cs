@@ -190,7 +190,7 @@ internal sealed class ModuleMapper<T, TId, TService>(
 					ListLinks.Write(context, page);
 				await representation.WriteAsync(
 					context,
-					new Reply<T>.Listed(page.Items) { Paged = list.IsPaged, Next = page.Next, Previous = page.Previous, Total = page.Total }
+					new Reply<T>.Listed(page.Items) { Paged = list.IsPaged, Next = page.Next, Previous = page.Previous, Total = page.Total, Jump = page.Jump }
 				).ConfigureAwait(false);
 			}),
 			id: false,

@@ -55,6 +55,10 @@ internal static class Styles
 		.search { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; margin: 1rem 0; }
 		.search label { margin: 0; }
 		.search input:not([type=checkbox]), .search select { width: auto; }
+		th a { color: inherit; text-decoration: none; }
+		th a:hover { text-decoration: underline; }
+		.pager { display: flex; flex-wrap: wrap; gap: .25rem .75rem; align-items: center; margin: 1rem 0; }
+		.pager [aria-current] { font-weight: 600; }
 		[data-plumb-more] td, [data-plumb-more]:is(li, div) { text-align: center; }
 		[hidden] { display: none; }
 		}

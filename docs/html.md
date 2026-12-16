@@ -138,6 +138,26 @@ view:
 builder.Services.AddModules().AddHtml().EnhanceWithHtmx(o => o.InfiniteScroll = true);
 ```
 
+### Sorted columns, the total and numbered pages
+
+When the query record has a `Sort<TField>`, the default list page makes the header of each column named in the enum a link
+to `?sort=` (its field ascending, then descending on the next click), keeping the other parameters and starting again on the
+first page. It works without JavaScript, the cell says `aria-sort="ascending"` or `"descending"` and the link shows an
+arrow. Other columns stay plain. With htmx the link swaps the results in place, as a search does, and the search form's
+hidden fields follow, so a search after a click keeps the order.
+
+When the service counted (`Paged<T>.Total`) the page says how many match in all. A cursor is opaque, so Plumb cannot
+turn "page 3" into one on its own: a service whose cursor is a position it can compute says so with
+`Paged<T>.Jump = new PageJump(current, size, page => ...)`, the cursor of each page (an empty text for the first). Then the
+page has a numbered pager (the first and last page and two either side of this one, with **Previous** and **Next**) and
+no **Load more**, as the pager is the way forward. Without a `Jump`, which is what a keyset cursor (the last id of the page
+before) gives, the total shows and **Load more** and infinite scroll stay, plus a **Previous** link when the service set
+`Paged<T>.Previous`. Without a total there is no pager, only that link.
+
+A list page of your own calls `@Model.Header("name")` (or `Header("joined", "Joined on")`) in its `<tr>` of headers and
+`@Model.Pager()` after the items, inside `id="plumb-results"`; `Model.Total` has the count. `More()` is empty when the
+pager is numbered.
+
 A list page of your own has the same two:
 
 ```html

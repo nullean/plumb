@@ -78,6 +78,22 @@ public sealed record ListModel<T>(IReadOnlyList<T> Items, CsrfToken Csrf) : Page
 
 	internal Listing? Listing { get; init; }
 
+	/// <summary>How many items match in all, when the service counted (<see cref="Paged{T}.Total"/>); otherwise null.</summary>
+	public long? Total => Listing?.Total;
+
+	/// <summary>
+	/// A column header: a link that sorts the list by <paramref name="field"/>, the other way round when it is the order now, with
+	/// <c>aria-sort</c> on the cell. A plain header when the list cannot be sorted by that field.
+	/// </summary>
+	public IHtmlContent Header(string field, string? label = null) =>
+		Listing?.Header(field, label ?? Markup.Humanize(field)) ?? new HtmlString($"<th scope=\"col\">{Markup.Encode(label ?? Markup.Humanize(field))}</th>");
+
+	/// <summary>
+	/// The total and the pages: numbered when the service says how to reach one (<see cref="Paged{T}.Jump"/>), in which case <see cref="More"/> is
+	/// empty. Put it inside <c>id="plumb-results"</c>, after the items.
+	/// </summary>
+	public IHtmlContent Pager() => Listing?.Pager() ?? HtmlString.Empty;
+
 	/// <summary>
 	/// A search form over what the list's query record reads, empty when it reads nothing. With <c>EnhanceWithHtmx()</c> it replaces
 	/// <paramref name="region"/>, an element id around the results, as it is typed in.
@@ -91,7 +107,7 @@ public sealed record ListModel<T>(IReadOnlyList<T> Items, CsrfToken Csrf) : Page
 	/// <c>EnhanceWithHtmx()</c> the items of the next page take the link's place.
 	/// </summary>
 	public IHtmlContent More(string items = "tbody > tr", int columns = 1, string text = "Load more") =>
-		NextPage is { } next && Listing is { } listing ? listing.More(next, items, columns, text) : HtmlString.Empty;
+		NextPage is { } next && Listing is { Numbered: false } listing ? listing.More(next, items, columns, text) : HtmlString.Empty;
 }
 
 public sealed record ShowModel<T>(T Item, CsrfToken Csrf) : PageModel(Csrf);

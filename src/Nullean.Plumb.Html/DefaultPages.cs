@@ -25,7 +25,7 @@ internal static class DefaultPages
 		var columns = view.Fields.Where(f => f.Nested is null && f.Kind != InputKind.Password).Take(4).ToArray();
 		_ = page.AppendHtml("<table><thead><tr>");
 		foreach (var column in columns)
-			_ = page.AppendHtml($"<th scope=\"col\">{Markup.Encode(column.Label)}</th>");
+			_ = page.AppendHtml(model.Header(column.Name, column.Label));
 		_ = page.AppendHtml("</tr></thead><tbody>");
 		foreach (var item in model.Items)
 		{
@@ -40,8 +40,13 @@ internal static class DefaultPages
 			_ = page.AppendHtml("</tr>");
 		}
 		if (htmx is not null)
-			return page.AppendHtml(model.More(columns: columns.Length)).AppendHtml("</tbody></table>").AppendHtml(end);
-		return page.AppendHtml("</tbody></table>").AppendHtml(NextPage(model.NextPage)).AppendHtml(end);
+			return page.AppendHtml(model.More(columns: columns.Length)).AppendHtml("</tbody></table>").AppendHtml(model.Pager()).AppendHtml(end);
+		// a numbered pager has its own way forward
+		return page
+			.AppendHtml("</tbody></table>")
+			.AppendHtml(model.Listing is { Numbered: true } ? HtmlString.Empty : NextPage(model.NextPage))
+			.AppendHtml(model.Pager())
+			.AppendHtml(end);
 	}
 
 	private static HtmlString NextPage(string? link) => new(link is null ? "" : $"<p><a href=\"{Markup.Encode(link)}\" rel=\"next\">Next</a></p>");

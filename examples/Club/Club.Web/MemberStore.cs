@@ -57,7 +57,7 @@ public sealed class MemberStore
 
 	/// <summary>
 	/// In id order the cursor is the last id of the page before, so removing a member moves no one to another page. In any other order it is
-	/// the position in that order.
+	/// the position in that order, which is what lets a page name the cursor of page n: only then is the pager numbered.
 	/// </summary>
 	public Paged<Member> Page(MemberSearch search)
 	{
@@ -90,7 +90,11 @@ public sealed class MemberStore
 		return new Paged<Member>([.. sorted.Take(size)], sorted.Length > size ? (after + size).ToString(CultureInfo.InvariantCulture) : null)
 		{
 			Previous = after == 0 ? null : Math.Max(after - size, 0).ToString(CultureInfo.InvariantCulture),
-			Total = total
+			Total = total,
+			// a position that is not a multiple of the page size (the limit changed) is between pages
+			Jump = after % size == 0
+				? new PageJump((after / size) + 1, size, page => page == 1 ? "" : ((page - 1) * size).ToString(CultureInfo.InvariantCulture))
+				: null
 		};
 	}
 
