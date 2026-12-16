@@ -31,6 +31,9 @@ public static class AuthRegistration
 		// last, so it wraps whatever the app said about the cookie
 		_ = services.PostConfigure<CookieAuthenticationOptions>(CookieAuthenticationDefaults.AuthenticationScheme, o =>
 		{
+			// a caller with a key or a token is judged by that, so a policy needs no scheme named; anyone else is the cookie's
+			var chosen = o.ForwardDefaultSelector;
+			o.ForwardDefaultSelector = context => chosen?.Invoke(context) ?? CredentialSchemes.Of(context);
 			var previous = o.Events.OnSigningIn;
 			o.Events.OnSigningIn = async context =>
 			{

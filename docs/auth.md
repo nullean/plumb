@@ -81,7 +81,7 @@ auth.Claims(async (identity, context) =>
 });
 ```
 
-## Other providers and APIs
+## Other providers
 
 `auth.Authentication` is ASP.NET's own builder. A handler with a display name shows on the sign-in page:
 
@@ -89,4 +89,93 @@ auth.Claims(async (identity, context) =>
 auth.Authentication.AddGoogle(o => { /* … */ });
 ```
 
-For callers with a bearer token, add `AddJwtBearer` there and name the scheme in the policy of the routes they use.
+## Calling the API without a browser
+
+A script or another service has no cookie. It sends a key or a token, and the same `RequireAuthorization`, policies and
+`Authorize` that guard the routes for the browser guard them for it. A request that carries a key or a bearer token is
+authenticated by that scheme. Any other request is the cookie's, so a browser is redirected to sign in as before.
+
+### API keys
+
+```csharp
+builder.Services.AddModules().AddJson().AddAuth(auth =>
+{
+	auth.ApiKey(o =>
+	{
+		o.Header = "X-Api-Key"; // the default
+		o.Keys.Add(new ApiKey(builder.Configuration["Keys:Billing"]!, "billing-service") { Roles = ["writer"] });
+	});
+});
+```
+
+```bash
+curl -H "X-Api-Key: $KEY" https://example.com/notes
+```
+
+A key that matches gives the request a user: `Name` and `sub` are the key's name, `Roles` become `role` claims, and
+`Claims` adds any other (a scope, a tenant). Every listed key is compared in constant time, so the response time does
+not tell how close a guess was. No key is logged, and none is stored in the cookie or the response.
+
+Keys that live in a database or a vault go behind `IApiKeyStore`. Register it as a service. It is asked for any key the
+options do not list. Look keys up by a hash, or compare with `ApiKeys.Matches(presented, expected)`, which is also
+constant time:
+
+```csharp
+sealed class KeyStore(KeyDb db) : IApiKeyStore
+{
+	public async ValueTask<ApiKeyOwner?> Find(string key, CancellationToken cancellationToken) =>
+		await db.ByHash(Sha256(key), cancellationToken) is { } row ? new ApiKeyOwner(row.Owner) { Roles = row.Roles } : null;
+}
+
+builder.Services.AddSingleton<IApiKeyStore, KeyStore>();
+```
+
+Keep the keys in configuration or a secret store, never in source, and store only a hash of each when you can.
+A missing or wrong key is answered `401` with a `ProblemDetails` body and a `WWW-Authenticate: ApiKey header="X-Api-Key"`
+challenge. A key whose owner a policy refuses is answered `403` the same way.
+
+### JWT bearer
+
+The handler is ASP.NET's. `dotnet add package Microsoft.AspNetCore.Authentication.JwtBearer`, add it under the name
+`Bearer`, and map the claims the way the rest of this package reads them:
+
+```csharp
+auth.Authentication.AddJwtBearer("Bearer", o =>
+{
+	o.Authority = "https://login.microsoftonline.com/{tenant}/v2.0";
+	o.Audience = "api://notes";
+	o.MapInboundClaims = false;                                  // keep `sub`, `role` and `scope` as the token names them
+	o.TokenValidationParameters.NameClaimType = SignInClaims.Name;
+	o.TokenValidationParameters.RoleClaimType = SignInClaims.Role;
+});
+```
+
+A request with `Authorization: Bearer <token>` is then validated by that handler. The scheme must be called `Bearer`,
+the name `AddJwtBearer` uses by default. A missing or invalid token is answered `401` with the same `ProblemDetails`
+body as the other schemes, on a module's routes. A route you map yourself gets what ASP.NET answers: an empty `401`.
+
+### Roles, claims and scopes
+
+Policies read the claims, whoever authenticated the caller:
+
+```csharp
+builder.Services.AddAuthorization(o =>
+{
+	o.AddRolePolicy("admins", "admin");                 // `role` is admin
+	o.AddClaimPolicy("acme", "tenant", "acme");         // the claim `tenant` is acme; no value means any
+	o.AddPolicy("writers", p => p.RequireAuthenticatedUser().RequireScope("notes:write"));
+});
+
+f.Group(g => g.RequireAuthorization());                // any signed-in user, key or token
+f.Delete.Use(...).Endpoint(e => e.RequireAuthorization("admins"));
+f.Update.Endpoint(e => e.RequireAuthorization("writers"));
+```
+
+`RequireScope` needs every scope it names. It reads `scope` (a space separated list, as OAuth servers send it) and
+`scp`. Give a key a scope with `Claims = [new Claim("scope", "notes:read notes:write")]`.
+
+For an endpoint that only a key or token may reach, name the scheme in the policy
+(`p.AddAuthenticationSchemes(ApiKeyDefaults.Scheme)`): the cookie then has no say, and a missing key is answered `401`
+rather than redirected.
+
+Passkeys and two-factor sign-in are not part of this package. ASP.NET Core Identity covers them.

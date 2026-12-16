@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <Description>Sign-in for Nullean.Plumb apps: a cookie session, OpenID Connect and GitHub, the login and logout routes, and the same claims whoever signed the user in.</Description>
+    <Description>Sign-in for Nullean.Plumb apps: a cookie session, OpenID Connect and GitHub, the login and logout routes, and the same claims whoever signed the user in. API keys and role, claim and scope policies for API callers.</Description>
     <PackageTags>aspnetcore authentication oidc oauth github aot</PackageTags>
   </PropertyGroup>
   <ItemGroup>
