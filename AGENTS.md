@@ -33,7 +33,7 @@ GitHub__ClientId=<id> GitHub__ClientSecret=<secret> dotnet run --project example
 
 | Path | What |
 |---|---|
-| `src/Nullean.Plumb`, `.Html`, `.Proxy`, `.Auth` | the packages (`.Proxy` forwards over YARP, `.Auth` signs users in), `net10.0;net11.0`, trim/AOT clean |
+| `src/Nullean.Plumb`, `.Html`, `.Proxy`, `.Auth`, `.Testing` | the packages (`.Proxy` forwards over YARP, `.Auth` signs users in, `.Testing` starts an app in memory for tests), `net10.0;net11.0`, trim/AOT clean |
 | `src/Nullean.Plumb.Assets` | the package and the MSBuild targets (`build/`) that build and embed a frontend and the `PlumbStatic` files |
 | `src/Nullean.Plumb.Templates` | `dotnet new plumb`: files only; `build/scripts/TemplateSmoke.fs` builds and runs an app made from it |
 | `src/*.SourceGenerators` | `netstandard2.0`, each packed into its package; `Discovery.cs` is compiled into the base and HTML ones |

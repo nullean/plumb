@@ -8,7 +8,7 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="TUnit" />
     <PackageReference Include="AwesomeAssertions" />
-    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <ProjectReference Include="../../src/Nullean.Plumb.Testing/Nullean.Plumb.Testing.csproj" />
     <ProjectReference Include="../../examples/Club/Club.Web/Club.Web.csproj" />
     <ProjectReference Include="../../examples/Jot/Jot.Web/Jot.Web.csproj" />
     <ProjectReference Include="../../examples/Split/Jot.Split.Api/Jot.Split.Api.csproj" />

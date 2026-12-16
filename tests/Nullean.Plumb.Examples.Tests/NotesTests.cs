@@ -4,6 +4,7 @@ using AwesomeAssertions;
 using Jot.Domain;
 using Jot.Web;
 using Microsoft.AspNetCore.Http;
+using Nullean.Plumb.Testing;
 
 namespace Nullean.Plumb.Examples.Tests;
 
@@ -66,13 +67,10 @@ public class NotesTests
 		await using var server = Start();
 
 		using var response = await server.Send(HttpMethod.Post, "/notes", json: new { title = " ", body = new string('x', 2001) });
-		var problem = (await response.Content.ReadFromJsonAsync<HttpValidationProblemDetails>())!;
+		var problem = await response.ReadProblemAsync(HttpStatusCode.BadRequest);
 
-		response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-		problem
-			.Errors
-			.Should()
-			.BeEquivalentTo(new Dictionary<string, string[]> { ["title"] = ["A note needs a title."], ["body"] = ["A body is at most 2000 characters."] });
+		_ = problem.ShouldHaveError("title", "A note needs a title.").ShouldHaveError("body", "A body is at most 2000 characters.");
+		problem.Errors.Keys.Should().BeEquivalentTo("title", "body");
 		(await server.Notes()).Should().HaveCount(2);
 	}
 
@@ -91,12 +89,10 @@ public class NotesTests
 	{
 		await using var server = Start();
 
-		using var response = await server.Post("/notes", "/notes/new", ("Title", "   "), ("Body", "Keep what I typed"));
-		var html = await response.Content.ReadAsStringAsync();
+		var response = await server.Host.PostFormAsync("/notes", "/notes/new", ("Title", "   "), ("Body", "Keep what I typed"));
 
-		response.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
-		html.Should().Contain("""<span id="title-error" class="field-error" role="alert">A note needs a title.</span>""");
-		html.Should().Contain("Keep what I typed").And.Contain("""aria-invalid="true" aria-describedby="title-error""");
+		_ = response.ShouldBeRejected("title", "A note needs a title.");
+		response.Html.Should().Contain("Keep what I typed").And.Contain("""aria-invalid="true" aria-describedby="title-error""");
 	}
 
 	[Test]
