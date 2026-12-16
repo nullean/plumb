@@ -487,6 +487,46 @@ operation given to `Replace` is not changed, and the generated typed client does
 
 Plumb has no API versions: use `Asp.Versioning` for those.
 
+## Telemetry
+
+Every operation of a module is a span, a count and a duration, and a few refusals are log lines. Nothing is on until you
+listen: with no listener and the log level above `Information`, an operation costs a few checks. The span and meter are
+both named `Nullean.Plumb`. The code is AOT-safe (a static `ActivitySource` and `Meter`, `[LoggerMessage]` logs).
+
+```csharp
+builder.Services.AddOpenTelemetry()
+	.WithTracing(t => t.AddSource("Nullean.Plumb"))
+	.WithMetrics(m => m.AddMeter("Nullean.Plumb"));
+```
+
+| What | Name | Notes |
+|---|---|---|
+| Span | `plumb.<module>.<operation>` | A child of the request's span. `Error` status for a 5xx or an exception, with `error.type` and no message. |
+| Counter | `plumb.operations` | Unit `{operation}`: one per finished operation. |
+| Histogram | `plumb.operation.duration` | Unit `s`. |
+
+The span and both metrics carry these tags. The span also has `http.response.status_code`.
+
+| Tag | Value |
+|---|---|
+| `plumb.module` | the module's class name without `Module`, in lower case: `payments` |
+| `plumb.entity` | the record's type name: `Payment` |
+| `plumb.operation` | `list`, `show`, `create`, `update`, `delete`, `events`, an action's or a download's name, `create.form` (the page a browser asks for) or `update.validate` (a [validate route](#validate-routes)) |
+| `plumb.outcome` | `ok`, `not_found`, `denied`, `conflict` (409, 412, 428), `invalid` (any other 4xx) or `error` |
+
+Names come from your code. An id, a path, a query, a header or a body is never a tag or part of a log line.
+
+| Log | Level | When |
+|---|---|---|
+| a conflict | `Information` | an operation answered 409 |
+| a refused key | `Information` | an `Idempotency-Key` was used for another request (422) |
+| a replay | `Information` | an `Idempotency-Key` was answered from the store |
+| a stale version | `Information` | `If-Match` was missing (428) or out of date (412) |
+| a refused validate | `Debug` | a validate route answered 4xx |
+
+They go to the category `Nullean.Plumb`. A request the framework refuses before the operation runs (authentication,
+authorization, routing, rate limits) is not seen: it never reaches Plumb.
+
 ## What a request gets
 
 | Problem | Answer (`application/problem+json`) |
