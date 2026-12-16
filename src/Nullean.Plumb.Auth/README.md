@@ -18,3 +18,21 @@ app.MapSignIn(); // GET /login, POST /logout
 ```
 
 Then require it where it matters: `f.Group(g => g.RequireAuthorization())`.
+
+## APIs
+
+Callers that are not browsers send an API key or a JWT. A request that carries one is authenticated by it, and any other
+is the cookie's, so the same `RequireAuthorization`, policies and `Authorize` guard both.
+
+```csharp
+auth.ApiKey(o => o.Keys.Add(new ApiKey(builder.Configuration["Keys:Billing"]!, "billing") { Roles = ["writer"] }));
+auth.Authentication.AddJwtBearer("Bearer", o => { o.Authority = "..."; o.MapInboundClaims = false; });
+
+builder.Services.AddAuthorization(o => o.AddRolePolicy("admins", "admin"));
+```
+
+`X-Api-Key` is the header unless `o.Header` says otherwise. Keys are compared in constant time and never logged; keys held
+elsewhere go behind an `IApiKeyStore`. A missing or wrong key or token is answered `401` with `ProblemDetails`.
+`AddRolePolicy`, `AddClaimPolicy` and `RequireScope` read the claims either way. See
+[the docs](https://github.com/nullean/plumb/blob/main/docs/auth.md) for the whole page.
+

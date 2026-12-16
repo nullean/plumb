@@ -38,8 +38,9 @@ internal static class Challenges
 
 		if (representation is not { HandlesForms: true })
 		{
-			// Location stays, for a client that can do something with it
-			return redirect ? Problems.WriteAsync(context, Problems.Of(status, title)) : Task.CompletedTask;
+			// Location stays, for a client that can do something with it. A bearer scheme answers 401 with an empty body.
+			var bare = response.StatusCode == status && response.ContentType is null && response.ContentLength is null or 0;
+			return redirect || bare ? Problems.WriteAsync(context, Problems.Of(status, title)) : Task.CompletedTask;
 		}
 
 		if (redirect && context.Request.Headers.ContainsKey("HX-Request"))

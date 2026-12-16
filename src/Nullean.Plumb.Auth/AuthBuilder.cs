@@ -37,6 +37,23 @@ public sealed class AuthBuilder
 	}
 
 	/// <summary>
+	/// API keys for callers that are not browsers: a header (<c>X-Api-Key</c> unless <see cref="ApiKeyOptions.Header"/> says otherwise)
+	/// checked against <see cref="ApiKeyOptions.Keys"/> and an <see cref="IApiKeyStore"/> the app registers. A request that
+	/// carries one is authenticated by it; any other is left to the cookie.
+	/// </summary>
+	public AuthBuilder ApiKey(Action<ApiKeyOptions>? configure = null)
+	{
+		_ = Authentication.AddScheme<ApiKeyOptions, ApiKeyHandler>(
+			ApiKeyDefaults.Scheme,
+			null,
+			configure ??
+				(_ =>
+				{ })
+		);
+		return this;
+	}
+
+	/// <summary>
 	/// Any OpenID Connect provider (Entra, Auth0, Okta, Keycloak): give it an <c>Authority</c>, a <c>ClientId</c> and a <c>ClientSecret</c>, and
 	/// register <c>/signin-{scheme}</c> there as the redirect URI.
 	/// </summary>
