@@ -2,24 +2,19 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.RegularExpressions;
 using Jot.Domain;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Mvc.Testing;
+using Nullean.Plumb.Testing;
 
 namespace Nullean.Plumb.Examples.Tests;
 
 /// <summary>One of the example apps, fresh per test (its notes are in memory).</summary>
 public sealed partial class Server<TMarker> : IAsyncDisposable where TMarker : class
 {
-	private readonly WebApplicationFactory<TMarker> _factory;
-
 	/// <summary>In Development, a test's default, a frontend is read from its output folder; Production serves the embedded one.</summary>
-	public Server(string environment = "Development")
-	{
-		_factory = new WebApplicationFactory<TMarker>().WithWebHostBuilder(b => b.UseEnvironment(environment));
-		Client = _factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
-	}
+	public Server(string environment = "Development") => Host = PlumbHost.ForApp<TMarker>(environment: environment);
 
-	public HttpClient Client { get; }
+	public PlumbHost Host { get; }
+
+	public HttpClient Client => Host.Client;
 
 	public async Task<HttpResponseMessage> Send(HttpMethod method, string path, string? accept = "application/json", object? json = null)
 	{
@@ -57,5 +52,5 @@ public sealed partial class Server<TMarker> : IAsyncDisposable where TMarker : c
 	[GeneratedRegex("name=\"__RequestVerificationToken\" value=\"([^\"]+)\"")]
 	private static partial Regex Token();
 
-	public async ValueTask DisposeAsync() => await _factory.DisposeAsync();
+	public async ValueTask DisposeAsync() => await Host.DisposeAsync();
 }

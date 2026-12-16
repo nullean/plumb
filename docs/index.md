@@ -17,3 +17,4 @@ New here? [Getting started](getting-started.md) makes an app from a template in 
 - [HTML](html.md): default pages, your own pages, forms
 - [Frontend assets](assets.md): a Vite or other frontend build inside the assembly
 - [Signing in](auth.md): OpenID Connect and GitHub, claims, sign-out
+- [Testing](testing.md): start the app or a module in memory, and assert on problem details and `422` forms

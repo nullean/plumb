@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Tests for Nullean.Plumb apps: starts one module or the whole app in memory, hands out the generated typed client, and asserts on problem details and on 422 form messages. Works with any test framework.</Description>
+    <PackageTags>aspnetcore testing integration-tests webapplicationfactory</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <ProjectReference Include="../Nullean.Plumb/Nullean.Plumb.csproj" />
+  </ItemGroup>
+</Project>

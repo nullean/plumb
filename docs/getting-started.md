@@ -51,4 +51,5 @@ app.MapModules();
 | `Nullean.Plumb.Proxy` | a route should forward to another HTTP service | [Proxy](proxy.md) |
 | `Nullean.Plumb.Assets` | a Vite or other frontend build should be embedded and served | [Frontend assets](assets.md) |
 | `Nullean.Plumb.Auth` | users sign in with OpenID Connect or GitHub | [Signing in](auth.md) |
+| `Nullean.Plumb.Testing` | a test project should start the app or a module in memory | [Testing](testing.md) |
 | `Nullean.Plumb.Templates` | you want `dotnet new plumb` | this page |
