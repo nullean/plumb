@@ -20,6 +20,15 @@ The template makes the three projects a slice is read in: a `.Domain` of records
 [Nullean.Entities](https://entities.nullean.net) rules, a `.Services` of plain services, and the web host, which holds the
 modules that say which method does what. The web host answers JSON and HTML on the same routes.
 
+It also makes a `.Tests` project that starts the app in memory with [Testing](testing.md), a GitHub Actions workflow
+that builds, tests and publishes the app NativeAOT, and a `Dockerfile` that runs the native binary on a `runtime-deps`
+image as a non-root user:
+
+```sh
+dotnet test --solution Acme.Notes/Acme.Notes.slnx
+docker build -t acme-notes Acme.Notes && docker run --rm -p 8080:8080 acme-notes
+```
+
 ## In one file
 
 [A whole app in one file](single-file.md) is a notes app you run with `dotnet run notes.cs`. It takes {{product}} from

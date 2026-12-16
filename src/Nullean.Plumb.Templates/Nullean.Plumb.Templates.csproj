@@ -25,12 +25,15 @@
       <EntitiesVersion>@(PackageVersion->WithMetadataValue('Identity', 'Nullean.Entities')->'%(Version)')</EntitiesVersion>
       <SlicesVersion>@(PackageVersion->WithMetadataValue('Identity', 'RazorSlices')->'%(Version)')</SlicesVersion>
       <OpenApiVersion>@(PackageVersion->WithMetadataValue('Identity', 'Microsoft.AspNetCore.OpenApi')->'%(Version)')</OpenApiVersion>
-      <StagedText>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)content/Directory.Packages.props').Replace('PLUMB_VERSION', '$(PlumbVersion)').Replace('ENTITIES_VERSION', '$(EntitiesVersion)').Replace('SLICES_VERSION', '$(SlicesVersion)').Replace('OPENAPI_VERSION', '$(OpenApiVersion)'))</StagedText>
+      <TUnitVersion>@(PackageVersion->WithMetadataValue('Identity', 'TUnit')->'%(Version)')</TUnitVersion>
+      <StagedText>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)content/Directory.Packages.props').Replace('PLUMB_VERSION', '$(PlumbVersion)').Replace('ENTITIES_VERSION', '$(EntitiesVersion)').Replace('SLICES_VERSION', '$(SlicesVersion)').Replace('OPENAPI_VERSION', '$(OpenApiVersion)').Replace('TUNIT_VERSION', '$(TUnitVersion)'))</StagedText>
     </PropertyGroup>
     <WriteLinesToFile File="$(StagedPackages)" Lines="$([MSBuild]::Escape('$(StagedText)'))" Overwrite="true" />
     <ItemGroup>
-      <TemplateContent Include="content/**/*" Exclude="content/**/bin/**;content/**/obj/**;content/Directory.Packages.props" />
+      <TemplateContent Include="content/**/*" Exclude="content/**/bin/**;content/**/obj/**;content/Directory.Packages.props;content/Dockerfile" />
       <None Include="@(TemplateContent)" Pack="true" PackagePath="content/%(RecursiveDir)%(Filename)%(Extension)" />
+      <!-- a package path with no extension is taken for a folder: the Dockerfile goes in by the folder it sits in -->
+      <None Include="content/Dockerfile" Pack="true" PackagePath="content/" />
       <None Include="$(StagedPackages)" Pack="true" PackagePath="content/Directory.Packages.props" />
     </ItemGroup>
   </Target>
