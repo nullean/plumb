@@ -71,13 +71,22 @@ internal sealed class DescribedTypes : IJsonTypeInfoResolver
 				Property<Noticed<T>, IReadOnlyList<Notice>>(options, "notices", static n => n.Notices)
 			);
 
-	public void Paged<T>() where T : class =>
+	public void Paged<T>() where T : class
+	{
+		// the total, which the app's own context has no reason to know
+		_types[typeof(long?)] =
+			static options => JsonMetadataServices.CreateValueInfo<long?>(
+				options,
+				JsonMetadataServices.GetNullableConverter(JsonMetadataServices.CreateValueInfo<long>(options, JsonMetadataServices.Int64Converter))
+			);
 		_types[typeof(Paged<T>)] =
 			static options => Object<Paged<T>>(
 				options,
 				Property<Paged<T>, IReadOnlyList<T>>(options, "items", static p => p.Items),
-				Property<Paged<T>, string?>(options, "next", static p => p.Next)
+				Property<Paged<T>, string?>(options, "next", static p => p.Next),
+				Property<Paged<T>, long?>(options, "total", static p => p.Total)
 			);
+	}
 
 	// a streamed list is written item by item, so the app has no reason to name the list
 	public void List<T>() =>
@@ -111,7 +120,7 @@ internal sealed class DescribedTypes : IJsonTypeInfoResolver
 		);
 		property.IsRequired = true;
 		// only the cursor is ever null
-		property.IsGetNullable = property.IsSetNullable = typeof(TValue) == typeof(string);
+		property.IsGetNullable = property.IsSetNullable = typeof(TValue) == typeof(string) || Nullable.GetUnderlyingType(typeof(TValue)) is not null;
 		return property;
 	}
 }

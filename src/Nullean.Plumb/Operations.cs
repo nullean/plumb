@@ -51,7 +51,19 @@ public sealed class ListOperation<T, TService> : Operation where T : class where
 	internal ReadQuery? Reader;
 	internal Func<IServiceProvider, IReadOnlyList<QueryParameter>>? Parameters;
 	internal bool IsPaged;
+	internal int? MaxLimit;
 	internal override bool HasCall => Call is not null || Stream is not null;
+
+	/// <summary>
+	/// The most a client may ask for with <c>?limit=</c>. A larger number, or one under 1, is a 400 that names the maximum; Plumb does not rewrite
+	/// the query record, so the service reads the limit from it (an <c>int?</c> property named <c>Limit</c>) and applies its own default.
+	/// </summary>
+	public ListOperation<T, TService> Limit(int max)
+	{
+		ArgumentOutOfRangeException.ThrowIfLessThan(max, 1);
+		MaxLimit = max;
+		return this;
+	}
 
 	/// <summary>
 	/// The query string as a record: <c>?q=x&amp;page=2</c> fills its properties and its constraints are checked before the call. The record needs a
@@ -59,12 +71,13 @@ public sealed class ListOperation<T, TService> : Operation where T : class where
 	/// </summary>
 	public ListQueryOperation<T, TQuery, TService> Query<TQuery>() where TQuery : class
 	{
-		Reader = static context =>
+		Reader = context =>
 		{
 			var reader = new QueryReader(context.Request.Query);
 			var query = context.RequestServices.GetRequiredService<QueryBinder<TQuery>>().Bind(reader);
 			var rules = context.RequestServices.GetService<ConstraintSet<TQuery>>();
-			return (query, Checked(rules, query, reader, context.RequestServices.GetService<TimeProvider>()));
+			var violations = Checked(rules, query, reader, context.RequestServices.GetService<TimeProvider>());
+			return (query, MaxLimit is { } max && reader.Limit(max) is { } refused ? [.. violations, refused] : violations);
 		};
 		Parameters = static services => services.GetRequiredService<QueryBinder<TQuery>>().Parameters;
 		return new ListQueryOperation<T, TQuery, TService>(this);

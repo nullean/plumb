@@ -195,7 +195,8 @@ public abstract class ModuleClient(HttpClient http, JsonSerializerOptions json)
 			return new Paged<T>(
 				[.. root.GetProperty("items").EnumerateArray().Select(item => item.Deserialize(info)!)],
 				root.TryGetProperty("next", out var next) ? next.GetString() : null
-			);
+			)
+			{ Total = root.TryGetProperty("total", out var total) && total.ValueKind == JsonValueKind.Number ? total.GetInt64() : null };
 		}
 	}
 

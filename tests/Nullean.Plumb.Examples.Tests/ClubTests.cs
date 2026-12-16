@@ -26,6 +26,21 @@ public class ClubTests
 	}
 
 	[Test]
+	public async Task The_directory_is_sorted_sized_and_counted()
+	{
+		await using var server = Start();
+
+		using var response = await server.Send(HttpMethod.Get, "/members?sort=-joined&limit=2&total=true");
+		using var refused = await server.Send(HttpMethod.Get, "/members?sort=password");
+		using var page = System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+
+		page.RootElement.GetProperty("items").EnumerateArray().Select(m => m.GetProperty("id").GetInt32()).Should().Equal(200, 199);
+		page.RootElement.GetProperty("total").GetInt32().Should().Be(200);
+		response.Headers.GetValues("Link").Should().Equal("</members?sort=-joined&limit=2&total=true&cursor=2>; rel=\"next\"");
+		refused.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+	}
+
+	[Test]
 	[Arguments("admin", HttpStatusCode.BadRequest)]
 	[Arguments("ada", HttpStatusCode.BadRequest)]
 	[Arguments("countess", HttpStatusCode.NoContent)]
