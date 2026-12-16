@@ -57,6 +57,18 @@ public sealed class PlumbGenerator : IIncrementalGenerator
 		"'{0}' cannot be the id of a module: it must be IParsable, or a record whose constructor takes only IParsable values it has properties for"
 	);
 
+	public static readonly DiagnosticDescriptor DuplicateAction = Error(
+		"PLMB015",
+		"An action declared twice",
+		"'{0}' is declared twice in this module: both would answer the same route"
+	);
+
+	public static readonly DiagnosticDescriptor DuplicateOperation = Error(
+		"PLMB016",
+		"An operation given a body twice",
+		"'{0}' is given a body twice in this module: the second would replace the first, or never run"
+	);
+
 	private static DiagnosticDescriptor Error(string id, string title, string message) =>
 		new(id, title, message, "Nullean.Plumb", DiagnosticSeverity.Error, isEnabledByDefault: true);
 
@@ -87,7 +99,12 @@ public sealed class PlumbGenerator : IIncrementalGenerator
 		var named = new Dictionary<string, ModuleInfo>();
 		foreach (var module in modules.Where(m => SymbolEqualityComparer.Default.Equals(m.Module.ContainingAssembly, compilation.Assembly)))
 		{
-			var (actions, declared) = Discovery.Declarations(compilation, module, d => spc.ReportDiagnostic(Diagnostic.Create(ActionName, d)));
+			var (actions, declared) = Discovery.Declarations(
+				compilation,
+				module,
+				d => spc.ReportDiagnostic(Diagnostic.Create(ActionName, d)),
+				(at, name) => spc.ReportDiagnostic(Diagnostic.Create(char.IsUpper(name[0]) ? DuplicateOperation : DuplicateAction, at, name))
+			);
 			if (declared.Contains("Update") && !declared.Contains("Show"))
 				spc.ReportDiagnostic(Diagnostic.Create(UpdateWithoutShow, Where(module.Module), module.Module.Name));
 			foreach (var input in actions.Select(a => a.Input).Where(i => i is not null))

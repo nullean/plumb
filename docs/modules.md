@@ -41,7 +41,9 @@ f.Update.Use(...).Endpoint(e => e.RequireAuthorization("editors"));        // ad
 f.Delete.Replace(routes => routes.MapDelete("/{id:guid}", Archive.Handle)); // your own minimal API handler
 ```
 
-`UseAsync` takes the `ValueTask` form with a `CancellationToken`. A replaced handler answers with `Respond.*` to keep
+`UseAsync` takes the `ValueTask` form with a `CancellationToken`. Handing `Use` an async lambda is a build error that says
+so, rather than a call nobody awaits. An action declared twice in one module is `PLMB015`, and an operation given a body
+twice (`f.List.Use(...)` and again) is `PLMB016`: the build fails instead of the second one quietly winning. A replaced handler answers with `Respond.*` to keep
 negotiating, and does its own validation.
 
 ## Beyond CRUD

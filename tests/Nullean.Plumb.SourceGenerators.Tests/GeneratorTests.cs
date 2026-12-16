@@ -462,6 +462,58 @@ public class GeneratorTests
 	}
 
 	[Test]
+	[Arguments("f.Action(\"archive\").Use((s, id) => { }); f.Action(\"archive\").Use((s, id) => { });")]
+	[Arguments("f.Action(\"archive\").Use((s, id) => { }); f.Upload(\"archive\");")]
+	[Arguments("f.CollectionAction(\"purge\").Use(s => { }); f.CollectionAction(\"purge\").Use(s => { });")]
+	public async Task An_action_declared_twice_is_PLMB015(string configure)
+	{
+		var run = Host.Generate(Module(Thing, configure));
+
+		run.Ids.Should().Equal("PLMB015");
+		await Task.CompletedTask;
+	}
+
+	[Test]
+	[Arguments("f.Action(\"archive\").Use((s, id) => { }); f.CollectionAction(\"archive\").Use(s => { });")]
+	[Arguments("f.Action(\"archive\").Use((s, id) => { }); f.Download(\"archive\");")]
+	public async Task Actions_on_different_routes_may_share_a_name(string configure)
+	{
+		var run = Host.Generate(Module(Thing, configure));
+
+		run.Ids.Should().NotContain("PLMB015");
+		await Task.CompletedTask;
+	}
+
+	[Test]
+	public async Task An_operation_given_a_body_twice_is_PLMB016()
+	{
+		var run = Host.Generate(Module(Thing, "f.List.Use(s => []); f.List.Use(s => []);"));
+
+		run.Ids.Should().Equal("PLMB016");
+		await Task.CompletedTask;
+	}
+
+	[Test]
+	public async Task An_operation_configured_apart_from_its_body_is_not_a_duplicate()
+	{
+		var run = Host.Generate(Module(Thing, "f.Show.Use((s, id) => null); f.Show.Deprecated(System.DateTimeOffset.MaxValue);"));
+
+		run.Ids.Should().NotContain("PLMB016");
+		await Task.CompletedTask;
+	}
+
+	[Test]
+	[Arguments("f.Show.Use(async (s, id) => await System.Threading.Tasks.Task.FromResult<Thing?>(null));")]
+	[Arguments("f.CollectionAction(\"purge\").Use(s => System.Threading.Tasks.Task.CompletedTask);")]
+	public async Task A_task_passed_to_Use_names_UseAsync(string configure)
+	{
+		var run = Host.Generate(Module(Thing, configure));
+
+		run.Errors.Should().ContainSingle().Which.GetMessage().Should().Contain("UseAsync");
+		await Task.CompletedTask;
+	}
+
+	[Test]
 	[Arguments("f.Action(\"Archive Now\").Use((s, id) => { });")]
 	[Arguments("var name = System.Environment.MachineName; f.Action(name).Use((s, id) => { });")]
 	public async Task An_action_name_that_is_not_a_plain_literal_is_PLMB004(string configure)
