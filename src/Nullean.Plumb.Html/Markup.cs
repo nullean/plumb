@@ -121,6 +121,7 @@ internal static class Markup
 		IReadOnlyList<string>? options,
 		IReadOnlyList<string>? messages,
 		FieldRules? rules,
+		IReadOnlyList<string>? chosen,
 		bool mayBeBlank,
 		Attributes? own = null,
 		FormEnhancement? htmx = null
@@ -130,6 +131,8 @@ internal static class Markup
 		// datetime-local takes a clock time and nothing else
 		if (kind == InputKind.DateTime && value is { Length: > 19 } && value[19] is '+' or '-')
 			value = value[..19];
+		if (kind is InputKind.Radio or InputKind.CheckboxGroup)
+			return Choices(name, label, kind == InputKind.Radio, value, chosen, options ?? [], messages, own, htmx);
 		var invalid = messages is { Count: > 0 };
 		(string, string?)[] common =
 		[
@@ -174,6 +177,40 @@ internal static class Markup
 			$"<p><label for=\"{id}\">{Encode(label)}</label>{control}" +
 				$"<span id=\"{id}-error\" class=\"field-error\" role=\"alert\">{Encode(string.Join(" ", messages ?? []))}</span></p>"
 		);
+	}
+
+	// radios or checkboxes in a fieldset, which names the group to a screen reader; each is labelled by the text beside it
+	private static HtmlString Choices(
+		string name,
+		string label,
+		bool one,
+		string? value,
+		IReadOnlyList<string>? chosen,
+		IReadOnlyList<string> options,
+		IReadOnlyList<string>? messages,
+		Attributes? own,
+		FormEnhancement? htmx
+	)
+	{
+		var id = Id(name);
+		var text = new List<string>
+		{
+			$"<fieldset{Attributes.Write(own, [("id", id), ("class", "choices"), ("aria-describedby", $"{id}-error")])}><legend>{Encode(label)}</legend>"
+		};
+		// an unchecked box sends nothing, so this says the group was on the form: none checked is none chosen, not a field never sent
+		if (!one)
+			text.Add($"<input type=\"hidden\" name=\"{Encode(name)}\" value=\"\">");
+		foreach (var option in options)
+		{
+			var on = one ? option == (value ?? "") : chosen?.Contains(option) == true;
+			var input = Attributes.Write(
+				null,
+				[("type", one ? "radio" : "checkbox"), ("name", name), ("value", option), ("checked", on ? Attributes.Bare : null), .. htmx?.Check(name) ?? []]
+			);
+			text.Add($"<label><input{input}> {Encode(option.Length == 0 ? "(none)" : option)}</label>");
+		}
+		text.Add($"<span id=\"{id}-error\" class=\"field-error\" role=\"alert\">{Encode(string.Join(" ", messages ?? []))}</span></fieldset>");
+		return new HtmlString(string.Concat(text));
 	}
 
 	private static string? Number(int? value) => value?.ToString(System.Globalization.CultureInfo.InvariantCulture);

@@ -128,13 +128,15 @@ public class OpenApiTests
 		Ref(page.GetProperty("items").GetProperty("items")).Should().Be("Book");
 		page.GetProperty("next").GetProperty("type").EnumerateArray().Select(t => t.GetString()).Should().BeEquivalentTo("null", "string");
 		var query = list.GetProperty("parameters").EnumerateArray().ToDictionary(p => p.GetProperty("name").GetString()!);
-		query.Keys.Should().BeEquivalentTo("q", "size", "cursor", "colour", "tag", "shelf");
+		query.Keys.Should().BeEquivalentTo("q", "size", "cursor", "colour", "tag", "genre", "access", "shelf");
 		query.Values.Should().OnlyContain(p => p.GetProperty("in").GetString() == "query" && !p.EnumerateObject().Any(m => m.Name == "required"));
 		query["size"].GetProperty("schema").GetRawText().Should().Contain("int32");
 		query["colour"].GetProperty("schema").GetRawText().Should().Contain("Colour");
 		Component(document, "Colour").GetRawText().Should().Contain("Green");
 		Component(document, "Shelf").GetRawText().Should().Contain("Front").And.Contain("Back");
 		query["tag"].GetProperty("schema").GetRawText().Should().Contain("array");
+		query["genre"].GetProperty("schema").GetRawText().Should().Contain("array");
+		query["access"].GetProperty("schema").GetRawText().Should().Contain("Access");
 		Statuses(list).Should().Contain("400");
 	}
 

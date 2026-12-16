@@ -75,6 +75,7 @@ internal static class FieldRendering
 				field.Options,
 				context.Claim(path),
 				field.Rules,
+				field.Chosen?.Invoke(owner),
 				context.MayBeBlank || (field.Kind == InputKind.Password && context.Existing),
 				attributes,
 				context.Htmx

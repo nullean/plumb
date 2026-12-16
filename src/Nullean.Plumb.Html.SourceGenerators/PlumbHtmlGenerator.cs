@@ -38,6 +38,15 @@ public sealed class PlumbHtmlGenerator : IIncrementalGenerator
 		isEnabledByDefault: true
 	);
 
+	public static readonly DiagnosticDescriptor NoRadio = new(
+		"PLMB014",
+		"Radios need an enum",
+		"'{0}.{1}' cannot be radios: that takes an enum, so it is the input its type gets",
+		"Nullean.Plumb",
+		DiagnosticSeverity.Warning,
+		isEnabledByDefault: true
+	);
+
 	public void Initialize(IncrementalGeneratorInitializationContext context)
 	{
 		var pages = context
@@ -300,10 +309,16 @@ public sealed class PlumbHtmlGenerator : IIncrementalGenerator
 				{
 					if (Slider(property) && scalar.Kind != "Range")
 						context.ReportDiagnostic(Diagnostic.Create(NoSlider, property.Locations.FirstOrDefault(l => l.IsInSource), type.Name, name));
+					if (Radio(property) && scalar.Kind is not ("Radio" or "CheckboxGroup"))
+						context.ReportDiagnostic(Diagnostic.Create(NoRadio, property.Locations.FirstOrDefault(l => l.IsInSource), type.Name, name));
 					assignments.Add($"{Escape(name)} = {scalar.Read}");
 					var options = scalar.Options is null ? "" : $", new string[] {{ {string.Join(", ", scalar.Options.Select(Literal))} }}";
-					var rules = Rules(property, scalar.Kind, requiredAttribute);
-					fields.AppendLine($"\t\t\t{field}{scalar.Kind}, {required}, {Shown(property, scalar.Kind)}{options}){rules},");
+					var rules = scalar.Kind == "CheckboxGroup" ? "" : Rules(property, scalar.Kind, requiredAttribute);
+					var chosen = scalar.Kind == "CheckboxGroup"
+						? $" {{ Chosen = static x => global::Nullean.Plumb.Html.FormReader.Flagged<{Discovery.Full(Value(property.Type))}>(x.{Escape(name)}, " +
+							$"{string.Join(", ", scalar.Options.Select(o => $"{Discovery.Full(Value(property.Type))}.{Escape(o)}"))}) }}"
+						: "";
+					fields.AppendLine($"\t\t\t{field}{scalar.Kind}, {required}, {Shown(property, scalar.Kind)}{options}){rules}{chosen},");
 				}
 				else if (!password && Record(property.Type) is { } child)
 				{
@@ -318,6 +333,18 @@ public sealed class PlumbHtmlGenerator : IIncrementalGenerator
 					fields.AppendLine(
 						$"\t\t\t{field}Group, {required}, static _ => null) {{ Nested = new global::Nullean.Plumb.Html.ObjectField<{full}, {childFull}>(" +
 							$"static x => x.{Escape(name)}, static () => new {childFull}(), Fields{shape}(){(optional ? ", optional: true" : "")}) }},"
+					);
+				}
+				else if (!password && Discovery.IsStrings(property.Type) && Discovery.AllowedValues(property) is { } allowed)
+				{
+					// the choices are the list's to pick from, so a collection of them is one group of boxes, not a row per item
+					var (_, source) = Collection(property, "string");
+					var local = $"rows{name}";
+					var choices = $"new string[] {{ {string.Join(", ", allowed.Select(Literal))} }}";
+					assignments.Add($"{Escape(name)} = reader.Selection({Literal(name)}, {choices}) is {{ }} {local} ? [.. {local}] : current.{Escape(name)}");
+					var items = $"((global::System.Collections.Generic.IEnumerable<string>?)({source}) ?? global::System.Array.Empty<string>())";
+					fields.AppendLine(
+						$"\t\t\t{field}CheckboxGroup, false, static x => string.Join(\", \", {items}), {choices}) {{ Chosen = static x => [.. {items}] }},"
 					);
 				}
 				else if (!password && Item(property.Type) is { } union && Cases(union) is { } cases && Variants(union, cases) is { } variants)
@@ -616,6 +643,12 @@ public sealed class PlumbHtmlGenerator : IIncrementalGenerator
 			System.StringComparison.OrdinalIgnoreCase
 		);
 
+	private static bool Radio(IPropertySymbol? property) =>
+		property is not null && Attribute(property, "UIHintAttribute")?.ConstructorArguments.FirstOrDefault().Value is string hint && hint.Equals(
+			"radio",
+			System.StringComparison.OrdinalIgnoreCase
+		);
+
 	private static string Literal(string value) => SymbolDisplay.FormatLiteral(value, quote: true);
 
 	private static string Escape(string name) => SyntaxFacts.GetKeywordKind(name) == SyntaxKind.None ? name : "@" + name;
@@ -655,8 +688,13 @@ public sealed class PlumbHtmlGenerator : IIncrementalGenerator
 			var choices = value.GetMembers().OfType<IFieldSymbol>().Where(f => f.HasConstantValue).Select(f => f.Name).ToList();
 			if (optional)
 				choices.Insert(0, "");
+			// a row of a list is read by what picks one
+			if (property is not null && Discovery.IsFlags(value) && Discovery.SingleFlags(value).Count > 0)
+				return ($"reader.{(optional ? "OptionalFlags" : "Flags")}<{Discovery.Full(value)}>({name}, {current})", "CheckboxGroup", Discovery.SingleFlags(
+					value
+				));
 			var method = optional ? "OptionalChoice" : "Choice";
-			return ($"reader.{method}<{Discovery.Full(value)}>({name}, {current})", "Select", choices);
+			return ($"reader.{method}<{Discovery.Full(value)}>({name}, {current})", Radio(property) ? "Radio" : "Select", choices);
 		}
 
 		var inputKind = value.SpecialType switch

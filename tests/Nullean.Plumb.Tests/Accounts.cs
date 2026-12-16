@@ -2,6 +2,23 @@ using System.ComponentModel.DataAnnotations;
 
 namespace Nullean.Plumb.Tests;
 
+public enum Plan
+{
+	Free,
+	Team,
+	Business
+}
+
+[Flags]
+public enum Perk
+{
+	None = 0,
+	Email = 1,
+	Phone = 2,
+	Post = 4,
+	Everything = Email | Phone | Post
+}
+
 /// <summary>A type with an input of every kind an annotation picks.</summary>
 public sealed record Account
 {
@@ -32,6 +49,19 @@ public sealed record Account
 	// a slider cannot say "no value"
 	[UIHint("range"), Range(0, 10)]
 	public int? Unsure { get; init; }
+
+	[UIHint("radio")]
+	public Plan Plan { get; init; } = Plan.Team;
+
+	[UIHint("radio")]
+	public Plan? Fallback { get; init; }
+
+	public Perk Contact { get; init; } = Perk.Email;
+
+	public Perk? Extra { get; init; }
+
+	[AllowedValues("books", "music", "film")]
+	public string[] Interests { get; init; } = ["music"];
 }
 
 public sealed class AccountStore

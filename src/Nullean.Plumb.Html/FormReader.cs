@@ -119,6 +119,55 @@ public sealed class FormReader(IFormCollection form)
 	public TEnum? OptionalChoice<TEnum>(string name, TEnum? current) where TEnum : struct, Enum =>
 		!TryGet(name, out var values) ? current : values.ToString().Length == 0 ? null : Choice(name, current ?? default);
 
+	/// <summary>A <c>[Flags]</c> enum from a group of checkboxes: every box checked is a flag set.</summary>
+	public TEnum Flags<TEnum>(string name, TEnum current) where TEnum : struct, Enum => ReadFlags(name, current, out var value) ? value ?? default : current;
+
+	/// <summary>As <see cref="Flags{TEnum}"/>, null when no box is checked.</summary>
+	public TEnum? OptionalFlags<TEnum>(string name, TEnum? current) where TEnum : struct, Enum =>
+		ReadFlags(name, current ?? default, out var value) ? value : current;
+
+	// false when the group was not on the form or holds a name that is not a flag; the value is null when no box was checked
+	private bool ReadFlags<TEnum>(string name, TEnum current, out TEnum? value) where TEnum : struct, Enum
+	{
+		value = current;
+		if (!TryGet(name, out var values))
+			return false;
+		var names = values.Where(v => !string.IsNullOrEmpty(v)).Select(v => v!).Distinct().ToList();
+		if (names.Count == 0)
+		{
+			value = null;
+			return true;
+		}
+		// each name on its own, so that "Read, Write" or a number that happens to be a member is no more than one box can send
+		if (names.Any(n => n.Contains(',', StringComparison.Ordinal) || !Enum.TryParse<TEnum>(n, out var one) || !Enum.IsDefined(one)))
+		{
+			Invalid(name);
+			return false;
+		}
+		if (!Enum.TryParse<TEnum>(string.Join(',', names), out var all))
+		{
+			Invalid(name);
+			return false;
+		}
+		value = all;
+		return true;
+	}
+
+	/// <summary>The boxes checked in a group of choices, each of them one of <paramref name="allowed"/>; null when the form did not show the group.</summary>
+	public List<string>? Selection(string name, IReadOnlyList<string> allowed)
+	{
+		if (!TryGet(name, out var values))
+			return null;
+		var chosen = values.Where(v => !string.IsNullOrEmpty(v)).Select(v => v!).Distinct().ToList();
+		if (chosen.RemoveAll(v => !allowed.Contains(v)) > 0)
+			Invalid(name);
+		return chosen;
+	}
+
+	/// <summary>The flags of <paramref name="flags"/> that <paramref name="value"/> has, by name: what a group of checkboxes checks.</summary>
+	public static IReadOnlyList<string> Flagged<TEnum>(TEnum? value, params TEnum[] flags) where TEnum : struct, Enum =>
+		value is { } set ? [.. flags.Where(f => set.HasFlag(f)).Select(f => f.ToString())] : [];
+
 	/// <summary>A record inside the value.</summary>
 	public T Record<T>(string name, T? current, Func<T> empty, Func<FormReader, T, T> read) where T : class =>
 		Within(name + ".", name + ".", current ?? empty(), read);

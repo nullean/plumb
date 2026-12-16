@@ -8,14 +8,14 @@ internal sealed record Listing(string Path, IReadOnlyList<QueryParameter> Query,
 {
 	public const string Results = "plumb-results";
 
-	// a cursor is where a page starts and a list of values has no one input, so neither is searched by; the order, the page size
+	// a cursor is where a page starts, and a list of values with no choices to offer has no input to search by; the order, the page size
 	// and the total are how the results are shown and not what they are, so a search keeps them hidden
 	private static readonly string[] Shown = ["sort", "limit", "total"];
 
 	private IEnumerable<QueryParameter> Searched =>
 		Query.Where(
-			p => !p.Name.Equals("cursor", StringComparison.OrdinalIgnoreCase) && !Shown.Contains(p.Name, StringComparer.OrdinalIgnoreCase) && p.ValueType !=
-				typeof(string[])
+			p => !p.Name.Equals("cursor", StringComparison.OrdinalIgnoreCase) && !Shown.Contains(p.Name, StringComparer.OrdinalIgnoreCase) &&
+				(p.ValueType != typeof(string[]) || p.Options is not null)
 		);
 
 	public bool Searchable => Searched.Any();
@@ -54,6 +54,8 @@ internal sealed record Listing(string Path, IReadOnlyList<QueryParameter> Query,
 		var id = "search-" + Markup.Id(parameter.Name);
 		var value = Asked[parameter.Name].ToString();
 		var type = parameter.ValueType;
+		if (parameter.Multiple && parameter.Options is { } many)
+			return Boxes(parameter.Name, many);
 		var control = parameter.Options is { } options
 			? $"<select id=\"{id}\" name=\"{name}\"><option value=\"\"></option>" + string.Concat(
 				options.Select(
@@ -65,6 +67,19 @@ internal sealed record Listing(string Path, IReadOnlyList<QueryParameter> Query,
 				? $"<input type=\"checkbox\" id=\"{id}\" name=\"{name}\" value=\"true\"{(value.Contains("true", StringComparison.Ordinal) ? " checked" : "")}>"
 				: $"<input type=\"{Type(type)}\" id=\"{id}\" name=\"{name}\" value=\"{Markup.Encode(value)}\">";
 		return new HtmlString($"<label for=\"{id}\">{Markup.Encode(Markup.Humanize(parameter.Name))}</label>{control}");
+	}
+
+	// a group of boxes, and the ones that were asked for checked; a value may be several names joined by commas
+	private HtmlString Boxes(string name, IReadOnlyList<string> options)
+	{
+		var asked = Asked[name].SelectMany(v => (v ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)).ToList();
+		var boxes = string.Concat(
+			options.Select(
+				o => $"<label><input type=\"checkbox\" name=\"{Markup.Encode(name)}\" value=\"{Markup.Encode(o)}\"" +
+					$"{(asked.Contains(o, StringComparer.OrdinalIgnoreCase) ? " checked" : "")}> {Markup.Encode(o)}</label>"
+			)
+		);
+		return new HtmlString($"<fieldset class=\"choices\"><legend>{Markup.Encode(Markup.Humanize(name))}</legend>{boxes}</fieldset>");
 	}
 
 	private static string Type(Type type) =>

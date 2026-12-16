@@ -202,6 +202,62 @@ internal static class Discovery
 		}
 	}
 
+	/// <summary>An enum marked <c>[Flags]</c>, which takes several of its members at once.</summary>
+	public static bool IsFlags(ITypeSymbol type) => type.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == "System.FlagsAttribute");
+
+	/// <summary>
+	/// The members of a <c>[Flags]</c> enum that stand for one flag each: not the zero member, not a combination, and one name for a value two
+	/// names share.
+	/// </summary>
+	public static List<string> SingleFlags(ITypeSymbol type)
+	{
+		var seen = new HashSet<object>();
+		var names = new List<string>();
+		foreach (var field in type.GetMembers().OfType<IFieldSymbol>().Where(f => f.HasConstantValue))
+		{
+			var bits = field.ConstantValue is ulong whole ? whole : unchecked((ulong)System.Convert.ToInt64(field.ConstantValue));
+			if (bits != 0 && (bits & (bits - 1)) == 0 && seen.Add(bits))
+				names.Add(field.Name);
+		}
+		return names;
+	}
+
+	/// <summary>What <c>[AllowedValues("a", "b")]</c> on a property lists; null when it has none.</summary>
+	public static List<string>? AllowedValues(IPropertySymbol property)
+	{
+		var attribute = property.GetAttributes().FirstOrDefault(a => a.AttributeClass?.Name == "AllowedValuesAttribute");
+		if (attribute is null || attribute.ConstructorArguments.Length != 1)
+			return null;
+		var argument = attribute.ConstructorArguments[0];
+		var values = new List<string?>();
+		if (argument.Kind == TypedConstantKind.Array)
+			values.AddRange(argument.Values.Select(v => v.Value as string));
+		else
+			values.Add(argument.Value as string);
+		return values.Count > 0 && values.All(v => !string.IsNullOrEmpty(v)) ? [.. values.Select(v => v!).Distinct()] : null;
+	}
+
+	private static readonly HashSet<string> Lists =
+	[
+		"System.Collections.Generic.List<T>",
+		"System.Collections.Generic.IList<T>",
+		"System.Collections.Generic.IReadOnlyList<T>",
+		"System.Collections.Generic.ICollection<T>",
+		"System.Collections.Generic.IReadOnlyCollection<T>",
+		"System.Collections.Generic.IEnumerable<T>",
+		"System.Collections.Immutable.ImmutableArray<T>",
+		"System.Collections.Immutable.ImmutableList<T>"
+	];
+
+	/// <summary>An array or a list of strings.</summary>
+	public static bool IsStrings(ITypeSymbol type) => type switch
+	{
+		IArrayTypeSymbol { Rank: 1 } array => array.ElementType.SpecialType == SpecialType.System_String,
+		INamedTypeSymbol { TypeArguments.Length: 1 } named =>
+			named.TypeArguments[0].SpecialType == SpecialType.System_String && Lists.Contains(named.OriginalDefinition.ToDisplayString()),
+		_ => false
+	};
+
 	/// <summary>The properties of a query record a query string fills.</summary>
 	public static IEnumerable<IPropertySymbol> QueryProperties(INamedTypeSymbol query) =>
 		PublicProperties(query).Where(p => p.SetMethod is { DeclaredAccessibility: Accessibility.Public });

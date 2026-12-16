@@ -33,6 +33,7 @@ internal static class Styles
 		input[aria-invalid=true]:has(+ .field-error:not(:empty)), select[aria-invalid=true]:has(+ .field-error:not(:empty)),
 		textarea[aria-invalid=true]:has(+ .field-error:not(:empty)) { border-color: var(--plumb-bad); }
 		fieldset { border: 1px solid var(--plumb-line); border-radius: .5rem; margin: 1rem 0; padding: .5rem 1rem; }
+		.choices label { display: block; font-weight: normal; margin: 0; }
 		legend { font-weight: 600; padding: 0 .25rem; }
 		.row { border-bottom: 1px solid var(--plumb-line); margin-bottom: .75rem; padding-bottom: .75rem; }
 		button, .btn { display: inline-block; padding: .35rem .9rem; border: 1px solid var(--plumb-line); border-radius: .375rem;
