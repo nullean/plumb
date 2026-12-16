@@ -450,6 +450,19 @@ builder.Services.AddSingleton<IIdSource, RandomIdSource>();
 builder.Services.AddSingleton<INoteStore, InMemoryNoteStore>(); // takes an IIdSource
 ```
 
+Say it on the class instead, and `AddModules()` registers it that way. This is also how a service that keeps state is
+marked, which is what a scoped one loses with every request:
+
+```csharp
+[PlumbService(PlumbLifetime.Singleton)]   // Scoped (the default), Singleton, Transient, or External: yours to register
+public sealed class NoteService { private readonly List<Note> _notes = []; }
+```
+
+Two build warnings guard the default. `PLMB017`: an interface the walk reaches has no single implementation, so nothing is
+registered for it. `PLMB018`: a service registered as scoped keeps a collection in a field. Neither fires for a type your
+own `AddSingleton`, `AddScoped` or `AddTransient` call names, or one marked `[PlumbService]`, which is how the warning is
+answered either way.
+
 A singleton of yours that takes a scoped service would keep the first request's instance for good. In `Development` the
 host stops at start for that. Elsewhere Plumb checks when the host starts, and stops the app with the types named:
 
