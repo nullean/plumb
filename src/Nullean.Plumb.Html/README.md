@@ -203,7 +203,7 @@ in the page's composer.
 - Composers are for `.cshtml` pages; the default pages take Plumb's models.
 - A page takes one composer, not a chain of them.
 - A page whose `@inherits` does not match what its composer returns does not compile.
-- `PLMB010`: two composers for one model. `PLMB011`: a composer nothing calls.
+- `PLMB021`: two composers for one model. `PLMB011`: a composer nothing calls.
 
 ## Pages from a library
 

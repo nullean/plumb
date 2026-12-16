@@ -20,7 +20,7 @@ internal sealed class Composer(INamedTypeSymbol type, INamedTypeSymbol contract)
 internal sealed class Composers
 {
 	public static readonly DiagnosticDescriptor Ambiguous = new(
-		"PLMB010",
+		"PLMB021",
 		"Two composers for one model",
 		"'{0}' and '{1}' both compose {2}: keep one",
 		"Nullean.Plumb",

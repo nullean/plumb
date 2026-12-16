@@ -246,14 +246,14 @@ public class GeneratorTests
 	[Arguments(Show, "string")]
 	[Arguments("ILayoutComposer<string>", "string")]
 	[Arguments("ILayoutComposer<BlogEntryModule, string>", "string")]
-	public async Task Two_composers_for_one_model_are_PLMB010(string contract, string view)
+	public async Task Two_composers_for_one_model_are_PLMB021(string contract, string view)
 	{
 		var run = Host.Generate(
 			App + Composer("First", contract, view) + Composer("Second", contract, view),
 			["/app/BlogEntry/ShowPage.cshtml", "/app/BlogEntry/Layout.cshtml", "/app/Common/Layout.cshtml"]
 		);
 
-		run.Ids.Should().Equal("PLMB010");
+		run.Ids.Should().Equal("PLMB021");
 		await Task.CompletedTask;
 	}
 
