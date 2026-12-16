@@ -2,6 +2,7 @@ using Nullean.Plumb;
 
 namespace Club.Web;
 
+[Module("/members")]
 public sealed class MembersModule : Module<Member, int, MemberStore>
 {
 	protected override void Configure(ModuleBuilder<Member, int, MemberStore> f)
