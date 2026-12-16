@@ -21,7 +21,7 @@ using JsonOptions = Microsoft.AspNetCore.Http.Json.JsonOptions;
 
 namespace Nullean.Plumb;
 
-public static class ModuleMapping
+public static partial class ModuleMapping
 {
 	/// <summary>The group every module and slice is mapped in. The generated <c>MapModules()</c> calls this.</summary>
 	[EditorBrowsable(EditorBrowsableState.Never)]

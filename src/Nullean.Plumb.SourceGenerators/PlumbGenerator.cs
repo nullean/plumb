@@ -406,15 +406,16 @@ public sealed class PlumbGenerator : IIncrementalGenerator
 		source.AppendLine("\tinternal static class PlumbGeneratedServices");
 		source.AppendLine("\t{");
 		source.AppendLine(
-			"\t\t/// <summary>Registers every module's service (and what it needs) and the constraints of every entity and action input.</summary>"
+			"\t\t/// <summary>Registers every module's service (and what it needs) and the constraints of every entity and action input. <paramref name=\"only\"/> names the modules to expose, when not all of them.</summary>"
 		);
 		source.AppendLine(
-			"\t\tpublic static global::Nullean.Plumb.PlumbBuilder AddModules(this global::Microsoft.Extensions.DependencyInjection.IServiceCollection services)"
+			"\t\tpublic static global::Nullean.Plumb.PlumbBuilder AddModules(this global::Microsoft.Extensions.DependencyInjection.IServiceCollection services, global::System.Action<global::Nullean.Plumb.ModuleList>? only = null)"
 		);
 		source.AppendLine("\t\t{");
+		source.AppendLine("\t\t\tvar select = global::Nullean.Plumb.ModuleList.From(only);");
 		foreach (var line in services)
 			source.AppendLine("\t\t\t" + line);
-		source.AppendLine("\t\t\treturn global::Nullean.Plumb.PlumbBuilder.Create(services);");
+		source.AppendLine("\t\t\treturn global::Nullean.Plumb.PlumbBuilder.Create(services, select);");
 		source.AppendLine("\t\t}");
 		source.AppendLine("\t}");
 		source.AppendLine("}");
@@ -427,17 +428,22 @@ public sealed class PlumbGenerator : IIncrementalGenerator
 			"\t\tpublic static global::Microsoft.AspNetCore.Routing.RouteGroupBuilder MapModules(this global::Microsoft.AspNetCore.Routing.IEndpointRouteBuilder app, string prefix = \"\")"
 		);
 		source.AppendLine("\t\t{");
+		var known = modules.Select(m => $"typeof({Discovery.Full(m.Module)})").Concat(slices.Select(s => $"typeof({Discovery.Full(s)})"));
+		source.AppendLine($"\t\t\tvar chosen = global::Nullean.Plumb.ModuleMapping.Selection(app{string.Concat(known.Select(k => ", " + k))});");
 		source.AppendLine("\t\t\tvar all = global::Nullean.Plumb.ModuleMapping.MapModuleGroup(app, prefix);");
 		foreach (var module in modules)
 		{
 			var entity = Discovery.Full(module.Entity);
 			var id = Discovery.Full(module.Id);
+			source.AppendLine($"\t\t\tif (chosen(typeof({Discovery.Full(module.Module)})))");
 			source.AppendLine($"\t\t\tglobal::Nullean.Plumb.ModuleMapping.MapModule(all, new {Discovery.Full(module.Module)}(),");
 			source.AppendLine($"\t\t\t\tnew global::Nullean.Plumb.EntityShape<{entity}, {id}>(static x => x.Id, static (x, id) => x with {{ Id = id }},");
 			source.AppendLine($"\t\t\t\t\t{RouteKey(module.Id)}));");
 		}
 		foreach (var slice in slices)
-			source.AppendLine($"\t\t\t((global::Nullean.Plumb.IModule)new {Discovery.Full(slice)}()).AddRoutes(all);");
+			source.AppendLine(
+				$"\t\t\tif (chosen(typeof({Discovery.Full(slice)}))) ((global::Nullean.Plumb.IModule)new {Discovery.Full(slice)}()).AddRoutes(all);"
+			);
 		source.AppendLine("\t\t\treturn all;");
 		source.AppendLine("\t\t}");
 		source.AppendLine("\t}");
@@ -473,7 +479,8 @@ public sealed class PlumbGenerator : IIncrementalGenerator
 				parameter = SymbolDisplay.FormatLiteral(names[0], true);
 				break;
 			}
-			yield return "global::Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddSingleton(services, " +
+			yield return $"if (select.Includes(typeof({Discovery.Full(module.Module)}))) " +
+				"global::Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddSingleton(services, " +
 				$"new global::Nullean.Plumb.NavEntry(typeof({Discovery.Full(module.Module)}), {SymbolDisplay.FormatLiteral(title, true)}, {order}, " +
 				$"{(hidden ? "true" : "false")}, {parent}, {parameter}));";
 		}
