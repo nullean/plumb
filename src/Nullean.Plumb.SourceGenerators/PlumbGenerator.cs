@@ -27,7 +27,7 @@ public sealed class PlumbGenerator : IIncrementalGenerator
 		"The name of an action must be a string literal of lower-case words and dashes, so its typed route can be written"
 	);
 
-	public static readonly DiagnosticDescriptor MissingJson = Warning(
+	public static readonly DiagnosticDescriptor MissingJson = Error(
 		"PLMB005",
 		"Type missing from the JSON context",
 		"'{0}' is not in any [JsonSerializable] of this project: the routes of '{1}' cannot serialise it"
@@ -657,13 +657,19 @@ public sealed class PlumbGenerator : IIncrementalGenerator
 		);
 
 		var list = compilation.GetTypeByMetadataName("System.Collections.Generic.IReadOnlyList`1");
+		var missing = new List<(ITypeSymbol Type, string Module)>();
 		foreach (var module in modules)
 		{
 			foreach (var type in new ITypeSymbol?[] { module.Entity, list?.Construct(module.Entity) })
 			{
 				if (type is not null && !listed.Contains(Discovery.Full(type)))
-					spc.ReportDiagnostic(Diagnostic.Create(MissingJson, Where(contexts[0]), type.ToDisplayString(), module.Module.Name));
+					missing.Add((type, module.Module.Name));
 			}
 		}
+		// each report carries every type missing from the context, so one quick fix adds them all
+		var all = string.Join("|", missing.Select(m => m.Type.ToDisplayString()).Distinct());
+		var properties = System.Collections.Immutable.ImmutableDictionary<string, string?>.Empty.Add("types", all);
+		foreach (var (type, module) in missing)
+			spc.ReportDiagnostic(Diagnostic.Create(MissingJson, Where(contexts[0]), properties, type.ToDisplayString(), module));
 	}
 }

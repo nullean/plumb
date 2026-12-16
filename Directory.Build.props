@@ -63,7 +63,7 @@
   </ItemGroup>
 
   <!-- the generators live under src/ but run inside the compiler, and ship inside the packages -->
-  <PropertyGroup Condition="$(MSBuildProjectName.EndsWith('.SourceGenerators'))">
+  <PropertyGroup Condition="$(MSBuildProjectName.EndsWith('.SourceGenerators')) Or $(MSBuildProjectName.EndsWith('.CodeFixes'))">
     <IsAotCompatible>false</IsAotCompatible>
   </PropertyGroup>
 

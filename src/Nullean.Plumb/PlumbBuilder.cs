@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
+using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Authorization.Policy;
 using Microsoft.AspNetCore.Http.Json;
@@ -75,7 +76,22 @@ public sealed class PlumbBuilder
 		_ => new AuthorizationMiddlewareResultHandler()
 	};
 
-	/// <summary>Answers and reads <c>application/json</c>.</summary>
+	/// <summary>
+	/// Answers and reads <c>application/json</c>, with the types of the source-generated <paramref name="context"/>: the entity of each
+	/// module, <c>IReadOnlyList</c> of it, and the input of each action have to be in a <c>[JsonSerializable]</c> of it. The build says which
+	/// are not (<c>PLMB005</c>), and offers to add them.
+	/// </summary>
+	public PlumbBuilder AddJson(JsonSerializerContext context)
+	{
+		ArgumentNullException.ThrowIfNull(context);
+		_ = Services.Configure<JsonOptions>(o => o.SerializerOptions.TypeInfoResolverChain.Insert(0, context));
+		return AddJson();
+	}
+
+	/// <summary>
+	/// Answers and reads <c>application/json</c>, with whatever resolver the app has set on <c>ConfigureHttpJsonOptions</c>. Prefer
+	/// <see cref="AddJson(JsonSerializerContext)"/>, which names the context.
+	/// </summary>
 	public PlumbBuilder AddJson() => AddRepresentation<JsonRepresentation>();
 
 	public PlumbBuilder AddRepresentation<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TRepresentation>() where TRepresentation : class, IRepresentation

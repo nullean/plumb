@@ -656,7 +656,11 @@ public class GeneratorTests
 		var withJson = Host.Generate(Module(Thing) + json + "\npublic static class Startup { public static void Run(PlumbBuilder b) => b.AddJson(); }");
 
 		withoutJson.Ids.Should().BeEmpty();
-		withJson.Diagnostics.Should().ContainSingle(d => d.Id == "PLMB005").Which.GetMessage(null).Should().Contain("IReadOnlyList<Thing>");
+		var missing = withJson.Diagnostics.Should().ContainSingle(d => d.Id == "PLMB005").Which;
+		missing.GetMessage(null).Should().Contain("IReadOnlyList<Thing>");
+		// an error, which carries every missing type for the quick fix
+		missing.Severity.Should().Be(DiagnosticSeverity.Error);
+		missing.Properties["types"].Should().Be("System.Collections.Generic.IReadOnlyList<Thing>");
 		await Task.CompletedTask;
 	}
 

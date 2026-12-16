@@ -20,8 +20,7 @@ public sealed class NotesModule : Module<Note, Guid, NoteService>
 ```
 
 ```csharp
-builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.TypeInfoResolver = AppJson.Default);
-builder.Services.AddModules().AddJson();   // AddModules() and MapModules() are generated
+builder.Services.AddModules().AddJson(AppJson.Default);   // AddModules() and MapModules() are generated
 app.MapModules();
 ```
 

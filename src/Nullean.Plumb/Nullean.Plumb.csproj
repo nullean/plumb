@@ -10,10 +10,14 @@
     <PackageReference Include="Nullean.Entities" />
     <PackageReference Include="Nullean.Entities.Extensions.DependencyInjection" />
     <ProjectReference Include="../Nullean.Plumb.SourceGenerators/Nullean.Plumb.SourceGenerators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../Nullean.Plumb.CodeFixes/Nullean.Plumb.CodeFixes.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
   <!-- the generator ships inside this package, the way Nullean.Entities ships its own -->
   <Target Name="PackPlumbGenerator" BeforeTargets="_GetPackageFiles">
     <MSBuild Projects="../Nullean.Plumb.SourceGenerators/Nullean.Plumb.SourceGenerators.csproj" Targets="GetTargetPath" Properties="Configuration=$(Configuration)">
+      <Output TaskParameter="TargetOutputs" ItemName="PlumbGeneratorDll" />
+    </MSBuild>
+    <MSBuild Projects="../Nullean.Plumb.CodeFixes/Nullean.Plumb.CodeFixes.csproj" Targets="GetTargetPath" Properties="Configuration=$(Configuration)">
       <Output TaskParameter="TargetOutputs" ItemName="PlumbGeneratorDll" />
     </MSBuild>
     <ItemGroup>

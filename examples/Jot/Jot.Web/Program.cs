@@ -11,7 +11,6 @@ using Nullean.Plumb.Proxy;
 
 var builder = WebApplication.CreateSlimBuilder(args);
 
-builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.TypeInfoResolver = AppJson.Default);
 builder.Services.AddOpenApi();
 // the store holds its notes in memory, so there is one of it; everything else AddModules() registers
 // the store takes an id source, and what a singleton takes has to be a singleton too
@@ -19,7 +18,7 @@ builder.Services.AddSingleton<IIdSource, RandomIdSource>();
 builder.Services.AddSingleton<INoteStore, InMemoryNoteStore>();
 // the view and layout composers are found and registered by AddHtml()
 // every page's head loads what Vite built from frontend/src/main.ts
-var modules = builder.Services.AddModules().AddJson().AddHtml().EnhanceWithHtmx().AddAssets(a => a.Entry("src/main.ts"));
+var modules = builder.Services.AddModules().AddJson(AppJson.Default).AddHtml().EnhanceWithHtmx().AddAssets(a => a.Entry("src/main.ts"));
 // who may change a note: its owner, and only a signed-in user's note has one
 builder.Services.AddAuthorization(NoteOwner.Add);
 // signing in with GitHub, when an OAuth app is configured (GitHub:ClientId and GitHub:ClientSecret)

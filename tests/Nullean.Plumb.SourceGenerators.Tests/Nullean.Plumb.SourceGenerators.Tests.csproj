@@ -4,6 +4,8 @@
     <PackageReference Include="TUnit" />
     <PackageReference Include="AwesomeAssertions" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" />
+    <ProjectReference Include="../../src/Nullean.Plumb.CodeFixes/Nullean.Plumb.CodeFixes.csproj" />
     <!-- driven through CSharpGeneratorDriver, so referenced as libraries -->
     <ProjectReference Include="../../src/Nullean.Plumb.SourceGenerators/Nullean.Plumb.SourceGenerators.csproj" />
     <ProjectReference Include="../../src/Nullean.Plumb.Html.SourceGenerators/Nullean.Plumb.Html.SourceGenerators.csproj" />
