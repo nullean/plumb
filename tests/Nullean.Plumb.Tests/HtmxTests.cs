@@ -109,6 +109,9 @@ public class HtmxTests
 			.Should()
 			.Contain("hx-post=\"/orders/1\" hx-target=\"closest form\" hx-select=\"#plumb-form-orders-1\" hx-swap=\"outerHTML\"");
 		Tag(page, "value=\"remove:Lines:0\"").Should().Contain("hx-post=\"/orders/1\"");
+		// htmx keeps the focus through the swap only for an element that has an id
+		Tag(page, "value=\"add:Lines\"").Should().Contain("id=\"plumb-form-orders-1-add-lines\"");
+		Tag(page, "value=\"remove:Lines:0\"").Should().Contain("id=\"plumb-form-orders-1-remove-lines-0\"");
 	}
 
 	[Test]

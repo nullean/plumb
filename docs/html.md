@@ -118,7 +118,10 @@ Name the element a button is about, by its id, and it acts without leaving the p
 The button posts, is answered with the page it is on, and only that element is replaced. An element that is no longer on
 the page, such as the row of a deleted note, goes away. The buttons of a default show page do this with `main`.
 
-A refusal replaces nothing. Its messages show in `<div id="plumb-notices">`, as do the warnings of a change. Plumb writes
+A refusal replaces nothing. Its messages show in `<div id="plumb-notices">`, as do the warnings of a change. That element is
+an `aria-live="polite"` region, so a screen reader reads what lands in it, and a refusal is a focusable block with `autofocus`:
+htmx moves the focus to what it swaps in that has it. htmx keeps the focus on a button or input through a swap only if it has an
+`id`, which the buttons and inputs Plumb writes have. Plumb writes
 that element where a layout says `@this.PlumbNotices()`, and otherwise at the top of the page. A layout declared by the
 page itself (`IUsesLayout`) has to say it.
 
@@ -292,6 +295,26 @@ Any layout, nested or not, asks for the app's links with `@this.PlumbNav()` and 
   title to end with a link to the page itself when it is not the list. They are empty on a page no module answered.
 - Every link follows where the host mapped the module, the prefix of `MapModules("/app")` and the request's `PathBase`
   included. The nav is not filtered by what the user may do: a module behind `RequireAuthorization()` is still a link.
+
+## Error pages
+
+A browser (its `Accept` names `text/html`) that is answered `403`, `404` or `500` with no body at all gets a page in your
+layout: an address no route matches, a `Results.Forbid()`, an exception nobody handled. Anything that wrote a body, such as a
+module's problem details, and every client that does not ask for HTML are answered as before.
+
+`Common/ErrorPage.cshtml` replaces the default. Its model is an `ErrorModel` with the `Status`, a `Title` and a `Detail`.
+
+```html
+@inherits RazorSlice<ErrorModel>
+<main id="main">
+	<h1>@Model.Title</h1>
+	<p>@Model.Detail</p>
+</main>
+```
+
+An exception is logged and answered with the `500` page, which says nothing of it. In `Development` Plumb leaves the exception
+to the developer exception page. An app that handles exceptions itself (`UseExceptionHandler`) keeps doing so; Plumb only
+fills a `500` that came out empty. `MapSpa` answers every address it does not exclude with its own page, so only the excluded ones reach this.
 
 ## Your own models
 

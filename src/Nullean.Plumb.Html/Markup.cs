@@ -25,8 +25,12 @@ internal static class Markup
 	public static IHtmlContent Version(string? version) =>
 		new HtmlString(version is null ? "" : $"<input type=\"hidden\" name=\"_version\" value=\"{Encode(version)}\">");
 
-	public static IHtmlContent Submit(string text, string css, Attributes? own = null) =>
-		new HtmlString($"<button{Attributes.Write(own, ("class", css), ("type", "submit"))}>{Encode(text)}</button>");
+	public static IHtmlContent Submit(string text, string css, Attributes? own = null, string? id = null) =>
+		new HtmlString($"<button{Attributes.Write(own, ("id", id), ("class", css), ("type", "submit"))}>{Encode(text)}</button>");
+
+	// An id made from an address or a row's name. htmx keeps the focus through a swap only for an element that has an id, in what
+	// it replaced and in what replaces it, so a button that swaps its own region has one.
+	public static string Slug(string value) => string.Concat(value.Trim('/').Select(c => char.IsAsciiLetterOrDigit(c) ? char.ToLowerInvariant(c) : '-'));
 
 	// what htmx reads goes on the form, which is what posts; the rest on the button
 	public static IHtmlContent Button(
@@ -40,7 +44,7 @@ internal static class Markup
 	) =>
 		new HtmlContentBuilder()
 			.AppendHtml(OpenForm(csrf, action, "inline", own?.Where(htmx: true), htmx: region is null ? null : InPlace.Attributes(action, region, at)))
-			.AppendHtml(Submit(text, css, own?.Where(htmx: false)))
+			.AppendHtml(Submit(text, css, own?.Where(htmx: false), region is null ? null : $"plumb-button-{Slug(action)}"))
 			.AppendHtml("</form>");
 
 	public static IHtmlContent Messages(IEnumerable<string> messages) =>
@@ -56,12 +60,18 @@ internal static class Markup
 	// where messages go when htmx answers a button: always there, to be swapped out of band
 	public static IHtmlContent NoticeArea(IHtmlContent content, bool outOfBand) =>
 		new HtmlContentBuilder()
-			.AppendHtml(outOfBand ? "<div id=\"plumb-notices\" hx-swap-oob=\"true\">" : "<div id=\"plumb-notices\">")
+			.AppendHtml(
+				// a polite region, so a screen reader reads what is put in it
+				outOfBand ? "<div id=\"plumb-notices\" aria-live=\"polite\" hx-swap-oob=\"true\">" : "<div id=\"plumb-notices\" aria-live=\"polite\">"
+			)
 			.AppendHtml(content)
 			.AppendHtml("</div>");
 
 	public static IHtmlContent Refusals(IEnumerable<string> messages) =>
-		new HtmlString($"<div class=\"notices notices-error\" role=\"alert\">{string.Concat(messages.Select(m => $"<p>{Encode(m)}</p>"))}</div>");
+		// focusable and first to be focused, so a keyboard user lands on what was refused (htmx focuses what has autofocus in what it swaps in)
+		new HtmlString(
+			$"<div class=\"notices notices-error\" role=\"alert\" tabindex=\"-1\" autofocus>{string.Concat(messages.Select(m => $"<p>{Encode(m)}</p>"))}</div>"
+		);
 
 	public static IHtmlContent Notices(IReadOnlyList<string> messages) =>
 		new HtmlString(messages.Count == 0 ? "" : $"<div class=\"notices\" role=\"status\">{string.Concat(messages.Select(m => $"<p>{Encode(m)}</p>"))}</div>");
@@ -102,6 +112,7 @@ internal static class Markup
 	{
 		(string, string?)[] attributes =
 		[
+			("id", htmx is null ? null : $"{htmx.FormId}-{Slug(value)}"),
 			("class", "btn"),
 			("type", "submit"),
 			("name", FormReader.RowField),

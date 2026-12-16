@@ -79,6 +79,12 @@ public sealed class HtmlViews
 	/// <summary>Wraps a page in the app's layout; the generator points this at <c>Common/Layout.cshtml</c> when there is one.</summary>
 	public Func<Page, HttpContext, ValueTask<RazorSlice>>? Layout { get; set; }
 
+	/// <summary>
+	/// The page a browser gets for a 403, 404 or 500 that would have no body; the generator points this at <c>Common/ErrorPage.cshtml</c>
+	/// when there is one. Without it the page says the status in a few words.
+	/// </summary>
+	public Func<ErrorModel, HttpContext, ValueTask<PageView>>? ErrorPage { get; set; }
+
 	/// <summary>A module's own layout, instead of <see cref="Layout"/>: the generator adds one for <c>{Module}/Layout.cshtml</c>.</summary>
 	public void AddLayout(Type module, Func<Page, HttpContext, ValueTask<RazorSlice>> layout) => _layouts[module] = layout;
 
