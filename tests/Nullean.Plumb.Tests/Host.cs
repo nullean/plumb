@@ -40,6 +40,7 @@ namespace Nullean.Plumb.Tests;
 [JsonSerializable(typeof(IReadOnlyList<Book>))]
 [JsonSerializable(typeof(Reading))]
 [JsonSerializable(typeof(Memo))]
+[JsonSerializable(typeof(Parcel))]
 [JsonSerializable(typeof(Pebble))]
 [JsonSerializable(typeof(Rack))]
 [JsonSerializable(typeof(IReadOnlyList<Rack>))]
@@ -101,6 +102,8 @@ public sealed partial class Host(WebApplication app) : IAsyncDisposable
 
 	public MemoStore Memos => app.Services.GetRequiredService<MemoStore>();
 
+	public ParcelStore Parcels => app.Services.GetRequiredService<ParcelStore>();
+
 	public DiaryStore Diaries => app.Services.GetRequiredService<DiaryStore>();
 
 	public AssetStore Assets => app.Services.GetRequiredService<AssetStore>();
@@ -133,6 +136,7 @@ public sealed partial class Host(WebApplication app) : IAsyncDisposable
 		builder.Services.AddSingleton<PebbleStore>();
 		builder.Services.AddSingleton<RackStore>();
 		builder.Services.AddSingleton<MemoStore>();
+		builder.Services.AddSingleton<ParcelStore>();
 		builder.Services.AddSingleton<AssetStore>();
 		builder.Services.AddSingleton<CallerStore>();
 		builder.Services.AddSingleton<DiaryStore>();

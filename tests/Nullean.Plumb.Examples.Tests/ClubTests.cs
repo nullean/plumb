@@ -119,4 +119,34 @@ public class ClubTests
 		response.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
 		page.Should().Contain("The two passwords differ.").And.NotContain("correct horse").And.NotContain("wrong horse!");
 	}
+
+	[Test]
+	public async Task A_member_is_patched_with_what_changes_and_the_merged_member_is_checked()
+	{
+		await using var server = Start();
+		using var before = await server.Send(HttpMethod.Get, "/members/1");
+		var name = System.Text.Json.JsonDocument.Parse(await before.Content.ReadAsStringAsync()).RootElement.GetProperty("name").GetString();
+
+		async Task<HttpResponseMessage> Patch(string body)
+		{
+			using var request = new HttpRequestMessage(HttpMethod.Patch, "/members/1")
+			{
+				Content = new StringContent(body, System.Text.Encoding.UTF8, "application/merge-patch+json")
+			};
+			request.Headers.Accept.ParseAdd("application/json");
+			return await server.Client.SendAsync(request);
+		}
+
+		using var changed = await Patch("""{"bio":"Plays on Sundays."}""");
+		using var refused = await Patch("""{"experience":99}""");
+		using var cleared = await Patch("""{"bio":null}""");
+		using var nameless = await Patch("""{"name":null}""");
+		var member = System.Text.Json.JsonDocument.Parse(await changed.Content.ReadAsStringAsync()).RootElement;
+
+		(changed.StatusCode, member.GetProperty("bio").GetString(), member.GetProperty("name").GetString()).Should().Be(
+			(HttpStatusCode.OK, "Plays on Sundays.", name)
+		);
+		(refused.StatusCode, cleared.StatusCode, nameless.StatusCode).Should().Be((HttpStatusCode.BadRequest, HttpStatusCode.OK, HttpStatusCode.BadRequest));
+		(await refused.Content.ReadAsStringAsync()).Should().Contain("Experience is 0 to 10.");
+	}
 }

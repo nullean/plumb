@@ -16,6 +16,13 @@ public sealed class ModuleBuilder<T, TId, TService> where T : class where TId : 
 
 	public UpdateOperation<T, TId, TService> Update { get; } = new();
 
+	/// <summary>
+	/// <c>PATCH /{route}/{id}</c>: a change to part of the record, sent as a JSON Merge Patch (RFC 7396). The service is given a <see cref="Patch{T}"/>:
+	/// the stored record with the patch applied, and which members were sent. Versions, <c>When</c>, <c>Authorize</c> and the record's rules work as for
+	/// <see cref="Update"/>, whose <c>When</c> and <c>Authorize</c> apply to a patch as well. JSON only: forms have no PATCH. Needs Show.
+	/// </summary>
+	public PatchOperation<T, TId, TService> Patch { get; } = new();
+
 	public DeleteOperation<T, TId, TService> Delete { get; } = new();
 
 	internal Func<T, string>? VersionOf { get; private set; }

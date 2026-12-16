@@ -215,6 +215,15 @@ let runClub (binary: string) =
         let status, body = send HttpMethod.Get "/members?sort=-joined&limit=10&total=true" "text/html" None
         expect "the list has sortable headers and numbered pages" (status = HttpStatusCode.OK && body.Contains "aria-sort=\"descending\"" && body.Contains "aria-current=\"page\"" && body.Contains "200 in all")
 
+        let status, body =
+            send (HttpMethod "PATCH") "/members/1" "application/json"
+                (Some(new StringContent("""{"bio":"Plays on Sundays."}""", Encoding.UTF8, "application/merge-patch+json")))
+        expect "a merge patch changes one member and keeps the rest" (status = HttpStatusCode.OK && body.Contains "Plays on Sundays." && body.Contains "\"nickname\"")
+        let status, _ =
+            send (HttpMethod "PATCH") "/members/1" "application/json"
+                (Some(new StringContent("""{"name":null}""", Encoding.UTF8, "application/merge-patch+json")))
+        expect "a merge patch cannot clear what is required" (status = HttpStatusCode.BadRequest)
+
         let status, body = send HttpMethod.Get "/members/new" "text/html" None
         expect "the join form asks the server as it is filled in" (status = HttpStatusCode.OK && body.Contains "/members/_validate?field=Nickname")
     finally

@@ -70,6 +70,11 @@ public abstract class ModuleClient(HttpClient http, JsonSerializerOptions json)
 	[EditorBrowsable(EditorBrowsableState.Never)]
 	protected HttpContent Body<T>(T value) => System.Net.Http.Json.JsonContent.Create(value, Info<T>());
 
+	/// <summary>A JSON Merge Patch: the members to change, with null to clear one.</summary>
+	[EditorBrowsable(EditorBrowsableState.Never)]
+	protected static HttpContent MergePatch(System.Text.Json.Nodes.JsonObject changes) =>
+		new StringContent(changes.ToJsonString(), Encoding.UTF8, "application/merge-patch+json");
+
 	// a POST that is not JSON has to prove it is not another site's form, so one with nothing to say says nothing as JSON
 	[EditorBrowsable(EditorBrowsableState.Never)]
 	protected static HttpContent NoBody() => new StringContent("{}", Encoding.UTF8, "application/json");
