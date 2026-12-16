@@ -66,7 +66,7 @@ public abstract class Operation
 // what a list call is given once the query is read, and what it returns
 internal delegate (object? Query, IReadOnlyList<Violation> Violations) ReadQuery(HttpContext context);
 
-public sealed class ListOperation<T, TService> : Operation where T : class where TService : class
+public sealed partial class ListOperation<T, TService> : Operation where T : class where TService : class
 {
 	internal Func<TService, object?, RequestContext, ValueTask<Paged<T>>>? Call;
 	internal Func<TService, object?, RequestContext, IAsyncEnumerable<T>>? Stream;
@@ -164,7 +164,7 @@ public sealed class ListOperation<T, TService> : Operation where T : class where
 }
 
 /// <summary>A list that reads a <typeparamref name="TQuery"/> from the query string.</summary>
-public sealed class ListQueryOperation<T, TQuery, TService> where T : class where TQuery : class where TService : class
+public sealed partial class ListQueryOperation<T, TQuery, TService> where T : class where TQuery : class where TService : class
 {
 	private readonly ListOperation<T, TService> _list;
 
@@ -199,7 +199,7 @@ public sealed class ListQueryOperation<T, TQuery, TService> where T : class wher
 		_list.Streams((s, q, request) => call(s, (TQuery)q!, request, request.Cancellation));
 }
 
-public sealed class ShowOperation<T, TId, TService> : Operation where T : class where TService : class
+public sealed partial class ShowOperation<T, TId, TService> : Operation where T : class where TService : class
 {
 	internal Func<TService, TId, RequestContext, ValueTask<T?>>? Call;
 	internal override bool HasCall => Call is not null;
@@ -242,7 +242,7 @@ public sealed class ShowOperation<T, TId, TService> : Operation where T : class 
 	}
 }
 
-public sealed class CreateOperation<T, TService> : Operation where T : class where TService : class
+public sealed partial class CreateOperation<T, TService> : Operation where T : class where TService : class
 {
 	/// <summary>
 	/// A request that carries an <c>Idempotency-Key</c> runs once: the same key again is answered as the first time. Needs an
@@ -279,7 +279,7 @@ public sealed class CreateOperation<T, TService> : Operation where T : class whe
 	}
 }
 
-public sealed class UpdateOperation<T, TId, TService> : Operation where T : class where TService : class
+public sealed partial class UpdateOperation<T, TId, TService> : Operation where T : class where TService : class
 {
 	internal Func<TService, TId, T, RequestContext, ValueTask<object?>>? Call;
 	internal override bool HasCall => Call is not null;
@@ -327,7 +327,7 @@ public sealed class UpdateOperation<T, TId, TService> : Operation where T : clas
 	}
 }
 
-public sealed class DeleteOperation<T, TId, TService> : Operation where T : class where TService : class
+public sealed partial class DeleteOperation<T, TId, TService> : Operation where T : class where TService : class
 {
 	internal Func<TService, TId, RequestContext, ValueTask<object?>>? Call;
 	internal override bool HasCall => Call is not null;
@@ -385,7 +385,7 @@ public abstract class ActionOperation<TId, TService>(string name) : Operation wh
 	internal override bool HasCall => true;
 }
 
-public sealed class ItemAction<T, TId, TService>(string name) : ActionOperation<TId, TService>(name) where T : class where TService : class
+public sealed partial class ItemAction<T, TId, TService>(string name) : ActionOperation<TId, TService>(name) where T : class where TService : class
 {
 	/// <summary>
 	/// A request that carries an <c>Idempotency-Key</c> runs once: the same key again is answered as the first time. Needs an
@@ -453,7 +453,7 @@ public sealed class ItemAction<T, TId, TService>(string name) : ActionOperation<
 	}
 }
 
-public sealed class InputAction<T, TInput, TId, TService>(string name) : ActionOperation<TId, TService>(
+public sealed partial class InputAction<T, TInput, TId, TService>(string name) : ActionOperation<TId, TService>(
 	name
 ), IInputAction<TId, TService> where T : class where TInput : class where TService : class
 {
@@ -539,7 +539,7 @@ internal interface IInputRunner<TId, TService> where TService : class
 	Task RunAsync<TInput>(Func<TService, TId, TInput, RequestContext, ValueTask<object?>> call) where TInput : class;
 }
 
-public sealed class CollectionAction<TId, TService>(string name) : ActionOperation<TId, TService>(name) where TService : class
+public sealed partial class CollectionAction<TId, TService>(string name) : ActionOperation<TId, TService>(name) where TService : class
 {
 	/// <summary>
 	/// A request that carries an <c>Idempotency-Key</c> runs once: the same key again is answered as the first time. Needs an

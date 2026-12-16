@@ -294,10 +294,30 @@ internal static class Discovery
 				.OfType<INamedTypeSymbol>()
 		];
 
+	// the call that gives an operation its body, when the chain from this access reaches one: f.Show.Authorize(..).Use(..)
+	private static SyntaxNode? ChainUses(MemberAccessExpressionSyntax access)
+	{
+		SyntaxNode node = access;
+		while (node.Parent is MemberAccessExpressionSyntax next && next.Expression == node)
+		{
+			if (next.Parent is InvocationExpressionSyntax call && next.Name.Identifier.Text.StartsWith("Use", System.StringComparison.Ordinal))
+				return call;
+			node = next.Parent is InvocationExpressionSyntax inv ? inv : next;
+		}
+		return null;
+	}
+
 	// what Configure declares, read from its syntax: the operations it mentions and the actions it names
-	public static (List<Act> Actions, HashSet<string> Declared) Declarations(Compilation compilation, ModuleInfo module, System.Action<Location>? badName)
+	public static (List<Act> Actions, HashSet<string> Declared) Declarations(
+		Compilation compilation,
+		ModuleInfo module,
+		System.Action<Location>? badName,
+		System.Action<Location, string>? duplicate = null
+	)
 	{
 		var actions = new List<Act>();
+		var seen = new HashSet<string>();
+		var bodies = new HashSet<string>();
 		var declared = new HashSet<string>();
 		var configure = module.Module.GetMembers("Configure").OfType<IMethodSymbol>().SelectMany(m => m.DeclaringSyntaxReferences);
 		foreach (var reference in configure)
@@ -310,6 +330,13 @@ internal static class Discovery
 				var member = access.Name.Identifier.Text;
 				if (member is "Update" or "Show" or "Events")
 					declared.Add(member);
+				// an operation given a body twice: the second silently replaces or is ignored
+				if (
+					duplicate is not null &&
+					member is "List" or "Show" or "Create" or "Update" or "Patch" or "Delete" or "Events" && access.Expression.ToString() == parameter &&
+					ChainUses(access) is { } use && !bodies.Add(member)
+				)
+					duplicate(use.GetLocation(), member);
 				// Upload and Download are common names: only the builder's own count
 				if (
 					member is not ("Action" or "CollectionAction" or "Upload" or "Download") || access.Parent is not InvocationExpressionSyntax invocation ||
@@ -327,6 +354,10 @@ internal static class Discovery
 					badName?.Invoke(invocation.GetLocation());
 					continue;
 				}
+				// item actions and uploads share POST /{id}/{name}; collection actions and downloads have routes of their own
+				var kind = member == "CollectionAction" ? "collection" : member == "Download" ? "download" : "item";
+				if (duplicate is not null && !seen.Add(kind + ":" + name))
+					duplicate(invocation.GetLocation(), name);
 				var input = access.Name is GenericNameSyntax generic ? model.GetTypeInfo(generic.TypeArgumentList.Arguments[0]).Type : null;
 				actions.Add(new Act(name, member == "CollectionAction", input));
 			}
