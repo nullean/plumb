@@ -19,7 +19,9 @@ public enum InputKind
 	Group,
 	List,
 	Password,
-	Range
+	Range,
+	Radio,
+	CheckboxGroup
 }
 
 /// <summary>One property a form can edit. The generator describes each from the property and its DataAnnotations.</summary>
@@ -30,6 +32,9 @@ public sealed record FieldInfo<T>(string Name, string Label, InputKind Kind, boo
 
 	/// <summary>What a browser checks before it posts.</summary>
 	public FieldRules? Rules { get; init; }
+
+	/// <summary>The options a <see cref="InputKind.CheckboxGroup"/> has checked.</summary>
+	public Func<T, IReadOnlyList<string>>? Chosen { get; init; }
 }
 
 /// <summary>What an input asks of the browser, from the property's DataAnnotations. The server checks what is posted all the same.</summary>

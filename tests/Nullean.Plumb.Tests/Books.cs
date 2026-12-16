@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.CompilerServices;
 using Nullean.Entities;
 
@@ -14,6 +15,15 @@ public sealed record Reading
 	public int Id { get; init; }
 }
 
+[Flags]
+public enum Access
+{
+	None = 0,
+	Read = 1,
+	Write = 2,
+	Admin = 4
+}
+
 public enum Shelf
 {
 	Front,
@@ -28,6 +38,11 @@ public sealed partial record BookQuery
 	public string? Cursor { get; init; }
 	public Colour? Colour { get; init; }
 	public string[] Tag { get; init; } = [];
+
+	[AllowedValues("fiction", "poetry")]
+	public string[] Genre { get; init; } = [];
+
+	public Access Access { get; init; }
 
 	/// <summary>An enum nothing but the query names, so the app's JSON context does not know it.</summary>
 	public Shelf Shelf { get; init; }

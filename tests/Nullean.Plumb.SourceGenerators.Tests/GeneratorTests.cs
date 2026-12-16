@@ -603,4 +603,89 @@ public class GeneratorTests
 		run.Ids.Should().Contain("PLMB003");
 		run.Errors.Should().BeEmpty();
 	}
+
+	private const string Choices =
+		"public enum Plan { Free, Team }\n[System.Flags] public enum Perk { None = 0, Email = 1, Phone = 2, Both = 3, Post = 4, Mail = 4 }\n";
+
+	[Test]
+	public async Task A_radio_hint_on_an_enum_describes_a_radio_group_read_as_a_choice_that_compiles()
+	{
+		var run = Host.Generate(
+			Module(
+				Choices +
+					"public sealed record Thing { public int Id { get; init; } [System.ComponentModel.DataAnnotations.UIHint(\"radio\")] public Plan Plan { get; init; } }"
+			)
+		);
+
+		run.Ids.Should().BeEmpty();
+		run.Errors.Should().BeEmpty();
+		run.Generated.Should().Contain("InputKind.Radio, false").And.Contain("reader.Choice<global::Plan>(\"Plan\", current.Plan)");
+		await Task.CompletedTask;
+	}
+
+	[Test]
+	public async Task A_flags_enum_is_a_group_of_its_single_flags_read_as_flags_that_compiles()
+	{
+		var run = Host.Generate(
+			Module(Choices + "public sealed record Thing { public int Id { get; init; } public Perk Perk { get; init; } public Perk? Extra { get; init; } }")
+		);
+
+		run.Ids.Should().BeEmpty();
+		run.Errors.Should().BeEmpty();
+		run.Generated.Should().Contain("InputKind.CheckboxGroup").And.Contain("reader.Flags<global::Perk>(\"Perk\", current.Perk)");
+		run.Generated.Should().Contain("reader.OptionalFlags<global::Perk>(\"Extra\", current.Extra)");
+		// neither the zero member nor a combination, and one of the two names of a value
+		run.Generated.Should().Contain("Flagged<global::Perk>(x.Perk, global::Perk.Email, global::Perk.Phone, global::Perk.Post)");
+		await Task.CompletedTask;
+	}
+
+	[Test]
+	public async Task A_list_of_strings_with_allowed_values_is_a_group_and_without_them_stays_rows()
+	{
+		var run = Host.Generate(
+			Module(
+				"public sealed record Thing { public int Id { get; init; } " +
+					"[System.ComponentModel.DataAnnotations.AllowedValues(\"a\", \"b\")] public List<string> Picked { get; init; } = []; " +
+					"public string[] Free { get; init; } = []; }"
+			)
+		);
+
+		run.Ids.Should().BeEmpty();
+		run.Errors.Should().BeEmpty();
+		run.Generated.Should().Contain("reader.Selection(\"Picked\", new string[] { \"a\", \"b\" })").And.Contain("reader.Rows<string>(\"Free\"");
+		await Task.CompletedTask;
+	}
+
+	[Test]
+	public async Task A_radio_hint_on_anything_but_an_enum_is_PLMB014_and_the_input_its_type_gets()
+	{
+		var run = Host.Generate(
+			Module(
+				"public sealed record Thing { public int Id { get; init; } [System.ComponentModel.DataAnnotations.UIHint(\"radio\")] public string Name { get; init; } = \"\"; }"
+			)
+		);
+
+		run.Ids.Should().Equal("PLMB014");
+		run.Errors.Should().BeEmpty();
+		run.Generated.Should().Contain("InputKind.Text").And.NotContain("InputKind.Radio");
+		await Task.CompletedTask;
+	}
+
+	[Test]
+	public async Task A_query_with_flags_and_allowed_values_describes_boxes_that_compile()
+	{
+		var run = Host.Generate(
+			Module(
+				Choices + "public sealed record Thing { public int Id { get; init; } }\n" +
+					"public sealed record Search { public Perk Perk { get; init; } [System.ComponentModel.DataAnnotations.AllowedValues(\"a\", \"b\")] public string[] Tag { get; init; } = []; }",
+				"f.List.Query<Search>();"
+			)
+		);
+
+		run.Ids.Should().BeEmpty();
+		run.Errors.Should().BeEmpty();
+		run.Generated.Should().Contain("QueryParameter.Flags<global::Perk>(\"Perk\", \"Email\", \"Phone\", \"Post\")");
+		run.Generated.Should().Contain("QueryParameter.Many(\"Tag\", \"a\", \"b\")").And.Contain("reader.Flags<global::Perk>(\"Perk\", current.Perk)");
+		await Task.CompletedTask;
+	}
 }

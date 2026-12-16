@@ -127,7 +127,8 @@ Without htmx the button posts and follows the redirect as before.
 ### Search and paging
 
 The default list page of a module with `List.Query<T>()` gets a search form, one input per property of the query record.
-A property called `Cursor` and a list of values get none. Typing replaces the results and updates the address, and a search
+A property called `Cursor` gets none, and neither does a list of values that has no `[AllowedValues]`. A `[Flags]` enum
+and a list with `[AllowedValues]` get a group of checkboxes (see [Which input a property gets](#which-input-a-property-gets)). Typing replaces the results and updates the address, and a search
 the rules refuse changes nothing and says why.
 
 A paged list ends in a **Load more** row, which is replaced by the next page's rows. To fetch it as soon as it scrolls into
@@ -352,6 +353,9 @@ The type picks the input: a number, a checkbox, a select for an enum, and the br
 | `[DataType(DataType.Password)]` on a string | `password` |
 | `[DataType(DataType.Date)]` on a `DateTime` | `date`: the day changes, the time stays |
 | `[UIHint("range")]` with `[Range(min, max)]` on a number | `range`, a slider |
+| `[UIHint("radio")]` on an enum | one radio per member |
+| a `[Flags]` enum | one checkbox per flag |
+| `[AllowedValues("a", "b")]` on a list or array of strings | one checkbox per value |
 
 ```csharp
 [DataType(DataType.Password), MinLength(12)]
@@ -370,6 +374,24 @@ list. Left blank on an edit it keeps the stored value, and it is `required` only
 That has a consequence. The service is then handed the stored value, which it cannot tell from a new one, so hashing it
 again would break it. For credentials, give the change an action with a record of its own, such as
 `f.Action<SetPassword>("set-password")`. The JSON side serializes the property like any other.
+
+A radio group and a checkbox group are a `<fieldset>` with a `<legend>` and a `<label>` around each input, so they work
+with a screen reader and without JavaScript. A nullable enum gets a radio for `(none)`. A checkbox group sends a hidden
+empty value first, so that no box checked means none chosen and not "the form did not show it". A post is refused with
+`That is not a valid value.` when it names a member, flag or value the property does not have, and the form comes back
+with the other choices as they were checked.
+
+- A `[Flags]` enum gets a box for each member with one bit set. The zero member and members that combine others are left
+  off, and two names for one value show the first. Posting `Read` and `Write` sets both. The page that shows the value
+  says `Read, Write`.
+- A list or array of strings becomes a group only when it has `[AllowedValues]`. Without it, it stays a row of text per
+  item. The choices are the attribute's, and the form refuses a value that is not one of them. Nothing else checks
+  them, and a `Validator` that runs over every property compares the whole list with the values and refuses it, so keep
+  such a type out of one.
+- `[UIHint("radio")]` on anything but an enum is warning `PLMB014`, and the property gets the input its type gets.
+  On a `[Flags]` enum the hint is not needed: it is boxes already.
+- The search form takes the same two on a query record: `string[] Genre` with `[AllowedValues]`, and a `[Flags]` enum
+  (read from `?Access=Read&Access=Write` or `?Access=Read,Write`).
 
 A slider always has a value, so a nullable number, or one with no `[Range]`, stays a number input (`PLMB013`). It shows
 no number beside it, which would take script:

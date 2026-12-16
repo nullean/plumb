@@ -192,6 +192,36 @@ public sealed class QueryReader(IQueryCollection query)
 			: null;
 	}
 
+	/// <summary>A <c>[Flags]</c> enum from a repeated key, <c>?access=Read&amp;access=Write</c>, or from names joined by commas.</summary>
+	public TEnum Flags<TEnum>(string name, TEnum current) where TEnum : struct, Enum => ReadFlags(name, current, out var value) ? value ?? default : current;
+
+	public TEnum? OptionalFlags<TEnum>(string name, TEnum? current) where TEnum : struct, Enum =>
+		ReadFlags(name, current ?? default, out var value) ? value : current;
+
+	// false when the key is absent or names something that is not a flag; the value is null when it is there with nothing in it
+	private bool ReadFlags<TEnum>(string name, TEnum current, out TEnum? value) where TEnum : struct, Enum
+	{
+		value = current;
+		if (!query.TryGetValue(name, out var values))
+			return false;
+		var names = values.SelectMany(v => (v ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)).Distinct().ToList();
+		if (names.Count == 0)
+		{
+			value = null;
+			return true;
+		}
+		if (
+			names.Any(n => !Enum.TryParse<TEnum>(n, ignoreCase: true, out var one) || !Enum.IsDefined(one)) ||
+			!Enum.TryParse<TEnum>(string.Join(',', names), ignoreCase: true, out var all)
+		)
+		{
+			Invalid(name);
+			return false;
+		}
+		value = all;
+		return true;
+	}
+
 	/// <summary>A repeated key: <c>?tag=a&amp;tag=b</c>. Null when there is none.</summary>
 	public IReadOnlyList<string>? Texts(string name) =>
 		query.TryGetValue(name, out var values) ? [.. values.Where(v => !string.IsNullOrEmpty(v)).Select(v => v!)] : null;
@@ -228,8 +258,11 @@ public sealed class QueryParameter
 	/// <summary>The type it is read as, for a page that builds a search form.</summary>
 	public Type ValueType => Parameter.ParameterType;
 
-	/// <summary>The names an enum takes; null for anything else.</summary>
+	/// <summary>The names an enum takes, or the values a list may hold; null for anything else.</summary>
 	public IReadOnlyList<string>? Options { get; private init; }
+
+	/// <summary>It takes several of its <see cref="Options"/> at once: a list, or a <c>[Flags]</c> enum.</summary>
+	public bool Multiple { get; private init; }
 
 	internal Action<DescribedTypes>? Register { get; private init; }
 
@@ -239,6 +272,13 @@ public sealed class QueryParameter
 
 	public static QueryParameter Choice<TEnum>(string name) where TEnum : struct, Enum =>
 		new(name, Shape<TEnum>.Parameter) { Register = static types => types.Choice<TEnum>(), Options = Enum.GetNames<TEnum>() };
+
+	/// <summary>A list of strings that may hold any of <paramref name="options"/>.</summary>
+	public static QueryParameter Many(string name, params string[] options) => new(name, Shape<string[]>.Parameter) { Options = options, Multiple = true };
+
+	/// <summary>A <c>[Flags]</c> enum, whose <paramref name="flags"/> are the names that stand for one flag each.</summary>
+	public static QueryParameter Flags<TEnum>(string name, params string[] flags) where TEnum : struct, Enum =>
+		new(name, Shape<TEnum>.Parameter) { Register = static types => types.Choice<TEnum>(), Options = flags, Multiple = true };
 
 	// ApiExplorer describes a parameter by the one that would have bound it
 	private static class Shape<TValue>

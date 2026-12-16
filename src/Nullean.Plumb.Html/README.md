@@ -173,9 +173,10 @@ A rejected post comes back as the form with a 422, each message beside its field
 Every post that is not JSON needs the antiforgery token, which `BeginForm` and `Model.Button(url, text)` write. The one
 exception has no body and no `Content-Type`, and either `Sec-Fetch-Site: same-origin` or neither that header nor
 `Origin`: a script on the app's own page, or a client that is not a browser.
-A field the form did not send keeps the stored value on an edit. Forms edit strings, numbers, booleans, enums, dates
-and times, records made of those, and lists and arrays of either. Anything else is left off the form with warning
-`PLMB003`, as is a record inside itself. `[Constraints]` on a nested record puts its errors beside the field, under the
+A field the form did not send keeps the stored value on an edit. Forms edit strings, numbers, booleans, enums (radios
+with `[UIHint("radio")]`, checkboxes for a `[Flags]` one), dates and times, records made of those, and lists and arrays
+of either, where a list of strings with `[AllowedValues]` is a group of checkboxes. Anything else is left off the form
+with warning `PLMB003`, as is a record inside itself. `[Constraints]` on a nested record puts its errors beside the field, under the
 same path the API reports (`Lines[0].Sku`).
 
 ## Nested records and lists

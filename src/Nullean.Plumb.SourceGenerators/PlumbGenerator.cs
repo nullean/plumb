@@ -280,6 +280,8 @@ public sealed class PlumbGenerator : IIncrementalGenerator
 		const string create = "global::Nullean.Plumb.QueryParameter.";
 		var name = $"\"{property.Name}\"";
 		var value = property.Type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } n ? n.TypeArguments[0] : property.Type;
+		if (value.TypeKind == TypeKind.Enum && Discovery.IsFlags(value) && Discovery.SingleFlags(value) is { Count: > 0 } flags)
+			return $"{create}Flags<{Discovery.Full(value)}>({name}, {string.Join(", ", flags.Select(f => $"\"{f}\""))})";
 		if (value.TypeKind == TypeKind.Enum)
 			return $"{create}Choice<{Discovery.Full(value)}>({name})";
 		if (SortField(value) is { } field)
@@ -287,6 +289,8 @@ public sealed class PlumbGenerator : IIncrementalGenerator
 		if (value.SpecialType == SpecialType.System_String)
 			return $"{create}Of<string>({name})";
 		// a repeated key: the only other thing that reads is a list of strings
+		if (Discovery.IsStrings(value) && Discovery.AllowedValues(property) is { } allowed)
+			return $"{create}Many({name}, {string.Join(", ", allowed.Select(a => Microsoft.CodeAnalysis.CSharp.SymbolDisplay.FormatLiteral(a, quote: true)))})";
 		if (value is IArrayTypeSymbol or INamedTypeSymbol { TypeArguments.Length: 1, Name: "IReadOnlyList" or "List" or "IList" or "IEnumerable" })
 			return $"{create}Of<string[]>({name})";
 		var known =
@@ -330,6 +334,8 @@ public sealed class PlumbGenerator : IIncrementalGenerator
 			return optional ? null : $"reader.Flag({name}, {current})";
 		if (SortField(value) is { } sortField)
 			return $"reader.Order<{Discovery.Full(sortField)}>({name}, {current})";
+		if (value.TypeKind == TypeKind.Enum && Discovery.IsFlags(value) && Discovery.SingleFlags(value).Count > 0)
+			return $"reader.{(optional ? "OptionalFlags" : "Flags")}<{Discovery.Full(value)}>({name}, {current})";
 		if (value.TypeKind == TypeKind.Enum)
 			return $"reader.{(optional ? "OptionalChoice" : "Choice")}<{Discovery.Full(value)}>({name}, {current})";
 		var parsable = value.AllInterfaces.Any(i => i.Name == "IParsable" && i.ContainingNamespace.ToDisplayString() == "System");
