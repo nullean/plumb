@@ -1,5 +1,8 @@
 using System.ComponentModel;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Nullean.Plumb.Html;
 
@@ -13,6 +16,8 @@ public static class HtmlRegistration
 		configure(views);
 		_ = builder.Services.AddAntiforgery();
 		_ = builder.Services.AddSingleton(views);
+		// the default stylesheet is a file of its own, answered ahead of the app's pipeline so that nothing has to map it
+		builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IStartupFilter, StylesFilter>());
 		return builder.AddRepresentation<HtmlRepresentation>();
 	}
 
@@ -37,4 +42,14 @@ public static class HtmlRegistration
 		_ = builder.Services.AddSingleton<NoDefaultStyles>();
 		return builder;
 	}
+}
+
+internal sealed class StylesFilter : IStartupFilter
+{
+	public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) =>
+		app =>
+		{
+			_ = app.Use(Styles.Serve);
+			next(app);
+		};
 }

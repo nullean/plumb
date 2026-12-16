@@ -171,7 +171,7 @@ rest on the button. Values are encoded.
 
 ## Default styles
 
-An app with no styles of its own still looks reasonable: the pages carry a small stylesheet, light and dark. It is written
+An app with no styles of its own still looks reasonable: the pages link a small stylesheet, light and dark. It is linked
 only when the app has no `Common/Layout.cshtml` and no `IHeadContent` puts a stylesheet or a `<style>` in the head.
 
 A layout of your own can ask for it with `@this.PlumbStyles()` in its `<head>`. All its rules are in `@layer plumb`, so any
@@ -183,7 +183,28 @@ To have none:
 builder.Services.AddModules().AddHtml().WithoutDefaultStyles();
 ```
 
-It is an inline `<style>`, so a content security policy without `'unsafe-inline'` for styles blocks it.
+## Content security policy
+
+The default styles are a `<link rel="stylesheet">` to a file Plumb serves itself, at `/_plumb/styles.<hash>.css`, so a policy
+of `style-src 'self'` allows them. The name carries a hash of the sheet and the answer says `Cache-Control: public,
+max-age=31536000, immutable`: a browser fetches it once, and a new version of Plumb is a new address. `AddHtml()` answers
+it before the rest of the pipeline, so nothing has to map it, and it works under a path base. It is a cheap alternative
+to a nonce, which would need your policy and Plumb to agree on a value for every response.
+
+Nothing else Plumb writes is inline. It writes no `<script>`, no `style=""` and no event attribute such as `onclick`.
+The `hx-` attributes are plain data: `hx-headers` is JSON and `hx-trigger` has no filter expression, so htmx needs
+no `eval` (`hx-on`, `js:` values and trigger filters are what do). A policy that holds for a page of Plumb's:
+
+```text
+Content-Security-Policy: default-src 'self'
+```
+
+Two things outside Plumb's own markup can still be inline:
+
+- htmx adds a `<style>` of its own for `htmx-indicator`. Under this policy the browser refuses it, so an element
+  with the `htmx-indicator` class stays visible. Set `includeIndicatorStyles` to `false` in `htmx-config` to stop the error.
+- `Nullean.Plumb.Assets` writes an inline `<script>` that reloads the page, but only while the app serves a frontend
+  build from disk and not from the assembly. A published app does not.
 
 ## Layouts
 

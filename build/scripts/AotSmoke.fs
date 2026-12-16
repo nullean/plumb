@@ -196,7 +196,11 @@ let runClub (binary: string) =
 
         let status, body = ready 100
         expect "the list has a search form with every choice, and the default styles"
-            (status = HttpStatusCode.OK && body.Contains "class=\"search\"" && body.Contains "name=\"Suspended\"" && body.Contains "@layer plumb")
+            (status = HttpStatusCode.OK && body.Contains "class=\"search\"" && body.Contains "name=\"Suspended\"" && body.Contains "rel=\"stylesheet\" href=\"/_plumb/styles.")
+
+        let sheet = (System.Text.RegularExpressions.Regex.Match(body, "href=\"(/_plumb/styles\\.[0-9a-f]+\\.css)\"")).Groups.[1].Value
+        let status, css = send HttpMethod.Get sheet "text/css" None
+        expect "the default styles are a file of their own" (status = HttpStatusCode.OK && css.StartsWith "@layer plumb")
 
         let status, body =
             send HttpMethod.Post "/members/_validate" "application/json"
