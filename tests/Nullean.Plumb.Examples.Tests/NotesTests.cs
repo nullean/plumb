@@ -32,6 +32,20 @@ public class NotesTests
 	}
 
 	[Test]
+	public async Task An_unknown_address_is_the_apps_error_page_for_a_browser_and_empty_for_a_client()
+	{
+		await using var server = Start();
+
+		using var browser = await server.Send(HttpMethod.Get, "/nosuch", "text/html");
+		using var client = await server.Send(HttpMethod.Get, "/nosuch", "application/json");
+
+		browser.StatusCode.Should().Be(HttpStatusCode.NotFound);
+		(await browser.Content.ReadAsStringAsync()).Should().Contain("<h1>Page not found</h1>").And.Contain("Back to your notes");
+		client.StatusCode.Should().Be(HttpStatusCode.NotFound);
+		(await client.Content.ReadAsStringAsync()).Should().BeEmpty();
+	}
+
+	[Test]
 	public async Task A_page_loads_the_built_frontend_out_of_the_assembly()
 	{
 		await using var server = new Server<WebMarker>("Production");

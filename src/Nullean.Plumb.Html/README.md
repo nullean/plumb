@@ -135,6 +135,26 @@ Any layout, nested or not, asks for the app's links with `@this.PlumbNav()` and 
 - Every link follows where the host mapped the module, the prefix of `MapModules("/app")` and the request's `PathBase`
   included. The nav is not filtered by what the user may do: a module behind `RequireAuthorization()` is still a link.
 
+## Error pages
+
+A browser (its `Accept` names `text/html`) that is answered `403`, `404` or `500` with no body at all gets a page in your
+layout: an address no route matches, a `Results.Forbid()`, an exception nobody handled. Anything that wrote a body, such as a
+module's problem details, and every client that does not ask for HTML are answered as before.
+
+`Common/ErrorPage.cshtml` replaces the default. Its model is an `ErrorModel` with the `Status`, a `Title` and a `Detail`.
+
+```html
+@inherits RazorSlice<ErrorModel>
+<main id="main">
+	<h1>@Model.Title</h1>
+	<p>@Model.Detail</p>
+</main>
+```
+
+An exception is logged and answered with the `500` page, which says nothing of it. In `Development` Plumb leaves the exception
+to the developer exception page. An app that handles exceptions itself (`UseExceptionHandler`) keeps doing so; Plumb only
+fills a `500` that came out empty. `MapSpa` answers every address it does not exclude with its own page, so only the excluded ones reach this.
+
 ## Your own models
 
 A page of yours takes `ListModel<T>`, `ShowModel<T>` or `FormModel<T>`, and a layout takes `Page`, until a composer

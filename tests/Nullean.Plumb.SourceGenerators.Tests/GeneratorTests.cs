@@ -233,6 +233,22 @@ public class GeneratorTests
 		await Task.CompletedTask;
 	}
 
+	[Test]
+	public async Task The_apps_error_page_is_used_and_a_librarys_is_not()
+	{
+		var run = Host.Generate(App, ["/app/Common/ErrorPage.cshtml", "/app/Features/BlogEntry/ErrorPage.cshtml"]);
+
+		run
+			.Generated
+			.Should()
+			.Contain("views.ErrorPage = static (model, _) => new(new global::Nullean.Plumb.Html.PageView(global::App.Common.ErrorPage.Create(model), model));")
+			.And
+			.NotContain("TryAddErrorPage")
+			.And
+			.NotContain("ErrorPage|");
+		await Task.CompletedTask;
+	}
+
 	// these tests compile a library, which is what writes a registration for the app
 	[Test]
 	public async Task A_library_with_pages_writes_a_registration_for_them()

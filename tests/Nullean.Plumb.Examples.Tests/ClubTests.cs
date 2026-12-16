@@ -26,6 +26,18 @@ public class ClubTests
 	}
 
 	[Test]
+	public async Task An_unknown_address_is_a_page_in_the_default_layout_for_a_browser()
+	{
+		await using var server = Start();
+
+		using var response = await server.Send(HttpMethod.Get, "/nosuch", "text/html");
+		var html = await response.Content.ReadAsStringAsync();
+
+		response.StatusCode.Should().Be(HttpStatusCode.NotFound);
+		html.Should().Contain("<h1>Page not found</h1>").And.Contain("/_plumb/styles.").And.Contain("<div id=\"plumb-notices\" aria-live=\"polite\">");
+	}
+
+	[Test]
 	public async Task The_directory_is_sorted_sized_and_counted()
 	{
 		await using var server = Start();

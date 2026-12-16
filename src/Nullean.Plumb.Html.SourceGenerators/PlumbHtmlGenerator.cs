@@ -124,6 +124,10 @@ public sealed class PlumbHtmlGenerator : IIncrementalGenerator
 			composers.UseLayout();
 			views.AppendLine($"\t\t\t\tviews.Layout = {Layout(layout.Type, composers.Layout)};");
 		}
+		// the page for a 403, 404 or 500, like the layout the app's own: it has a model of Plumb's, which no composer is for
+		var error = slices.FirstOrDefault(s => s.Folder == "Common" && s.Name == "ErrorPage");
+		if (error.Type is not null)
+			views.AppendLine($"\t\t\t\tviews.ErrorPage = {Factory(error.Type, null)};");
 		composers.ReportUnused();
 		library.Write(spc, compilation, composers.Registrations);
 		var referenced = LibraryViews.Referenced(spc, compilation, library.Own);

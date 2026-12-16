@@ -18,6 +18,8 @@ public static class HtmlRegistration
 		_ = builder.Services.AddSingleton(views);
 		// the default stylesheet is a file of its own, answered ahead of the app's pipeline so that nothing has to map it
 		builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IStartupFilter, StylesFilter>());
+		// a browser's 403, 404 and 500 that would have no body get a page
+		builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IStartupFilter, ErrorPagesFilter>());
 		return builder.AddRepresentation<HtmlRepresentation>();
 	}
 

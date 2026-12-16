@@ -30,7 +30,9 @@ public class InPlaceTests
 		var page = await Page(enhanced, "/drafts/1");
 		page.Should().Contain("action=\"/drafts/1/lock\" hx-post=\"/drafts/1/lock\" hx-target=\"#main\" hx-select=\"#main\"");
 		page.Should().Contain("hx-headers=\"{&quot;Plumb-Stay&quot;:&quot;true&quot;,&quot;Plumb-From&quot;:&quot;/drafts/1&quot;}\"");
-		page.Should().Contain("<div id=\"plumb-notices\"></div><main id=\"main\">");
+		// htmx keeps the focus through a swap only for an element that has an id
+		page.Should().Contain("<button id=\"plumb-button-drafts-1-lock\"");
+		page.Should().Contain("<div id=\"plumb-notices\" aria-live=\"polite\"></div><main id=\"main\">");
 	}
 
 	[Test]
@@ -71,7 +73,9 @@ public class InPlaceTests
 		response.StatusCode.Should().Be(HttpStatusCode.Conflict);
 		response.Headers.GetValues("HX-Reswap").Should().Equal("none");
 		var body = await response.Content.ReadAsStringAsync();
-		body.Should().StartWith("<div id=\"plumb-notices\" hx-swap-oob=\"true\"><div class=\"notices notices-error\" role=\"alert\"><p>");
+		body.Should().StartWith(
+			"<div id=\"plumb-notices\" aria-live=\"polite\" hx-swap-oob=\"true\"><div class=\"notices notices-error\" role=\"alert\" tabindex=\"-1\" autofocus><p>"
+		);
 		body.Should().NotContain("<main");
 		host.Drafts.Writes.Should().Be(0);
 	}
@@ -83,7 +87,7 @@ public class InPlaceTests
 
 		var page = await Page(host, "/drafts/1", ("HX-Request", "true"), ("Plumb-Stay", "true"));
 
-		page.Should().StartWith("<div id=\"plumb-notices\" hx-swap-oob=\"true\"></div>").And.Contain("<main id=\"main\">");
+		page.Should().StartWith("<div id=\"plumb-notices\" aria-live=\"polite\" hx-swap-oob=\"true\"></div>").And.Contain("<main id=\"main\">");
 	}
 
 	// the address bar says the first page, and the row is on the second
