@@ -35,7 +35,7 @@ public class StaticFilesTests
 	{
 		var (generated, diagnostics) = Generate("a-b.css", "a_b.css");
 
-		diagnostics.Should().ContainSingle(d => d.Id == "PLMB013").Which.GetMessage().Should().Contain("a-b.css").And.Contain("a_b.css");
+		diagnostics.Should().ContainSingle(d => d.Id == "PLMB022").Which.GetMessage().Should().Contain("a-b.css").And.Contain("a_b.css");
 		generated.Split("ABCss {").Should().HaveCount(2);
 	}
 

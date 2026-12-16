@@ -14,7 +14,7 @@ namespace Nullean.Plumb.Assets.SourceGenerators;
 public sealed class StaticFilesGenerator : IIncrementalGenerator
 {
 	private static readonly DiagnosticDescriptor SameName = new(
-		"PLMB013",
+		"PLMB022",
 		"Two static files have one name",
 		"'{0}' and '{1}' would both be Static.{2}: rename one, or give it another path with Link",
 		"Nullean.Plumb",
