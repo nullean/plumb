@@ -22,6 +22,10 @@ public abstract record Reply<T> where T : class
 		public bool Paged { get; init; }
 
 		public string? Next { get; init; }
+
+		public string? Previous { get; init; }
+
+		public long? Total { get; init; }
 	}
 
 	/// <summary>A list whose items arrive one at a time.</summary>

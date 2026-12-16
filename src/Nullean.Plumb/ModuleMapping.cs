@@ -186,7 +186,12 @@ internal sealed class ModuleMapper<T, TId, TService>(
 					return;
 				}
 				var page = await list.Call!(Service(context), query, Request(context)).ConfigureAwait(false);
-				await representation.WriteAsync(context, new Reply<T>.Listed(page.Items) { Paged = list.IsPaged, Next = page.Next }).ConfigureAwait(false);
+				if (list.IsPaged)
+					ListLinks.Write(context, page);
+				await representation.WriteAsync(
+					context,
+					new Reply<T>.Listed(page.Items) { Paged = list.IsPaged, Next = page.Next, Previous = page.Previous, Total = page.Total }
+				).ConfigureAwait(false);
 			}),
 			id: false,
 			accepts: null,

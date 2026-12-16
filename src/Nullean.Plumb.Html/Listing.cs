@@ -8,9 +8,15 @@ internal sealed record Listing(string Path, IReadOnlyList<QueryParameter> Query,
 {
 	public const string Results = "plumb-results";
 
-	// a cursor is where a page starts and a list of values has no one input, so neither is searched by
+	// a cursor is where a page starts and a list of values has no one input, so neither is searched by; the order, the page size
+	// and the total are how the results are shown and not what they are, so a search keeps them hidden
+	private static readonly string[] Shown = ["sort", "limit", "total"];
+
 	private IEnumerable<QueryParameter> Searched =>
-		Query.Where(p => !p.Name.Equals("cursor", StringComparison.OrdinalIgnoreCase) && p.ValueType != typeof(string[]));
+		Query.Where(
+			p => !p.Name.Equals("cursor", StringComparison.OrdinalIgnoreCase) && !Shown.Contains(p.Name, StringComparer.OrdinalIgnoreCase) && p.ValueType !=
+				typeof(string[])
+		);
 
 	public bool Searchable => Searched.Any();
 
@@ -35,6 +41,10 @@ internal sealed record Listing(string Path, IReadOnlyList<QueryParameter> Query,
 		);
 		foreach (var parameter in Searched)
 			_ = form.AppendHtml(Input(parameter));
+		foreach (var parameter in Query.Where(p => Shown.Contains(p.Name, StringComparer.OrdinalIgnoreCase) && Asked[p.Name].ToString().Length > 0))
+			_ = form.AppendHtml(
+				$"<input type=\"hidden\" name=\"{Markup.Encode(parameter.Name)}\" value=\"{Markup.Encode(Asked[parameter.Name].ToString())}\">"
+			);
 		return form.AppendHtml($"<button class=\"btn\" type=\"submit\">{Markup.Encode(text)}</button></form>");
 	}
 

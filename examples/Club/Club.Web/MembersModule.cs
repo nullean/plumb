@@ -6,7 +6,7 @@ public sealed class MembersModule : Module<Member, int, MemberStore>
 {
 	protected override void Configure(ModuleBuilder<Member, int, MemberStore> f)
 	{
-		f.List.Query<MemberSearch>().UsePaged((members, search) => members.Page(search));
+		f.List.Query<MemberSearch>().UsePaged((members, search) => members.Page(search)).Limit(100);
 		f.Show.Use((members, id) => members.Find(id));
 		f.Create.Use((members, member) => members.Add(member));
 		f.Update.Use((members, id, member) => members.Replace(id, member));

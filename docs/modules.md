@@ -332,6 +332,47 @@ f.List.Query<NoteSearch>().UsePaged((notes, search) => notes.Page(search.Q, sear
 | `UsePaged`, returning `Paged<T>(Items, Next)` | `{"items": [...], "next": "..."}` | a table with a Next link (`?cursor=`) |
 | `UseStream`, returning `IAsyncEnumerable<T>` | an array, sent item by item | a table, once all have arrived |
 
+### Sort, page size, total and links
+
+Cursor paging stays the default. A page can also take an order, a size and a count, each from the query record, and it
+sends the pages around it in a `Link` header. Plumb reads and checks the values. The service applies them, so nothing
+is an expression tree and nothing reflects over your types.
+
+```csharp
+public enum NoteField { Title, Created }
+
+public sealed record NoteSearch
+{
+	public string? Q { get; init; }
+	public Sort<NoteField> Sort { get; init; } = Sort<NoteField>.By(NoteField.Created);
+	public int? Limit { get; init; }
+	public bool Total { get; init; }
+	public string? Cursor { get; init; }
+}
+
+f.List.Query<NoteSearch>().UsePaged((notes, search) => notes.Page(search)).Limit(100);
+```
+
+```bash
+curl -i 'localhost:5000/notes?sort=-created,title&limit=20&total=true'
+```
+
+| Control | What Plumb does | What the service does |
+| --- | --- | --- |
+| `Sort<TField>` | The members of the enum are the whitelist. `?sort=title,-created` is `title` ascending, then `created` descending, with the enum's names in any casing. An unknown or repeated name is a 400 that lists the allowed ones. | Reads `search.Sort.Fields` (a `Field` and `Descending` each) and sorts however its store does. |
+| `Limit(max)` on the operation | `?limit=` under 1, over `max` or not a number is a 400 that names the maximum. Plumb does not clamp: it cannot rewrite your record. | Reads an `int? Limit` of the record and falls back to its own default. |
+| `Total` | A `Paged<T>` with `Total` set writes `"total"` into the JSON, the typed client reads it, and the description lists it. | Counts only when the record's `Total` flag (`?total=true`) is set, as an exact count can be slow. Without it the body is as before. |
+| `Link` header | Sent for a `Paged<T>`: `rel="next"` from `Next` and `rel="prev"` from `Previous`, each this request again with the other parameters kept and `cursor` replaced. An empty `Previous` is the first page. | Sets `Previous` when it can tell, which a forward-only cursor cannot. |
+
+```http
+Link: </notes?sort=-created&limit=20&cursor=20>; rel="next", </notes?sort=-created&limit=20>; rel="prev"
+```
+
+`Sort<TField>.ToString()` writes the order back as it is in a query string, and `DescendingBy(field)` says which way a
+field is sorted (null when it is not), for a page that builds its own column headers. The default list page leaves
+`sort`, `limit` and `total` out of the search form and keeps what was asked as hidden fields. The `Link` header is not in the
+OpenAPI document.
+
 ## Streams and files
 
 ```csharp

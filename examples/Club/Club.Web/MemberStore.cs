@@ -55,19 +55,43 @@ public sealed class MemberStore
 		};
 	}
 
-	/// <summary>The cursor is the last id of the page before, so removing a member moves no one to another page.</summary>
+	/// <summary>
+	/// In id order the cursor is the last id of the page before, so removing a member moves no one to another page. In any other order it is
+	/// the position in that order.
+	/// </summary>
 	public Paged<Member> Page(MemberSearch search)
 	{
+		var size = search.Limit ?? PageSize;
+		var matches = _members.Values.Where(m => (!search.Suspended || m.Suspended) && Matches(m, search.Name));
+		var total = search.Total ? (long?)matches.LongCount() : null;
 		_ = int.TryParse(search.Cursor, NumberStyles.None, CultureInfo.InvariantCulture, out var after);
-		var matches = _members
-			.Values
-			.Where(m => m.Id > after && (!search.Suspended || m.Suspended) && Matches(m, search.Name))
-			.OrderBy(m => m.Id)
-			.Take(PageSize + 1)
-			.ToArray();
-		return matches.Length > PageSize
-			? new Paged<Member>(matches[..PageSize], matches[PageSize - 1].Id.ToString(CultureInfo.InvariantCulture))
-			: new Paged<Member>(matches);
+		if (search.Sort.IsEmpty)
+		{
+			var page = matches.Where(m => m.Id > after).OrderBy(m => m.Id).Take(size + 1).ToArray();
+			return new Paged<Member>([.. page.Take(size)], page.Length > size ? page[size - 1].Id.ToString(CultureInfo.InvariantCulture) : null)
+			{
+				Total = total
+			};
+		}
+		IOrderedEnumerable<Member>? ordered = null;
+		foreach (var (field, descending) in search.Sort.Fields)
+		{
+			Func<Member, IComparable> key = field switch
+			{
+				MemberField.Name => m => m.Name,
+				MemberField.Joined => m => m.Joined,
+				_ => m => m.Experience
+			};
+			ordered = ordered is null
+				? descending ? matches.OrderByDescending(key) : matches.OrderBy(key)
+				: descending ? ordered.ThenByDescending(key) : ordered.ThenBy(key);
+		}
+		var sorted = ordered!.ThenBy(m => m.Id).Skip(after).Take(size + 1).ToArray();
+		return new Paged<Member>([.. sorted.Take(size)], sorted.Length > size ? (after + size).ToString(CultureInfo.InvariantCulture) : null)
+		{
+			Previous = after == 0 ? null : Math.Max(after - size, 0).ToString(CultureInfo.InvariantCulture),
+			Total = total
+		};
 	}
 
 	private static bool Matches(Member member, string? q) =>

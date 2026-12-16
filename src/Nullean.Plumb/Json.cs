@@ -184,6 +184,8 @@ internal sealed class JsonRepresentation : IRepresentation
 			writer.WritePropertyName("items");
 			JsonSerializer.Serialize(writer, page.Items, items);
 			writer.WriteString("next", page.Next);
+			if (page.Total is { } total)
+				writer.WriteNumber("total", total);
 			writer.WriteEndObject();
 		}
 		_ = await body.FlushAsync(context.RequestAborted).ConfigureAwait(false);

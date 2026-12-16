@@ -19,6 +19,7 @@ Open <http://localhost:5290>. The build needs Node, for the frontend in `fronten
 | A member | set two different passwords | an action with a record of its own | `SetPassword` |
 | Members | type a name | search from the list's query record | `MemberSearch` |
 | Members | scroll down | infinite scroll over `UsePaged` | `MemberStore.Page` |
+| Members | `/members?sort=-joined&limit=10&total=true` as JSON | `Sort`, `Limit`, `Total` and the `Link` header | `MemberStore.Page` |
 | Members | **Suspend** or **Remove** a row | actions in place, `hx-confirm` as an attribute | `Members/ListPage.cshtml` |
 
 Block the scripts and everything still works, with whole pages.

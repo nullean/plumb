@@ -48,7 +48,93 @@ public sealed record RequestContext(ClaimsPrincipal User, TimeProvider Time, Can
 }
 
 /// <summary>One page of a list, and what to ask with for the next: null on the last page.</summary>
-public sealed record Paged<T>(IReadOnlyList<T> Items, string? Next = null);
+public sealed record Paged<T>(IReadOnlyList<T> Items, string? Next = null)
+{
+	/// <summary>
+	/// The cursor of the page before, sent as <c>rel="prev"</c> in the <c>Link</c> header. An empty text is the first page. Null when there is none or
+	/// the service cannot tell.
+	/// </summary>
+	public string? Previous { get; init; }
+
+	/// <summary>
+	/// How many items match the query, over all pages. Null unless the service counted, which it should do only when asked (a flag on the query
+	/// record), as an exact count can be slow on a large table. Written as <c>total</c> when set.
+	/// </summary>
+	public long? Total { get; init; }
+}
+
+/// <summary>One field of a <see cref="Sort{TField}"/> and the direction it sorts in.</summary>
+public readonly record struct SortField<TField>(TField Field, bool Descending) where TField : struct, Enum;
+
+/// <summary>
+/// The order a list was asked for: <c>?sort=name,-joined</c>, a field name for ascending and a leading <c>-</c> for descending. The members of
+/// <typeparamref name="TField"/> are the only fields that may be named, so the whitelist is a type. Plumb reads and checks the names (an unknown
+/// one is a 400) and the service applies them with whatever it sorts with. Put one on the query record and give it the order to use when none is asked for.
+/// </summary>
+#pragma warning disable CA1000 // Sort<PebbleField>.By(...) reads best on the type, and IParsable asks for static members
+public sealed class Sort<TField> : IParsable<Sort<TField>> where TField : struct, Enum
+{
+	private Sort(IReadOnlyList<SortField<TField>> fields) => Fields = fields;
+
+	/// <summary>No order asked for.</summary>
+	public static Sort<TField> None { get; } = new([]);
+
+	/// <summary>The fields in the order they were named, the first one the most significant.</summary>
+	public IReadOnlyList<SortField<TField>> Fields { get; }
+
+	public bool IsEmpty => Fields.Count == 0;
+
+	/// <summary>An order by the given fields, each ascending.</summary>
+	public static Sort<TField> By(params TField[] fields) => new([.. fields.Select(f => new SortField<TField>(f, false))]);
+
+	/// <summary>An order by the given fields.</summary>
+	public static Sort<TField> By(params SortField<TField>[] fields) => new([.. fields]);
+
+	/// <summary>The names a client may sort by, as they are written in the query string.</summary>
+	public static IReadOnlyList<string> Names { get; } = [.. Enum.GetNames<TField>().Select(Name)];
+
+	/// <summary>The direction a field is sorted in: null when it is not part of the order.</summary>
+	public bool? DescendingBy(TField field)
+	{
+		foreach (var f in Fields)
+			if (EqualityComparer<TField>.Default.Equals(f.Field, field))
+				return f.Descending;
+		return null;
+	}
+
+	/// <summary>The order as it is written in a query string, <c>name,-joined</c>.</summary>
+	public override string ToString() => string.Join(',', Fields.Select(f => (f.Descending ? "-" : "") + Name(f.Field.ToString())));
+
+	public static Sort<TField> Parse(string s, IFormatProvider? provider) =>
+		TryParse(s, provider, out var result) ? result : throw new FormatException($"'{s}' is not a sort by {string.Join(", ", Names)}.");
+
+	public static bool TryParse(string? s, IFormatProvider? provider, [System.Diagnostics.CodeAnalysis.MaybeNullWhen(false)] out Sort<TField> result)
+	{
+		result = None;
+		if (string.IsNullOrWhiteSpace(s))
+			return true;
+		var fields = new List<SortField<TField>>();
+		foreach (var part in s.Split(','))
+		{
+			var text = part.Trim();
+			var descending = text.StartsWith('-');
+			if (descending || text.StartsWith('+'))
+				text = text[1..];
+			// a number would parse as a member that has no such name
+			if (
+				text.Length == 0 || !char.IsLetter(text[0]) || !Enum.TryParse<TField>(text, ignoreCase: true, out var field) ||
+				!Enum.IsDefined(field) || fields.Any(f => EqualityComparer<TField>.Default.Equals(f.Field, field))
+			)
+				return false;
+			fields.Add(new SortField<TField>(field, descending));
+		}
+		result = new Sort<TField>(fields);
+		return true;
+	}
+
+	private static string Name(string member) => System.Text.Json.JsonNamingPolicy.CamelCase.ConvertName(member);
+}
+#pragma warning restore CA1000
 
 /// <summary>Reads a query string onto a record by hand, so no reflection is needed. The generated binders call this.</summary>
 [EditorBrowsable(EditorBrowsableState.Never)]
@@ -82,8 +168,29 @@ public sealed class QueryReader(IQueryCollection query)
 		return current;
 	}
 
+	/// <summary>An order: <c>?sort=name,-joined</c>. A name that is not a member of the enum is refused, with the names that are allowed.</summary>
+	public Sort<TField> Order<TField>(string name, Sort<TField> current) where TField : struct, Enum
+	{
+		if (!query.TryGetValue(name, out var values) || values.ToString() is not { Length: > 0 } text)
+			return current;
+		if (Sort<TField>.TryParse(text, null, out var sort))
+			return sort;
+		_errors.Add(Violation.Error(name, $"Sort by {string.Join(", ", Sort<TField>.Names)}; start a name with - for descending."));
+		return current;
+	}
+
 	public TEnum? OptionalChoice<TEnum>(string name, TEnum? current) where TEnum : struct, Enum =>
 		query.TryGetValue(name, out var values) && values.ToString().Length > 0 ? Choice(name, current ?? default) : current;
+
+	/// <summary>Checks <c>?limit=</c> against the most an operation allows: null when it is absent or within it.</summary>
+	internal Violation? Limit(int max)
+	{
+		if (!query.TryGetValue("limit", out var values) || values.ToString() is not { Length: > 0 } text)
+			return null;
+		return !int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var limit) || limit < 1 || limit > max
+			? Violation.Error("limit", $"Ask for a whole number from 1 to {max.ToString(CultureInfo.InvariantCulture)}.")
+			: null;
+	}
 
 	/// <summary>A repeated key: <c>?tag=a&amp;tag=b</c>. Null when there is none.</summary>
 	public IReadOnlyList<string>? Texts(string name) =>
@@ -127,6 +234,8 @@ public sealed class QueryParameter
 	internal Action<DescribedTypes>? Register { get; private init; }
 
 	public static QueryParameter Of<TValue>(string name) => new(name, Shape<TValue>.Parameter);
+
+	public static QueryParameter Sorted<TField>(string name) where TField : struct, Enum => new(name, Shape<string>.Parameter) { Options = Sort<TField>.Names };
 
 	public static QueryParameter Choice<TEnum>(string name) where TEnum : struct, Enum =>
 		new(name, Shape<TEnum>.Parameter) { Register = static types => types.Choice<TEnum>(), Options = Enum.GetNames<TEnum>() };

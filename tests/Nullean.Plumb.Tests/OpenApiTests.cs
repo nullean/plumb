@@ -123,7 +123,7 @@ public class OpenApiTests
 
 		Ref(Schema(list, "200")).Should().Be("PagedOfBook");
 		var page = Component(document, "PagedOfBook").GetProperty("properties");
-		page.EnumerateObject().Select(p => p.Name).Should().BeEquivalentTo("items", "next");
+		page.EnumerateObject().Select(p => p.Name).Should().BeEquivalentTo("items", "next", "total");
 		page.GetProperty("items").GetProperty("type").GetString().Should().Be("array");
 		Ref(page.GetProperty("items").GetProperty("items")).Should().Be("Book");
 		page.GetProperty("next").GetProperty("type").EnumerateArray().Select(t => t.GetString()).Should().BeEquivalentTo("null", "string");

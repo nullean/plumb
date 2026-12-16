@@ -53,6 +53,13 @@ f.Group(g => g.RequireAuthorization("editors"));                               /
 `app.MapModules().RequireRateLimiting("api")` applies to every module, `AddModules().Group<NotesModule>(...)` adds to one
 from the host, and a slice with no entity implements `IModule.AddRoutes`. Typed URLs are generated: `NoteRoutes.Archive(id)`.
 
+## Sorting and paging a list
+
+A list that returns `Paged<T>` pages by cursor, and a query record can add `Sort<TField>` (`?sort=title,-created`, the
+enum's members are the whitelist and an unknown name is a 400), an `int? Limit` that `.Limit(100)` on the operation caps,
+and a `Total` flag. `Paged<T>` carries `Total` and `Previous`, and the answer has an RFC 8288 `Link` header with
+`next` and `prev`. The service applies them. See `docs/modules.md`.
+
 ## Records under records, and keys of several values
 
 A key can be a record of parsable values. Parts that `Pattern` names come from the parent's path; the rest are the

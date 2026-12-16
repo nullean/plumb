@@ -282,6 +282,8 @@ public sealed class PlumbGenerator : IIncrementalGenerator
 		var value = property.Type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } n ? n.TypeArguments[0] : property.Type;
 		if (value.TypeKind == TypeKind.Enum)
 			return $"{create}Choice<{Discovery.Full(value)}>({name})";
+		if (SortField(value) is { } field)
+			return $"{create}Sorted<{Discovery.Full(field)}>({name})";
 		if (value.SpecialType == SpecialType.System_String)
 			return $"{create}Of<string>({name})";
 		// a repeated key: the only other thing that reads is a list of strings
@@ -295,6 +297,15 @@ public sealed class PlumbGenerator : IIncrementalGenerator
 			};
 		return $"{create}Of<{(known ? Discovery.Full(value) : "string")}>({name})";
 	}
+
+	// the enum of a Sort<TField>, which Plumb reads and checks by name
+	private static ITypeSymbol? SortField(ITypeSymbol type) =>
+		type is INamedTypeSymbol
+		{
+			Name: "Sort",
+			TypeArguments.Length: 1,
+			ContainingNamespace: { Name: "Plumb", ContainingNamespace.Name: "Nullean" }
+		} sort && sort.TypeArguments[0].TypeKind == TypeKind.Enum ? sort.TypeArguments[0] : null;
 
 	private static string? QueryRead(IPropertySymbol property)
 	{
@@ -317,6 +328,8 @@ public sealed class PlumbGenerator : IIncrementalGenerator
 		var optional = !SymbolEqualityComparer.Default.Equals(value, type);
 		if (value.SpecialType == SpecialType.System_Boolean)
 			return optional ? null : $"reader.Flag({name}, {current})";
+		if (SortField(value) is { } sortField)
+			return $"reader.Order<{Discovery.Full(sortField)}>({name}, {current})";
 		if (value.TypeKind == TypeKind.Enum)
 			return $"reader.{(optional ? "OptionalChoice" : "Choice")}<{Discovery.Full(value)}>({name}, {current})";
 		var parsable = value.AllInterfaces.Any(i => i.Name == "IParsable" && i.ContainingNamespace.ToDisplayString() == "System");

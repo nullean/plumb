@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using Nullean.Entities;
+using Nullean.Plumb;
 
 namespace Club.Web;
 
@@ -81,10 +82,27 @@ public sealed partial record SetPassword
 		.Configure(rule => rule.Named("passwords-match"));
 }
 
-/// <summary><c>/members?name=ada&amp;suspended=true</c></summary>
+/// <summary>What a list of members may be sorted by: <c>?sort=-joined,name</c>.</summary>
+public enum MemberField
+{
+	Name,
+	Joined,
+	Experience
+}
+
+/// <summary><c>/members?name=ada&amp;suspended=true&amp;sort=-joined&amp;limit=10&amp;total=true</c></summary>
 public sealed record MemberSearch
 {
 	public string? Name { get; init; }
 	public bool Suspended { get; init; }
+
+	/// <summary>None is the order they joined the club, by id.</summary>
+	public Sort<MemberField> Sort { get; init; } = Sort<MemberField>.None;
+
+	public int? Limit { get; init; }
+
+	/// <summary>Counting is opt-in, as it is on a table that is not in memory.</summary>
+	public bool Total { get; init; }
+
 	public string? Cursor { get; init; }
 }

@@ -59,7 +59,7 @@ GitHub__ClientId=<id> GitHub__ClientSecret=<secret> dotnet run --project example
 
 - Forms edit strings, numbers, booleans, enums, dates and times, records made of those, and lists of either or of mixed
   record types. A single property of a base type or union is left off.
-- No paging or filtering.
+- Lists page by cursor; `Sort<TField>`, `?limit`, `Total` and a `Link` header are opt-in per query record. No filtering beyond the query record, and the `Link` header is not in the OpenAPI document.
 - A dependency the app registers as a singleton needs its own dependencies registered as singletons: `AddModules()`
   registers what it finds as scoped.
 - The generated typed routes do not include the request's `PathBase`.

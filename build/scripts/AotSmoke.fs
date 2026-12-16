@@ -207,6 +207,11 @@ let runClub (binary: string) =
                 (Some(new StringContent("""{"name":"Ada","nickname":"admin","email":"a@example.test","joined":"2026-01-01"}""", Encoding.UTF8, "application/json")))
         expect "a validate route refuses what a rule refuses" (status = HttpStatusCode.BadRequest && body.Contains "the club's own")
 
+        let status, body = send HttpMethod.Get "/members?sort=-experience,name&limit=3&total=true" "application/json" None
+        expect "a list is sorted, sized and counted" (status = HttpStatusCode.OK && body.Contains "\"total\":200" && body.Contains "\"next\":\"3\"")
+        let status, _ = send HttpMethod.Get "/members?sort=nope" "application/json" None
+        expect "a field outside the whitelist is refused" (status = HttpStatusCode.BadRequest)
+
         let status, body = send HttpMethod.Get "/members/new" "text/html" None
         expect "the join form asks the server as it is filled in" (status = HttpStatusCode.OK && body.Contains "/members/_validate?field=Nickname")
     finally
