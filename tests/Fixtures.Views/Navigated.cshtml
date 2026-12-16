@@ -1,0 +1,4 @@
+@inherits RazorSlice<Page>
+<nav>@foreach (var item in this.PlumbNav()) { <a href="@item.Href" aria-current="@(item.Current ? "page" : null)">@item.Title</a> }</nav>
+<ol class="crumbs">@foreach (var crumb in this.PlumbBreadcrumbs(Model.Title)) { <li><a href="@crumb.Href" aria-current="@(crumb.Current ? "page" : null)">@crumb.Title</a></li> }</ol>
+@await RenderPartialAsync(Model.Body)

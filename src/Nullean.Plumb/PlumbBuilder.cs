@@ -35,6 +35,7 @@ public sealed class PlumbBuilder
 			options = new PlumbOptions();
 			services.AddSingleton(options);
 			services.AddSingleton<ModulePaths>();
+			services.AddSingleton(provider => new Navigation(provider.GetRequiredService<ModulePaths>(), provider.GetServices<NavEntry>()));
 			services.AddSingleton<DescribedTypes>();
 			services.AddProblemDetails();
 			// the app's singletons are all registered by the time the host starts, so the check waits for that

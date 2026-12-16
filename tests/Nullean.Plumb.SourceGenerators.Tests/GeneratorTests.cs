@@ -688,4 +688,53 @@ public class GeneratorTests
 		run.Generated.Should().Contain("QueryParameter.Many(\"Tag\", \"a\", \"b\")").And.Contain("reader.Flags<global::Perk>(\"Perk\", current.Perk)");
 		await Task.CompletedTask;
 	}
+	private static string Slice(string name, string attribute = "", string pattern = "") =>
+		$$"""
+		public sealed record {{name}} { public int Id { get; init; } }
+		public sealed class {{name}}Service;
+		{{attribute}}
+		public sealed class {{name}}Module : Module<{{name}}, int, {{name}}Service>
+		{
+			{{pattern}}
+			protected override void Configure(ModuleBuilder<{{name}}, int, {{name}}Service> f) => f.List.Use(_ => []);
+		}
+		""";
+
+	[Test]
+	public async Task A_module_is_registered_for_navigation_titled_after_its_entity_in_the_plural_unless_it_says_otherwise()
+	{
+		var run = Host.Generate(Slice("OrderLine") + Slice("Folder", "[Nav(\"Files\", Order = 3)]") + Slice("Vault", "[Nav(Hidden = true)]"));
+
+		run.Diagnostics.Should().BeEmpty();
+		run.Errors.Should().BeEmpty();
+		run
+			.Generated
+			.Should()
+			.Contain("new global::Nullean.Plumb.NavEntry(typeof(global::OrderLineModule), \"Order lines\", 0, false, null, null)")
+			.And
+			.Contain("new global::Nullean.Plumb.NavEntry(typeof(global::FolderModule), \"Files\", 3, false, null, null)")
+			.And
+			.Contain("new global::Nullean.Plumb.NavEntry(typeof(global::VaultModule), \"Vaults\", 0, true, null, null)");
+		await Task.CompletedTask;
+	}
+
+	[Test]
+	public async Task A_module_whose_pattern_is_another_modules_then_a_parameter_names_that_module_as_its_parent()
+	{
+		var run = Host.Generate(
+			Slice("Basket") + Slice("Line", pattern: "protected override string Pattern => \"/baskets/{basket}/lines\";") + Slice(
+				"Orphan",
+				pattern: "protected override string Pattern => \"/nowhere/{id}/orphans\";"
+			)
+		);
+
+		run.Errors.Should().BeEmpty();
+		run
+			.Generated
+			.Should()
+			.Contain("typeof(global::LineModule), \"Lines\", 0, false, typeof(global::BasketModule), \"basket\")")
+			.And
+			.Contain("typeof(global::OrphanModule), \"Orphans\", 0, false, null, null)");
+		await Task.CompletedTask;
+	}
 }

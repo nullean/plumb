@@ -361,6 +361,7 @@ public sealed class PlumbGenerator : IIncrementalGenerator
 			);
 
 		services.AddRange(binders);
+		services.AddRange(NavEntries(compilation, modules));
 
 		var slices = Discovery
 			.PlumbAssemblies(compilation)
@@ -412,6 +413,47 @@ public sealed class PlumbGenerator : IIncrementalGenerator
 		source.AppendLine("\t}");
 		source.AppendLine("}");
 		Add(spc, "PlumbRegistrations.g.cs", source.ToString());
+	}
+
+	// what navigation knows of each module: its title and place, and the module it sits under when its pattern is that module's, a record and more
+	private static IEnumerable<string> NavEntries(Compilation compilation, List<ModuleInfo> modules)
+	{
+		var patterns = modules.Select(m => (Module: m, Pattern: Discovery.DeclaredPattern(compilation, m) ?? Discovery.Pattern(m.Entity.Name))).ToList();
+		foreach (var (module, pattern) in patterns)
+		{
+			var attribute = module.Module.GetAttributes().FirstOrDefault(a => a.AttributeClass?.Name == "NavAttribute");
+			var title = attribute?.ConstructorArguments.FirstOrDefault().Value as string ?? NavTitle(module.Entity.Name);
+			var order = attribute?.NamedArguments.FirstOrDefault(a => a.Key == "Order").Value.Value is int o ? o : 0;
+			var hidden = attribute?.NamedArguments.FirstOrDefault(a => a.Key == "Hidden").Value.Value is true;
+
+			var segments = pattern.Split('/').Where(p => p.Length > 0).ToList();
+			var parent = "null";
+			var parameter = "null";
+			// the longest start of the pattern that is another module's, followed by one parameter and then more path
+			for (var i = segments.Count - 2; i >= 1; i--)
+			{
+				var names = Discovery.Parameters(segments[i]);
+				if (names.Count != 1 || !segments[i].StartsWith("{", System.StringComparison.Ordinal))
+					continue;
+				var start = "/" + string.Join("/", segments.Take(i));
+				var (owner, _) = patterns.FirstOrDefault(p => p.Pattern == start && !SymbolEqualityComparer.Default.Equals(p.Module.Module, module.Module));
+				if (owner is null || !Discovery.IsParsable(owner.Id))
+					continue;
+				parent = $"typeof({Discovery.Full(owner.Module)})";
+				parameter = SymbolDisplay.FormatLiteral(names[0], true);
+				break;
+			}
+			yield return "global::Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddSingleton(services, " +
+				$"new global::Nullean.Plumb.NavEntry(typeof({Discovery.Full(module.Module)}), {SymbolDisplay.FormatLiteral(title, true)}, {order}, " +
+				$"{(hidden ? "true" : "false")}, {parent}, {parameter}));";
+		}
+	}
+
+	// the entity in the plural, as words: TeamMember is "Team members"
+	private static string NavTitle(string entity)
+	{
+		var words = Discovery.Pattern(entity).Substring(1).Replace('-', ' ');
+		return char.ToUpperInvariant(words[0]) + words.Substring(1);
 	}
 
 	// the service, and each constructor dependency that has exactly one possible implementation

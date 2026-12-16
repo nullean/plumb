@@ -262,6 +262,37 @@ In the outermost layout of your own:
 RazorSlices asks only a layout's direct child for a section, so a layout in the middle hands the page's sections up:
 `protected override async Task ExecuteSectionAsync(string name) { await RenderSectionAsync(name); }`.
 
+## Navigation
+
+Any layout, nested or not, asks for the app's links with `@this.PlumbNav()` and for the way down to the page with
+`@this.PlumbBreadcrumbs(Model.Title)`. Both are lists of `NavItem(Title, Href, Current)`; the markup and the styles are yours.
+
+```cshtml
+<nav>
+	@foreach (var item in this.PlumbNav())
+	{
+		<a href="@item.Href" aria-current="@(item.Current ? "page" : null)">@item.Title</a>
+	}
+</nav>
+<ol>
+	@foreach (var crumb in this.PlumbBreadcrumbs(Model.Title))
+	{
+		<li><a href="@crumb.Href" aria-current="@(crumb.Current ? "page" : null)">@crumb.Title</a></li>
+	}
+</ol>
+```
+
+- The navigation has a link to the list of every module that declares `f.List`, except a module under another record
+  (its pattern has parameters). A link says the entity in the plural: `Note` is "Notes", `TeamMember` is "Team members".
+  The module the request is in is current: the link with the longest path the request is under.
+- `[Nav("Reading list", Order = 2)]` on a module sets its title and its place: lower first, and the modules that say
+  nothing are at 0 in the order of their class names. `[Nav(Hidden = true)]` leaves a module out.
+- Breadcrumbs start at the first module of the chain. For `BasketLinesModule` with the pattern `/baskets/{basket}/lines`
+  next to a `BasketsModule` that is "Baskets", the record (`7`, as the route has it) and "Basket lines". Pass the page's
+  title to end with a link to the page itself when it is not the list. They are empty on a page no module answered.
+- Every link follows where the host mapped the module, the prefix of `MapModules("/app")` and the request's `PathBase`
+  included. The nav is not filtered by what the user may do: a module behind `RequireAuthorization()` is still a link.
+
 ## Your own models
 
 A page of yours takes `ListModel<T>`, `ShowModel<T>` or `FormModel<T>`, and a layout takes `Page`, until a composer

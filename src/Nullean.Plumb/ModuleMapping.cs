@@ -131,6 +131,7 @@ internal sealed class ModuleMapper<T, TId, TService>(
 				Query = query
 			});
 			_paths[moduleType] = basePath;
+			_paths.Linkable[moduleType] = (_f.List.HasCall || _f.List.Replacement is not null, _f.Show.Call is not null || _f.Show.Replacement is not null);
 		});
 		foreach (var configure in _f.GroupConventions)
 			configure(group);

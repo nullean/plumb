@@ -41,6 +41,15 @@ namespace Nullean.Plumb.Tests;
 [JsonSerializable(typeof(Reading))]
 [JsonSerializable(typeof(Memo))]
 [JsonSerializable(typeof(Pebble))]
+[JsonSerializable(typeof(Rack))]
+[JsonSerializable(typeof(IReadOnlyList<Rack>))]
+[JsonSerializable(typeof(RackBook))]
+[JsonSerializable(typeof(IReadOnlyList<RackBook>))]
+[JsonSerializable(typeof(Cellar))]
+[JsonSerializable(typeof(IReadOnlyList<Cellar>))]
+[JsonSerializable(typeof(Hatch))]
+[JsonSerializable(typeof(Lounge))]
+[JsonSerializable(typeof(IReadOnlyList<Lounge>))]
 [JsonSerializable(typeof(IReadOnlyList<Pebble>))]
 [JsonSerializable(typeof(Asset))]
 [JsonSerializable(typeof(IReadOnlyList<Widget>))]
@@ -122,6 +131,7 @@ public sealed partial class Host(WebApplication app) : IAsyncDisposable
 		builder.Services.AddSingleton<TicketStore>();
 		builder.Services.AddSingleton<BookStore>();
 		builder.Services.AddSingleton<PebbleStore>();
+		builder.Services.AddSingleton<RackStore>();
 		builder.Services.AddSingleton<MemoStore>();
 		builder.Services.AddSingleton<AssetStore>();
 		builder.Services.AddSingleton<CallerStore>();
@@ -144,7 +154,8 @@ public sealed partial class Host(WebApplication app) : IAsyncDisposable
 		bool validate = false,
 		bool htmx = false,
 		bool infinite = false,
-		bool styles = true
+		bool styles = true,
+		string? pathBase = null
 	)
 	{
 		var builder = WebApplication.CreateBuilder();
@@ -165,6 +176,8 @@ public sealed partial class Host(WebApplication app) : IAsyncDisposable
 		if (head is not null)
 			builder.Services.AddSingleton(head);
 		var app = builder.Build();
+		if (pathBase is not null)
+			_ = app.UsePathBase(pathBase);
 		app.UseAuthentication();
 		app.UseAuthorization();
 		app.MapModules(prefix).Traced("all");

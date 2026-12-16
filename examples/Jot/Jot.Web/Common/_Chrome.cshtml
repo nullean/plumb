@@ -14,9 +14,9 @@
 <body hx-boost="true">
 	<nav>
 		<div class="actions">
-			@foreach (var item in Model.Nav)
+			@foreach (var item in this.PlumbNav())
 			{
-				<a href="@item.Href" aria-current="@(item.Current ? "page" : null)">@item.Text</a>
+				<a href="@item.Href" aria-current="@(item.Current ? "page" : null)">@item.Title</a>
 			}
 			@if (HttpContext is { } request && LastRead.Of(request) is { } id && request.RequestServices.GetRequiredService<INoteStore>().Find(id) is { } last)
 			{

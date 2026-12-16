@@ -66,3 +66,4 @@ GitHub__ClientId=<id> GitHub__ClientSecret=<secret> dotnet run --project example
   names the types; a singleton registered with a factory is not looked into. The generator cannot see the app's
   registrations, so there is no compile-time diagnostic.
 - The generated typed routes do not include the request's `PathBase`.
+- Navigation links to a module's list and breadcrumbs name a parent record by the route's value (its id), not its title. A nest is found by the pattern: `/baskets/{basket}/lines` is under the module whose pattern is `/baskets`, when that module's id is one value.

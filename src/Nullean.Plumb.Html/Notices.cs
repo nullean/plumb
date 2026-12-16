@@ -72,6 +72,20 @@ public static class LayoutSlices
 		slice.HttpContext?.RequestServices.GetService<NoDefaultStyles>() is null ? Styles.Link(slice.HttpContext) : HtmlString.Empty;
 
 	/// <summary>
+	/// A link to each module of the app that has a list, for a layout to render in its own markup; the one the request is in is
+	/// <see cref="NavItem.Current"/>. Order, title and hiding: <see cref="NavAttribute"/>. Empty without <c>AddModules()</c>.
+	/// </summary>
+	public static IReadOnlyList<NavItem> PlumbNav(this RazorSlice slice) =>
+		slice.HttpContext is { } context && context.RequestServices.GetService<Navigation>() is { } navigation ? navigation.Items(context) : [];
+
+	/// <summary>
+	/// The way down to this page, as links: the module's list and, for a module under another record, that module's list and the record.
+	/// Pass <paramref name="page"/>, the page's title, to end with a link to the page itself. Empty on a page no module answered.
+	/// </summary>
+	public static IReadOnlyList<NavItem> PlumbBreadcrumbs(this RazorSlice slice, string? page = null) =>
+		slice.HttpContext is { } context && context.RequestServices.GetService<Navigation>() is { } navigation ? navigation.Breadcrumbs(context, page) : [];
+
+	/// <summary>
 	/// What a change before this page warned about, and a form's warnings. A page that declares its own layout shows them only where its layouts
 	/// say <c>@this.PlumbNotices()</c>. Any other page shows them by itself.
 	/// </summary>
