@@ -13,6 +13,8 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.Net.Http.Headers;
 using JsonOptions = Microsoft.AspNetCore.Http.Json.JsonOptions;
@@ -1052,6 +1054,7 @@ internal sealed class ModuleMapper<T, TId, TService>(
 		var called = _key.Parents ? UnderParent(handler) : handler;
 		if (operation.Retirement is { } retirement)
 			called = Retiring(called, retirement);
+		called = Observed(operation, method, template, called);
 		var endpoint = group.MapMethods(template, [method], called);
 		var name = operation switch
 		{
@@ -1069,6 +1072,30 @@ internal sealed class ModuleMapper<T, TId, TService>(
 		foreach (var convention in operation.Conventions)
 			convention(endpoint);
 		return endpoint;
+	}
+
+	// a span, two metrics and the log lines of a refusal, named for the operation and not for its route
+	private RequestDelegate Observed(Operation operation, string method, string template, RequestDelegate handler)
+	{
+		var name = operation switch
+		{
+			_ when ReferenceEquals(operation, _f.List) => "list",
+			_ when ReferenceEquals(operation, _f.Show) => "show",
+			_ when ReferenceEquals(operation, _f.Create) => ModuleRequest.Create[1..],
+			_ when ReferenceEquals(operation, _f.Update) => ModuleRequest.Update[1..],
+			_ when ReferenceEquals(operation, _f.Delete) => ModuleRequest.Delete[1..],
+			_ when ReferenceEquals(operation, _f.Events) => "events",
+			ActionOperation<TId, TService> action => action.Name,
+			DownloadOperation<T, TId, TService> download => download.Name,
+			_ => "other"
+		};
+		// the page that asks for what a write would take, and the route that asks whether it would be accepted
+		if (template.EndsWith(Validate, StringComparison.Ordinal))
+			name += ".validate";
+		else if (method == HttpMethods.Get && name is "create" or "update" or "delete")
+			name += ".form";
+		var logger = services.GetService<ILoggerFactory>()?.CreateLogger(Telemetry.Name) ?? NullLogger.Instance;
+		return Telemetry.Observe(handler, Telemetry.ModuleName(module.GetType()), _tag, name, logger);
 	}
 
 	private static RequestDelegate Retiring(RequestDelegate handler, Deprecation retirement) =>

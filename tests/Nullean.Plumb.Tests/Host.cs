@@ -155,10 +155,12 @@ public sealed partial class Host(WebApplication app) : IAsyncDisposable
 		bool htmx = false,
 		bool infinite = false,
 		bool styles = true,
-		string? pathBase = null
+		string? pathBase = null,
+		Action<WebApplicationBuilder>? configure = null
 	)
 	{
 		var builder = WebApplication.CreateBuilder();
+		configure?.Invoke(builder);
 		builder.WebHost.UseTestServer();
 		Services(builder, upstream, idempotency);
 		builder.Services.AddOpenApi();
