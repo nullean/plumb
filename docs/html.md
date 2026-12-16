@@ -42,6 +42,12 @@ htmx asked for a part of the page.
 <html lang="en"><head>@Model.Head<title>@Model.Title</title></head><body>@await RenderPartialAsync(Model.Body)</body></html>
 ```
 
+Pages are found by exact folder and file name, so a typo would leave a default page answering where yours should. The build
+says so instead. `PLMB019`: a file in a module's folder, or in `Common`, that is one typo from `ListPage`, `ShowPage`,
+`FormPage`, `Layout` or `ErrorPage` (`ShowPages.cshtml`, `showpage.cshtml`). `PLMB020`: a folder that is no module's,
+holding one of those names, and close to a folder that is (`Members/` beside `MemberModule`). A file that starts with `_`
+is never a page, so `_ShowPages.cshtml` is how to keep a partial with a name like that.
+
 `_ViewImports.cshtml` needs these two lines, or the app does not compile:
 
 ```html
