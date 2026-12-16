@@ -461,6 +461,83 @@ public class GeneratorTests
 		await Task.CompletedTask;
 	}
 
+	private static string WithService(string service) => Module(Thing).Replace("public sealed class ThingService;", service);
+
+	[Test]
+	public async Task A_service_marked_Singleton_is_registered_as_one()
+	{
+		var run = Host.Generate(WithService("[PlumbService(PlumbLifetime.Singleton)] public sealed class ThingService { }"));
+
+		run.Generated.Should().Contain("TryAddSingleton<global::ThingService>");
+		run.Ids.Should().BeEmpty();
+		await Task.CompletedTask;
+	}
+
+	[Test]
+	public async Task A_service_marked_External_is_left_to_the_app()
+	{
+		var run = Host.Generate(WithService("[PlumbService(PlumbLifetime.External)] public sealed class ThingService { }"));
+
+		run.Generated.Should().NotContain("ThingService>(services)");
+		await Task.CompletedTask;
+	}
+
+	[Test]
+	public async Task A_scoped_service_holding_a_collection_is_PLMB018()
+	{
+		var run = Host.Generate(WithService("public sealed class ThingService { private readonly List<Thing> _all = []; }"));
+
+		run.Ids.Should().Equal("PLMB018");
+		await Task.CompletedTask;
+	}
+
+	[Test]
+	public async Task A_service_that_says_what_it_is_does_not_warn_about_its_state()
+	{
+		var run = Host.Generate(
+			WithService("[PlumbService(PlumbLifetime.Singleton)] public sealed class ThingService { private readonly List<Thing> _all = []; }")
+		);
+
+		run.Ids.Should().BeEmpty();
+		await Task.CompletedTask;
+	}
+
+	[Test]
+	public async Task A_service_the_app_registers_itself_is_not_warned_about()
+	{
+		var run = Host.Generate(
+			WithService("public sealed class ThingService { private readonly List<Thing> _all = []; }") +
+				"\npublic static class Startup { public static void Run(Microsoft.Extensions.DependencyInjection.IServiceCollection s) => Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddSingleton<ThingService>(s); }"
+		);
+
+		run.Ids.Should().BeEmpty();
+		await Task.CompletedTask;
+	}
+
+	[Test]
+	public async Task An_interface_with_two_implementations_is_PLMB017()
+	{
+		var run = Host.Generate(
+			Module(Thing).Replace("public sealed class ThingService;", "public sealed class ThingService(IClock clock) { }") +
+				"\npublic interface IClock { }\npublic sealed class A : IClock { }\npublic sealed class B : IClock { }"
+		);
+
+		run.Ids.Should().Equal("PLMB017");
+		await Task.CompletedTask;
+	}
+
+	[Test]
+	public async Task An_interface_marked_External_is_not_PLMB017()
+	{
+		var run = Host.Generate(
+			Module(Thing).Replace("public sealed class ThingService;", "public sealed class ThingService(IClock clock) { }") +
+				"\n[PlumbService(PlumbLifetime.External)] public interface IClock { }"
+		);
+
+		run.Ids.Should().BeEmpty();
+		await Task.CompletedTask;
+	}
+
 	[Test]
 	[Arguments("f.Action(\"archive\").Use((s, id) => { }); f.Action(\"archive\").Use((s, id) => { });")]
 	[Arguments("f.Action(\"archive\").Use((s, id) => { }); f.Upload(\"archive\");")]

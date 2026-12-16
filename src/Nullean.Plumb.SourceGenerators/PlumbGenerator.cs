@@ -69,6 +69,18 @@ public sealed class PlumbGenerator : IIncrementalGenerator
 		"'{0}' is given a body twice in this module: the second would replace the first, or never run"
 	);
 
+	public static readonly DiagnosticDescriptor AmbiguousService = Warning(
+		"PLMB017",
+		"No single implementation to register",
+		"'{0}' has {1} implementations in this project, so AddModules() does not register it: register one yourself, or mark '{0}' [PlumbService(PlumbLifetime.External)]"
+	);
+
+	public static readonly DiagnosticDescriptor StatefulScoped = Warning(
+		"PLMB018",
+		"A scoped service that keeps state",
+		"'{0}' is registered as scoped but keeps '{1}', which is lost with every request: mark it [PlumbService(PlumbLifetime.Singleton)], or [PlumbService(PlumbLifetime.Scoped)] if that is meant"
+	);
+
 	private static DiagnosticDescriptor Error(string id, string title, string message) =>
 		new(id, title, message, "Nullean.Plumb", DiagnosticSeverity.Error, isEnabledByDefault: true);
 
@@ -370,8 +382,9 @@ public sealed class PlumbGenerator : IIncrementalGenerator
 		var own = SymbolEqualityComparer.Default;
 		var services = new List<string>();
 		var seen = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
+		var own2 = Registered(compilation);
 		foreach (var module in modules)
-			Register(compilation, module.Service, module.Service.ContainingAssembly, services, seen);
+			Register(spc, compilation, own2, module.Service, module.Service.ContainingAssembly, services, seen);
 		foreach (var type in modules.Select(m => (ITypeSymbol)m.Entity).Concat(inputs).Distinct(own).OfType<ITypeSymbol>().Where(HasRules))
 			services.Add(
 				$"global::Nullean.Entities.Extensions.DependencyInjection.ConstraintServiceCollectionExtensions.AddConstraints<{Discovery.Full(type)}>(services);"
@@ -474,9 +487,17 @@ public sealed class PlumbGenerator : IIncrementalGenerator
 	}
 
 	// the service, and each constructor dependency that has exactly one possible implementation
-	private static void Register(Compilation compilation, INamedTypeSymbol type, IAssemblySymbol home, List<string> lines, HashSet<INamedTypeSymbol> seen)
+	private static void Register(
+		SourceProductionContext spc,
+		Compilation compilation,
+		HashSet<INamedTypeSymbol> registered,
+		INamedTypeSymbol type,
+		IAssemblySymbol home,
+		List<string> lines,
+		HashSet<INamedTypeSymbol> seen
+	)
 	{
-		const string add = "global::Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddScoped";
+		const string adds = "global::Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAdd";
 		if (!seen.Add(type) || !compilation.IsSymbolAccessibleWithin(type, compilation.Assembly))
 			return;
 
@@ -494,12 +515,29 @@ public sealed class PlumbGenerator : IIncrementalGenerator
 				.OfType<INamedTypeSymbol>()
 				.ToList();
 			if (candidates.Count != 1)
+			{
+				if (Lifetime(type) != "External" && !registered.Contains(type) && type.Locations.Any(l => l.IsInSource))
+					spc.ReportDiagnostic(Diagnostic.Create(AmbiguousService, type.Locations[0], type.Name, candidates.Count));
 				return;
+			}
 			implementation = candidates[0];
-			lines.Add($"{add}<{Discovery.Full(type)}, {Discovery.Full(implementation)}>(services);");
 		}
-		else
-			lines.Add($"{add}<{Discovery.Full(type)}>(services);");
+
+		// the class says it, or what it implements does
+		var lifetime = Lifetime(implementation) is { Length: > 0 } own ? own : Lifetime(type);
+		if (lifetime == "External")
+			return;
+		if (
+			lifetime.Length == 0 && !registered.Contains(implementation) && !registered.Contains(type) && implementation.Locations.Any(l => l.IsInSource) &&
+			StateField(implementation) is { } field
+		)
+			spc.ReportDiagnostic(Diagnostic.Create(StatefulScoped, implementation.Locations[0], implementation.Name, field));
+		var add = adds + (lifetime.Length == 0 ? "Scoped" : lifetime);
+		lines.Add(
+			SymbolEqualityComparer.Default.Equals(type, implementation)
+				? $"{add}<{Discovery.Full(type)}>(services);"
+				: $"{add}<{Discovery.Full(type)}, {Discovery.Full(implementation)}>(services);"
+		);
 
 		var constructor = implementation
 			.InstanceConstructors
@@ -510,9 +548,76 @@ public sealed class PlumbGenerator : IIncrementalGenerator
 		{
 			// only what the application itself declares: framework services are the framework's to register
 			if (parameter.Type is INamedTypeSymbol dependency && dependency.Locations.Any() && !IsFramework(dependency))
-				Register(compilation, dependency, home, lines, seen);
+				Register(spc, compilation, registered, dependency, home, lines, seen);
 		}
 	}
+
+	// what the app registers itself, as in services.AddSingleton<INoteStore, InMemoryNoteStore>(): it has said what the service is
+	private static HashSet<INamedTypeSymbol> Registered(Compilation compilation)
+	{
+		var found = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
+		foreach (var tree in compilation.SyntaxTrees)
+		{
+			var model = (SemanticModel?)null;
+			foreach (var name in tree.GetRoot().DescendantNodes().OfType<GenericNameSyntax>())
+			{
+				var id = name.Identifier.Text;
+				if (
+					!(id.StartsWith("Add", System.StringComparison.Ordinal) || id.StartsWith("TryAdd", System.StringComparison.Ordinal)) ||
+					!(id.EndsWith("Singleton", System.StringComparison.Ordinal) || id.EndsWith("Scoped", System.StringComparison.Ordinal) || id.EndsWith(
+						"Transient",
+						System.StringComparison.Ordinal
+					))
+				)
+					continue;
+				model ??= compilation.GetSemanticModel(tree);
+				foreach (var argument in name.TypeArgumentList.Arguments)
+				{
+					if (model.GetTypeInfo(argument).Type is INamedTypeSymbol type)
+						found.Add(type);
+				}
+			}
+		}
+		return found;
+	}
+
+	// what [PlumbService] says of a type or of what it implements: Scoped, Singleton, Transient or External, or empty
+	private static string Lifetime(INamedTypeSymbol type)
+	{
+		foreach (var candidate in new[] { type }.Concat(type.AllInterfaces).Concat(BaseTypes(type)))
+		{
+			var attribute = candidate.GetAttributes().FirstOrDefault(a => a.AttributeClass?.Name == "PlumbServiceAttribute");
+			if (attribute is { ConstructorArguments.Length: 1 } && attribute.ConstructorArguments[0].Value is int value)
+				return value switch
+				{
+					0 => "Scoped",
+					1 => "Singleton",
+					2 => "Transient",
+					_ => "External"
+				};
+		}
+		return "";
+	}
+
+	private static IEnumerable<INamedTypeSymbol> BaseTypes(INamedTypeSymbol type)
+	{
+		for (var b = type.BaseType; b is not null && b.SpecialType != SpecialType.System_Object; b = b.BaseType)
+			yield return b;
+	}
+
+	// a collection the service holds in a field it writes: with a scoped lifetime every request starts it empty
+	private static string? StateField(INamedTypeSymbol type) =>
+		type
+			.GetMembers()
+			.OfType<IFieldSymbol>()
+			.Where(
+				f => !f.IsStatic && !f.IsConst && !f.IsImplicitlyDeclared && f.Type is INamedTypeSymbol t && t
+					.ContainingNamespace
+					.ToDisplayString()
+					.StartsWith("System.Collections", System.StringComparison.Ordinal)
+			)
+			.Select(f => f.Name)
+			.FirstOrDefault();
 
 	private static bool IsFramework(ITypeSymbol type)
 	{
