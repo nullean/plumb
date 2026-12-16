@@ -17,3 +17,4 @@ toc:
   - file: assets.md
   - file: auth.md
   - file: testing.md
+  - file: diagnostics.md
