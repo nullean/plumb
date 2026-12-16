@@ -119,6 +119,36 @@ public class GeneratorTests
 	}
 
 	[Test]
+	[Arguments("/app/BlogEntry/ShowPages.cshtml", "PLMB019")]
+	[Arguments("/app/BlogEntry/FormPge.cshtml", "PLMB019")]
+	[Arguments("/app/BlogEntry/ShwoPage.cshtml", "PLMB019")]
+	[Arguments("/app/BlogEntry/showpage.cshtml", "PLMB019")]
+	[Arguments("/app/BlogEntries/ShowPage.cshtml", "PLMB020")]
+	[Arguments("/app/BlogEntri/ListPage.cshtml", "PLMB020")]
+	public async Task A_page_typo_is_a_build_error(string path, string id)
+	{
+		var run = Host.Generate(App, [path]);
+
+		run.Ids.Should().Contain(id);
+		await Task.CompletedTask;
+	}
+
+	[Test]
+	[Arguments("/app/BlogEntry/ShowPage.cshtml")]
+	[Arguments("/app/BlogEntry/_ShowPages.cshtml")]
+	[Arguments("/app/BlogEntry/Archive.cshtml")]
+	[Arguments("/app/BlogEntry/LastWeek.cshtml")]
+	[Arguments("/app/Shared/Banner.cshtml")]
+	[Arguments("/app/Elsewhere/ShowPage.cshtml")]
+	public async Task A_page_that_is_right_or_unrelated_is_not_a_typo(string path)
+	{
+		var run = Host.Generate(App, [path]);
+
+		run.Ids.Should().NotContain(["PLMB019", "PLMB020"]);
+		await Task.CompletedTask;
+	}
+
+	[Test]
 	public async Task A_layout_in_a_modules_folder_is_that_modules_alone()
 	{
 		var run = Host.Generate(App, ["/app/BlogEntry/Layout.cshtml", "/app/Common/Layout.cshtml"]);
