@@ -30,6 +30,9 @@ internal sealed class ModulePaths : ConcurrentDictionary<Type, string>
 {
 	private readonly ConcurrentDictionary<string, int> _names = new();
 
+	// whether a module answers GET on its list and on an item, so navigation links only to pages that exist
+	public ConcurrentDictionary<Type, (bool List, bool Show)> Linkable { get; } = new();
+
 	// endpoint names are unique in an app, so a module mapped a second time is numbered
 	public string OperationName(string name) => _names.AddOrUpdate(name, 1, static (_, taken) => taken + 1) is var n && n > 1 ? $"{name}{n}" : name;
 }

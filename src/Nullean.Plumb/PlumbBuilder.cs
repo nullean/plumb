@@ -34,6 +34,7 @@ public sealed class PlumbBuilder
 			options = new PlumbOptions();
 			services.AddSingleton(options);
 			services.AddSingleton<ModulePaths>();
+			services.AddSingleton(provider => new Navigation(provider.GetRequiredService<ModulePaths>(), provider.GetServices<NavEntry>()));
 			services.AddSingleton<DescribedTypes>();
 			services.AddProblemDetails();
 			AdaptChallenges(services);

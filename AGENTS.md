@@ -64,3 +64,4 @@ GitHub__ClientId=<id> GitHub__ClientSecret=<secret> dotnet run --project example
 - A dependency the app registers as a singleton needs its own dependencies registered as singletons: `AddModules()`
   registers what it finds as scoped.
 - The generated typed routes do not include the request's `PathBase`.
+- Navigation links to a module's list and breadcrumbs name a parent record by the route's value (its id), not its title. A nest is found by the pattern: `/baskets/{basket}/lines` is under the module whose pattern is `/baskets`, when that module's id is one value.

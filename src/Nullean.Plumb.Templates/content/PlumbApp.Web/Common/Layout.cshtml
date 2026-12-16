@@ -9,7 +9,12 @@
 	@this.PlumbStyles()
 </head>
 <body>
-	<nav><a href="/notes">Notes</a></nav>
+	<nav>
+		@foreach (var item in this.PlumbNav())
+		{
+			<a href="@item.Href" aria-current="@(item.Current ? "page" : null)">@item.Title</a>
+		}
+	</nav>
 	@await RenderPartialAsync(Model.Body)
 </body>
 </html>
