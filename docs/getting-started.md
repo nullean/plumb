@@ -43,9 +43,19 @@ dotnet add package Nullean.Plumb
 Then register the modules and map them. `AddModules()` and `MapModules()` are generated:
 
 ```csharp
-builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.TypeInfoResolver = AppJson.Default);
-builder.Services.AddModules().AddJson();
+builder.Services.AddModules().AddJson(AppJson.Default);
 app.MapModules();
+```
+
+`AppJson` is your own source-generated context, which NativeAOT needs. Plumb cannot write it for you: the System.Text.Json
+generator does not see another generator's output. It does the next best thing. A type of a module that no
+`[JsonSerializable]` lists (the entity, and `IReadOnlyList` of it) is the build error `PLMB005`, with a quick fix in the IDE
+that adds every missing one at once, and an app that still starts without one stops at start naming the type.
+
+```csharp
+[JsonSerializable(typeof(Note))]
+[JsonSerializable(typeof(IReadOnlyList<Note>))]
+internal sealed partial class AppJson : JsonSerializerContext;
 ```
 
 [Modules](modules.md) covers what a module declares. For HTML pages as well, add `Nullean.Plumb.Html` and `.AddHtml()`: see

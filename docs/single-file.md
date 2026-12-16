@@ -49,9 +49,8 @@ The rest of the file is the `Note` record, the `NoteService` that holds notes in
 
 ```csharp
 var builder = WebApplication.CreateSlimBuilder(args);
-builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.TypeInfoResolver = AppJson.Default);
 builder.Services.AddSingleton<NoteService>();
-builder.Services.AddModules().AddJson().AddHtml();
+builder.Services.AddModules().AddJson(AppJson.Default).AddHtml();
 builder.Services.AddSingleton<IHeadContent, Styles>();
 
 var app = builder.Build();

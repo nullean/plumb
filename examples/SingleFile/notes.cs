@@ -24,10 +24,9 @@ using Nullean.Plumb;
 
 var builder = WebApplication.CreateSlimBuilder(args);
 // a file-based app publishes NativeAOT, so JSON needs generated metadata
-builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.TypeInfoResolver = AppJson.Default);
 // the notes live in the service, so there is one of it
 builder.Services.AddSingleton<NoteService>();
-builder.Services.AddModules().AddJson().AddHtml();
+builder.Services.AddModules().AddJson(AppJson.Default).AddHtml();
 // goes in the <head> of every page
 builder.Services.AddSingleton<IHeadContent, Styles>();
 

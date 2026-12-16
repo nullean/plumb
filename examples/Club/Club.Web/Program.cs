@@ -7,13 +7,12 @@ using Nullean.Plumb.Html;
 
 var builder = WebApplication.CreateSlimBuilder(args);
 
-builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.TypeInfoResolver = AppJson.Default);
 builder.Services.AddOpenApi();
 // the members are in memory, so there is one store; everything else AddModules() registers
 builder.Services.AddSingleton<MemberStore>();
 // EnhanceWithHtmx is the one switch: live checks, rows and actions without a reload, search as you type, the next page on scroll.
 // There is no Common/Layout.cshtml and no stylesheet, so the pages carry Plumb's default styles.
-builder.Services.AddModules().AddJson().AddHtml().EnhanceWithHtmx(o => o.InfiniteScroll = true).AddAssets(a => a.Entry("src/main.ts"));
+builder.Services.AddModules().AddJson(AppJson.Default).AddHtml().EnhanceWithHtmx(o => o.InfiniteScroll = true).AddAssets(a => a.Entry("src/main.ts"));
 
 var app = builder.Build();
 

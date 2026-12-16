@@ -50,6 +50,8 @@ public static partial class ModuleMapping
 		if (representations.Length == 0)
 			throw new InvalidOperationException("Nothing would answer: call AddModules().AddJson() and/or .AddHtml().");
 
+		if (representations.Any(r => r is JsonRepresentation))
+			JsonRepresentation.EnsureResolvable<T>(services, module.GetType());
 		var group = app.MapGroup(module.Pattern);
 		new ModuleMapper<T, TId, TService>(module, shape, group, representations, services).Map();
 

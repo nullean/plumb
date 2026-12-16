@@ -49,6 +49,28 @@ internal sealed class JsonRepresentation : IRepresentation
 
 	public bool CanRead(HttpRequest request) => request.HasJsonContentType();
 
+	private static string Name(Type type) => type.IsGenericType ? $"IReadOnlyList<{type.GenericTypeArguments[0].FullName}>" : type.FullName ?? type.Name;
+
+	/// <summary>A module's entity the app's JSON resolver cannot serialise would answer an empty 500: the app stops at start instead, naming it.</summary>
+	public static void EnsureResolvable<T>(IServiceProvider services, Type module)
+	{
+		var options = services.GetRequiredService<IOptions<JsonOptions>>().Value.SerializerOptions;
+		foreach (var type in new[] { typeof(T), typeof(IReadOnlyList<T>) })
+		{
+			try
+			{
+				_ = options.GetTypeInfo(type);
+			}
+			catch (NotSupportedException)
+			{
+				throw new InvalidOperationException(
+					$"{module.Name} answers JSON, and the app's JSON resolver has no metadata for '{Name(type)}'. " +
+						$"Add [JsonSerializable(typeof({Name(type)}))] to your JsonSerializerContext and pass it with AddModules().AddJson(YourJson.Default)."
+				);
+			}
+		}
+	}
+
 	private static JsonSerializerOptions Options(HttpContext context) =>
 		context.RequestServices.GetRequiredService<IOptions<JsonOptions>>().Value.SerializerOptions;
 

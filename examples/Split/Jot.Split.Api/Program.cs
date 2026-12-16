@@ -7,13 +7,12 @@ using Nullean.Plumb.Assets;
 
 var builder = WebApplication.CreateSlimBuilder(args);
 
-builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.TypeInfoResolver = ApiJson.Default);
 builder.Services.AddOpenApi();
 // the store holds its notes in memory, so there is one of it
 // the store takes an id source, and what a singleton takes has to be a singleton too
 builder.Services.AddSingleton<IIdSource, RandomIdSource>();
 builder.Services.AddSingleton<INoteStore, InMemoryNoteStore>();
-builder.Services.AddModules().AddJson().AddAssets();
+builder.Services.AddModules().AddJson(ApiJson.Default).AddAssets();
 
 var app = builder.Build();
 
