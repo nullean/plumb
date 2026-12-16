@@ -3,6 +3,10 @@
 	<h1>Members</h1>
 	<p><a class="btn" href="@MemberRoutes.New()">Join the club</a></p>
 	@Model.Search()
+	@if (Model.Total is null)
+	{
+		<p><a href="@MemberRoutes.List()?total=true">Count the members</a></p>
+	}
 	<div id="plumb-results">
 		@if (Model.Items.Count == 0)
 		{
@@ -12,7 +16,7 @@
 		{
 			<table>
 				<thead>
-					<tr><th scope="col">Name</th><th scope="col">Joined</th><th scope="col">Status</th><th scope="col">Actions</th></tr>
+					<tr>@Model.Header("name")@Model.Header("joined")<th scope="col">Status</th><th scope="col">Actions</th></tr>
 				</thead>
 				<tbody>
 					@foreach (var member in Model.Items)
@@ -39,6 +43,7 @@
 					@Model.More(columns: 4)
 				</tbody>
 			</table>
+			@Model.Pager()
 		}
 	</div>
 </main>

@@ -163,4 +163,118 @@ public class ListControlTests
 			.Should()
 			.Contain("integer");
 	}
+
+	private static async Task<string> Page(Host host, string path)
+	{
+		using var request = new HttpRequestMessage(HttpMethod.Get, path);
+		request.Headers.Accept.ParseAdd("text/html");
+		using var response = await host.Client.SendAsync(request);
+		response.StatusCode.Should().Be(HttpStatusCode.OK);
+		return await response.Content.ReadAsStringAsync();
+	}
+
+	[Test]
+	public async Task A_column_header_sorts_by_its_field_and_says_which_way_it_is_sorted()
+	{
+		await using var host = await Host.Start();
+
+		var page = await Page(host, "/pebbles?limit=2&total=true&cursor=2&sort=name");
+
+		// the order now is name, so its link turns it round; the other column starts ascending; the cursor and the other parameters are as they were
+		page.Should().Contain(
+			"<th scope=\"col\" aria-sort=\"ascending\"><a href=\"/pebbles?limit=2&amp;total=true&amp;sort=-name\" class=\"sort\">Name<span aria-hidden=\"true\"> &#9650;</span></a></th>"
+		);
+		page.Should().Contain("<th scope=\"col\"><a href=\"/pebbles?limit=2&amp;total=true&amp;sort=weight\" class=\"sort\">Weight</a></th>");
+		page.Should().NotContain(" hx-");
+		var descending = await Page(host, "/pebbles?sort=-weight,name");
+		descending.Should().Contain(
+			"aria-sort=\"descending\"><a href=\"/pebbles?sort=weight\" class=\"sort\">Weight<span aria-hidden=\"true\"> &#9660;</span>"
+		);
+		descending.Should().Contain("<th scope=\"col\"><a href=\"/pebbles?sort=name\" class=\"sort\">Name</a></th>");
+		descending.Should().NotContain("aria-sort=\"ascending\"");
+	}
+
+	[Test]
+	public async Task A_column_that_the_list_cannot_sort_by_is_a_plain_header()
+	{
+		await using var host = await Host.Start();
+
+		var page = await Page(host, "/books");
+
+		page.Should().Contain("<th scope=\"col\">Title</th>").And.NotContain("aria-sort").And.NotContain("class=\"sort\"");
+	}
+
+	[Test]
+	public async Task A_service_that_can_reach_a_page_by_number_gets_a_numbered_pager()
+	{
+		await using var host = await Host.Start();
+
+		var page = await Page(host, "/pebbles?sort=-weight&limit=2&total=true&cursor=2");
+
+		page.Should().Contain("<span class=\"total\">7 in all</span>");
+		page.Should().Contain("<a href=\"/pebbles?sort=-weight&amp;limit=2&amp;total=true\" rel=\"prev\">Previous</a>");
+		page.Should().Contain("<a href=\"/pebbles?sort=-weight&amp;limit=2&amp;total=true\">1</a>").And.Contain("<span aria-current=\"page\">2</span>");
+		page.Should().Contain("<a href=\"/pebbles?sort=-weight&amp;limit=2&amp;total=true&amp;cursor=4\">3</a>");
+		page.Should().Contain("<a href=\"/pebbles?sort=-weight&amp;limit=2&amp;total=true&amp;cursor=6\">4</a>");
+		page.Should().Contain("<a href=\"/pebbles?sort=-weight&amp;limit=2&amp;total=true&amp;cursor=4\" rel=\"next\">Next</a>");
+		// the pager is the way forward, so there is no second one
+		page.Should().NotContain("<p><a href=\"/pebbles?sort=-weight&amp;limit=2&amp;total=true&amp;cursor=4\" rel=\"next\">Next</a></p>");
+	}
+
+	[Test]
+	public async Task A_long_list_of_pages_is_cut_short_with_gaps()
+	{
+		await using var host = await Host.Start();
+
+		var page = await Page(host, "/pebbles?limit=1&total=true&cursor=3");
+
+		// page 4 of 7: the window of two either side reaches both ends, so nothing is left out
+		page.Should().NotContain("&hellip;");
+		var far = await Page(host, "/pebbles?limit=1&total=true&cursor=0");
+		far.Should().Contain("<span aria-current=\"page\">1</span>").And.Contain(">3</a>").And.Contain(">7</a>").And.NotContain(">4</a>");
+		far.Should().Contain("<span aria-hidden=\"true\">&hellip;</span>");
+	}
+
+	[Test]
+	public async Task A_total_without_a_way_to_a_page_is_shown_and_load_more_stays()
+	{
+		await using var host = await Host.Start(htmx: true, infinite: true);
+
+		var page = await Page(host, "/pebbles?q=keyset&limit=2&total=true&cursor=2");
+
+		page.Should().Contain("<span class=\"total\">7 in all</span>");
+		// the service said where the page before starts, so that is the one link back
+		page.Should().Contain("rel=\"prev\"").And.Contain(">Previous</a>").And.NotContain("aria-current");
+		page.Should().Contain("data-plumb-more").And.Contain("hx-trigger=\"revealed, click\"");
+	}
+
+	[Test]
+	public async Task A_list_that_was_not_counted_has_no_pager_and_keeps_its_way_forward()
+	{
+		await using var host = await Host.Start();
+		await using var enhanced = await Host.Start(htmx: true, infinite: true);
+
+		var page = await Page(host, "/pebbles?limit=2");
+		var infinite = await Page(enhanced, "/pebbles?limit=2");
+
+		page.Should().NotContain("class=\"pager\"").And.Contain("rel=\"next\">Next</a></p>");
+		infinite.Should().NotContain("class=\"pager\"").And.Contain("data-plumb-more").And.Contain("hx-trigger=\"revealed, click\"");
+	}
+
+	[Test]
+	public async Task With_htmx_the_headers_and_pages_swap_the_results_and_the_search_keeps_up()
+	{
+		await using var host = await Host.Start(htmx: true);
+
+		var page = await Page(host, "/pebbles?sort=-weight&limit=2&total=true");
+
+		page.Should().Contain(
+			"<a href=\"/pebbles?limit=2&amp;total=true&amp;sort=name\" class=\"sort\" hx-get=\"/pebbles?limit=2&amp;total=true&amp;sort=name\" " +
+				"hx-target=\"#plumb-results\" hx-select=\"#plumb-results\" hx-swap=\"outerHTML\" hx-push-url=\"true\" hx-select-oob=\"#plumb-shown\""
+		);
+		page.Should().Contain("hx-get=\"/pebbles?sort=-weight&amp;limit=2&amp;total=true&amp;cursor=2\"");
+		// the hidden fields are one element the links also swap, or a search after a click would sort by the old order
+		page.Should().Contain("<span id=\"plumb-shown\"><input type=\"hidden\" name=\"Sort\" value=\"-weight\">");
+		page.IndexOf("class=\"pager\"", StringComparison.Ordinal).Should().BeGreaterThan(page.IndexOf("id=\"plumb-results\"", StringComparison.Ordinal));
+	}
 }

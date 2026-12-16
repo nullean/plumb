@@ -26,6 +26,8 @@ public abstract record Reply<T> where T : class
 		public string? Previous { get; init; }
 
 		public long? Total { get; init; }
+
+		public PageJump? Jump { get; init; }
 	}
 
 	/// <summary>A list whose items arrive one at a time.</summary>

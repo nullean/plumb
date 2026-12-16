@@ -55,7 +55,11 @@ public sealed class PebbleStore
 		return new Paged<Pebble>(page, from + page.Length < all.Length ? $"{from + page.Length}" : null)
 		{
 			Previous = from == 0 ? null : from - size <= 0 ? "" : $"{from - size}",
-			Total = query.Total ? all.Length : null
+			Total = query.Total ? all.Length : null,
+			// ?q=keyset stands for a store whose cursor says nothing of page 3
+			Jump = query.Q != "keyset" && from % size == 0
+				? new PageJump((from / size) + 1, size, n => n == 1 ? "" : ((n - 1) * size).ToString(System.Globalization.CultureInfo.InvariantCulture))
+				: null
 		};
 	}
 }

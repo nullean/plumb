@@ -212,6 +212,9 @@ let runClub (binary: string) =
         let status, _ = send HttpMethod.Get "/members?sort=nope" "application/json" None
         expect "a field outside the whitelist is refused" (status = HttpStatusCode.BadRequest)
 
+        let status, body = send HttpMethod.Get "/members?sort=-joined&limit=10&total=true" "text/html" None
+        expect "the list has sortable headers and numbered pages" (status = HttpStatusCode.OK && body.Contains "aria-sort=\"descending\"" && body.Contains "aria-current=\"page\"" && body.Contains "200 in all")
+
         let status, body = send HttpMethod.Get "/members/new" "text/html" None
         expect "the join form asks the server as it is filled in" (status = HttpStatusCode.OK && body.Contains "/members/_validate?field=Nickname")
     finally

@@ -58,7 +58,7 @@ from the host, and a slice with no entity implements `IModule.AddRoutes`. Typed 
 A list that returns `Paged<T>` pages by cursor, and a query record can add `Sort<TField>` (`?sort=title,-created`, the
 enum's members are the whitelist and an unknown name is a 400), an `int? Limit` that `.Limit(100)` on the operation caps,
 and a `Total` flag. `Paged<T>` carries `Total` and `Previous`, and the answer has an RFC 8288 `Link` header with
-`next` and `prev`. The service applies them. See `docs/modules.md`.
+`next` and `prev`. A service whose cursor is a position can set `Paged<T>.Jump` so the HTML list has numbered pages. The service applies them. See `docs/modules.md`.
 
 ## Records under records, and keys of several values
 

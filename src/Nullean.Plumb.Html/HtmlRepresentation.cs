@@ -97,6 +97,11 @@ internal sealed class HtmlRepresentation(HtmlViews views, IEnumerable<IHeadConte
 						At = At(context.Request),
 						NextPage = listed.Next is { } next ? NextPage(context.Request, next) : null,
 						Listing = new Listing(path, module?.Query ?? [], context.Request.Query, htmx)
+						{
+							Total = listed.Total,
+							Previous = listed.Previous,
+							Jump = listed.Jump
+						}
 					};
 					var page = view.ListPage is { } own
 						? await own(model, context).ConfigureAwait(false)
