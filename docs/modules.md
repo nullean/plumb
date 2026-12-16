@@ -56,6 +56,16 @@ f.Routes(routes => routes.MapGet("/export", Export.Handle));                   /
 f.Group(g => g.RequireAuthorization("editors"));                               // every route of this module
 ```
 
+By default `AddModules()` exposes every module the project can see, in it or in a library it references. A host that wants
+some of them says so, and then only those have routes and a place in the navigation:
+
+```csharp
+builder.Services.AddModules(m => m.Add<NotesModule>().Add<TagsModule>()).AddJson();
+```
+
+A type in the list that is not a module is an `InvalidOperationException` when `MapModules()` runs, and the modules left
+out are logged at `Information`. A host that calls `AddModules()` and never `MapModules()` is warned at start.
+
 `app.MapModules().RequireRateLimiting("api")` applies to every module, `AddModules().Group<NotesModule>(...)` adds to one
 from the host, and a slice with no entity implements `IModule.AddRoutes`. Typed URLs are generated: `NoteRoutes.Archive(id)`.
 

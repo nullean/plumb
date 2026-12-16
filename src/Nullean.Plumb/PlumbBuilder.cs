@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 
 namespace Nullean.Plumb;
 
@@ -25,7 +26,7 @@ public sealed class PlumbBuilder
 
 	/// <summary>Called by the generated <c>AddModules()</c>.</summary>
 	[EditorBrowsable(EditorBrowsableState.Never)]
-	public static PlumbBuilder Create(IServiceCollection services)
+	public static PlumbBuilder Create(IServiceCollection services, ModuleList? selection = null)
 	{
 		var options = services.Select(d => d.ServiceType == typeof(PlumbOptions) ? d.ImplementationInstance as PlumbOptions : null).FirstOrDefault(
 			o => o is not null
@@ -39,12 +40,15 @@ public sealed class PlumbBuilder
 			services.AddSingleton<DescribedTypes>();
 			services.AddProblemDetails();
 			// the app's singletons are all registered by the time the host starts, so the check waits for that
+			services.AddSingleton<IHostedService>(sp => new MappingCheck(options, sp.GetRequiredService<ILoggerFactory>()));
 			services.AddSingleton<IHostedService>(sp => new ServiceLifetimeCheck(services, sp.GetRequiredService<IHostEnvironment>()));
 			AdaptChallenges(services);
 			// appended after the app's own configuration, so replacing the resolver does not lose the problem types
 			services.PostConfigure<JsonOptions>(o => o.SerializerOptions.TypeInfoResolverChain.Add(PlumbJsonContext.Default));
 			_ = services.AddOptions<JsonOptions>().PostConfigure<DescribedTypes>((o, types) => o.SerializerOptions.TypeInfoResolverChain.Add(types));
 		}
+		if (selection is { IsExplicit: true })
+			options.Selected = selection;
 		return new PlumbBuilder(services, options);
 	}
 
@@ -100,6 +104,10 @@ public sealed class PlumbBuilder
 
 internal sealed class PlumbOptions
 {
+	public ModuleList? Selected { get; set; }
+
+	public bool Mapped { get; set; }
+
 	public bool ValidateRoutes { get; set; }
 
 	public List<(Type Module, Action<RouteGroupBuilder> Configure)> Groups { get; } = [];
