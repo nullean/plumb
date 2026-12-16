@@ -65,10 +65,11 @@ public static class LayoutSlices
 
 	/// <summary>
 	/// Plumb's default styles, for a layout of your own that wants them; nothing after <c>WithoutDefaultStyles()</c>. Put it before
-	/// your own stylesheet or after, your rules win either way.
+	/// your own stylesheet or after, your rules win either way. A <c>&lt;link&gt;</c> to a file Plumb serves, so a policy of
+	/// <c>style-src 'self'</c> allows it.
 	/// </summary>
 	public static IHtmlContent PlumbStyles(this RazorSlice slice) =>
-		slice.HttpContext?.RequestServices.GetService<NoDefaultStyles>() is null ? Styles.Element : HtmlString.Empty;
+		slice.HttpContext?.RequestServices.GetService<NoDefaultStyles>() is null ? Styles.Link(slice.HttpContext) : HtmlString.Empty;
 
 	/// <summary>
 	/// What a change before this page warned about, and a form's warnings. A page that declares its own layout shows them only where its layouts

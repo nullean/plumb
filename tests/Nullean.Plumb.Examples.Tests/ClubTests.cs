@@ -21,7 +21,7 @@ public class ClubTests
 
 		page.Should().Contain("<form class=\"search\"").And.Contain("id=\"member-25\"").And.NotContain("id=\"member-26\"");
 		page.Should().Contain("hx-get=\"/members?cursor=25\"").And.Contain("hx-trigger=\"revealed, click\"");
-		page.Should().Contain("<style>@layer plumb");
+		page.Should().Contain("/_plumb/styles.");
 		next.Should().Contain("id=\"member-26\"").And.NotContain("id=\"member-25\"");
 	}
 

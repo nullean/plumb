@@ -1,5 +1,8 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Encodings.Web;
 using Microsoft.AspNetCore.Html;
+using Microsoft.AspNetCore.Http;
 
 namespace Nullean.Plumb.Html;
 
@@ -56,7 +59,32 @@ internal static class Styles
 		}
 		""";
 
-	public static IHtmlContent Element { get; } = new HtmlString($"<style>{Css}</style>");
+	// The sheet is served from its own address, named after a hash of it, so a strict policy (style-src 'self') allows it and a
+	// browser keeps it for good: a changed sheet is a new address.
+	private static readonly byte[] Bytes = Encoding.UTF8.GetBytes(Css);
+
+	private static readonly string Hash = Convert.ToHexStringLower(SHA256.HashData(Bytes))[..16];
+
+	public static string Path { get; } = $"/_plumb/styles.{Hash}.css";
+
+	public static IHtmlContent Link(HttpContext? context) =>
+		new HtmlString($"<link rel=\"stylesheet\" href=\"{HtmlEncoder.Default.Encode(context?.Request.PathBase.Add(Path).ToUriComponent() ?? Path)}\">");
+
+	/// <summary>Answers a request for the sheet; anything else goes on.</summary>
+	public static Task Serve(HttpContext context, RequestDelegate next)
+	{
+		var request = context.Request;
+		var asked = HttpMethods.IsGet(request.Method) || HttpMethods.IsHead(request.Method);
+		// the app's own path base may or may not have been taken off yet
+		if (!asked || request.Path.Value is not { } path || !path.EndsWith(Path, StringComparison.Ordinal))
+			return next(context);
+		var response = context.Response;
+		response.ContentType = "text/css; charset=utf-8";
+		response.Headers.CacheControl = "public, max-age=31536000, immutable";
+		response.Headers.ETag = $"\"{Hash}\"";
+		response.ContentLength = Bytes.Length;
+		return HttpMethods.IsHead(request.Method) ? Task.CompletedTask : response.Body.WriteAsync(Bytes, context.RequestAborted).AsTask();
+	}
 
 	/// <summary>Whether what is already in the head brings styles of its own.</summary>
 	public static bool Present(IHtmlContent head)

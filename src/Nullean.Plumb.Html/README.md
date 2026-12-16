@@ -50,6 +50,10 @@ htmx asked for a part of the page.
 `@Model.Head` carries what htmx needs and whatever is registered as `IHeadContent`.
 [Nullean.Plumb.Assets](https://www.nuget.org/packages/Nullean.Plumb.Assets) registers the tags of a Vite build.
 
+Without a `Common/Layout.cshtml` of your own, the pages link default styles served from `/_plumb/styles.<hash>.css`
+with `Cache-Control: immutable`. Plumb writes no inline `<script>`, `style=""` or event attribute, so a policy of
+`default-src 'self'` works. See "Content security policy" in the HTML docs.
+
 ## Validation and htmx
 
 The annotations become `required`, `maxlength`, `pattern` and the like, so the browser checks them with no script. With
