@@ -88,4 +88,15 @@ public class ExplicitModulesTests
 
 		log.Lines.Should().NotContain(l => l.Contains("MapModules()", StringComparison.Ordinal));
 	}
+
+	[Test]
+	public async Task A_module_attribute_and_an_irregular_plural_set_the_route()
+	{
+		await using var app = await Start(s => s.AddModules().AddJson());
+		var client = app.GetTestClient();
+
+		(await client.GetAsync("/contraptions/1")).StatusCode.Should().Be(HttpStatusCode.OK);
+		(await client.GetAsync("/gizmos/1")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+		(await client.GetAsync("/people/1")).StatusCode.Should().Be(HttpStatusCode.OK);
+	}
 }

@@ -104,10 +104,46 @@ internal static class Discovery
 		return trigger is null ? null : string.Join("-", trigger.Split(['_'], System.StringSplitOptions.RemoveEmptyEntries).Select(Kebab));
 	}
 
-	// kept in step with ModuleNames.Pattern in the runtime
+	// kept in step with ModuleNames in the runtime
+	private static readonly Dictionary<string, string> Irregular = new()
+	{
+		["person"] = "people",
+		["man"] = "men",
+		["woman"] = "women",
+		["child"] = "children",
+		["foot"] = "feet",
+		["tooth"] = "teeth",
+		["mouse"] = "mice",
+		["goose"] = "geese",
+		["ox"] = "oxen",
+		["datum"] = "data",
+		["criterion"] = "criteria",
+		["analysis"] = "analyses",
+		["index"] = "indices",
+		["matrix"] = "matrices",
+		["vertex"] = "vertices",
+		["axis"] = "axes",
+		["leaf"] = "leaves",
+		["life"] = "lives",
+		["knife"] = "knives",
+		["half"] = "halves",
+		["wolf"] = "wolves",
+		["series"] = "series",
+		["species"] = "species",
+		["sheep"] = "sheep",
+		["fish"] = "fish",
+		["news"] = "news",
+		["equipment"] = "equipment",
+		["information"] = "information",
+		["deer"] = "deer"
+	};
+
 	public static string Pattern(string entity)
 	{
 		var name = Kebab(entity);
+		var cut = name.LastIndexOf('-') + 1;
+		if (Irregular.TryGetValue(name.Substring(cut), out var irregular))
+			return "/" + name.Substring(0, cut) + irregular;
 		if (name.Length > 1 && name.EndsWith("y", System.StringComparison.Ordinal) && "aeiou".IndexOf(name[name.Length - 2]) < 0)
 			return "/" + name.Substring(0, name.Length - 1) + "ies";
 		var es = new[] { "s", "x", "ch", "sh" }.Any(s => name.EndsWith(s, System.StringComparison.Ordinal));
@@ -159,6 +195,12 @@ internal static class Discovery
 	/// <summary>The <c>Pattern</c> a module overrides, when it is a constant the typed routes can be written from.</summary>
 	public static string? DeclaredPattern(Compilation compilation, ModuleInfo module)
 	{
+		var attribute = module
+			.Module
+			.GetAttributes()
+			.FirstOrDefault(a => a.AttributeClass?.Name == "ModuleAttribute" && a.AttributeClass.ContainingNamespace.ToDisplayString() == "Nullean.Plumb");
+		if (attribute?.ConstructorArguments.FirstOrDefault().Value is string declared)
+			return declared;
 		for (var type = module.Module; type is not null; type = type.BaseType)
 		{
 			var property = type.GetMembers("Pattern").OfType<IPropertySymbol>().FirstOrDefault(p => p.IsOverride);

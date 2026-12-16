@@ -35,6 +35,8 @@ namespace Nullean.Plumb.Tests;
 [JsonSerializable(typeof(Fixtures.Views.Leaflets.Leaflet))]
 [JsonSerializable(typeof(IReadOnlyList<Fixtures.Views.Leaflets.Leaflet>))]
 [JsonSerializable(typeof(Tag))]
+[JsonSerializable(typeof(Person))]
+[JsonSerializable(typeof(Gizmo))]
 [JsonSerializable(typeof(Order))]
 [JsonSerializable(typeof(Book))]
 [JsonSerializable(typeof(IReadOnlyList<Book>))]

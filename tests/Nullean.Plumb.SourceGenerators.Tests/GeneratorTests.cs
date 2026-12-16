@@ -102,6 +102,12 @@ public class GeneratorTests
 	[Arguments("Match", "/matches")]
 	[Arguments("Dish", "/dishes")]
 	[Arguments("OrderLine", "/order-lines")]
+	[Arguments("Person", "/people")]
+	[Arguments("Child", "/children")]
+	[Arguments("TeamMember", "/team-members")]
+	[Arguments("ProjectPerson", "/project-people")]
+	[Arguments("Series", "/series")]
+	[Arguments("Criterion", "/criteria")]
 	public async Task The_typed_routes_name_an_entity_as_the_runtime_maps_it(string entity, string pattern)
 	{
 		var run = Host.Generate(Module($"public sealed record {entity} {{ public int Id {{ get; init; }} }}", name: entity));
@@ -860,6 +866,18 @@ public class GeneratorTests
 			.Contain("new global::Nullean.Plumb.NavEntry(typeof(global::FolderModule), \"Files\", 3, false, null, null)")
 			.And
 			.Contain("new global::Nullean.Plumb.NavEntry(typeof(global::VaultModule), \"Vaults\", 0, true, null, null)");
+		await Task.CompletedTask;
+	}
+
+	[Test]
+	public async Task A_Module_attribute_sets_the_route_the_typed_routes_use()
+	{
+		var run = Host.Generate(
+			Module(Thing, name: "Thing").Replace("public sealed class ThingModule", "[Module(\"/things-and-stuff\")] public sealed class ThingModule")
+		);
+
+		run.Errors.Should().BeEmpty();
+		run.Generated.Should().Contain("\"/things-and-stuff\"").And.NotContain("\"/things\"");
 		await Task.CompletedTask;
 	}
 

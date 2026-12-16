@@ -46,6 +46,19 @@ so, rather than a call nobody awaits. An action declared twice in one module is 
 twice (`f.List.Use(...)` and again) is `PLMB016`: the build fails instead of the second one quietly winning. A replaced handler answers with `Respond.*` to keep
 negotiating, and does its own validation.
 
+## The route
+
+A module lives under the plural of its entity's name: `Note` is `/notes`, `OrderLine` is `/order-lines`, and the usual
+irregular nouns are known (`Person` is `/people`, `Child` is `/children`). Anything else is said on the class:
+
+```csharp
+[Module("/crew")]                         // a literal, so the typed routes are written at build time
+public sealed class PeopleModule : Module<Person, int, PersonStore> { ... }
+```
+
+`protected override string Pattern => "/crew";` does the same, and a pattern may carry a parent's parameter
+(`[Module("/teams/{teamId}/members")]`). The default needs no attribute; the attribute is for when it is not what you want.
+
 ## Beyond CRUD
 
 ```csharp

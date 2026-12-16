@@ -8,8 +8,12 @@ namespace Nullean.Plumb;
 /// </summary>
 public abstract class Module<T, TId, TService> where T : class where TId : notnull where TService : class
 {
-	/// <summary>The route the module lives under. The default is the plural of the entity's name: <c>Note</c> is <c>/notes</c>.</summary>
-	protected internal virtual string Pattern => ModuleNames.Pattern(typeof(T).Name);
+	/// <summary>
+	/// The route the module lives under. <c>[Module("/people")]</c> on the class sets it, and so does overriding this. The default is the
+	/// plural of the entity's name: <c>Note</c> is <c>/notes</c>, <c>Person</c> is <c>/people</c>.
+	/// </summary>
+	protected internal virtual string Pattern =>
+		(Attribute.GetCustomAttribute(GetType(), typeof(ModuleAttribute)) as ModuleAttribute)?.Pattern ?? ModuleNames.Pattern(typeof(T).Name);
 
 	protected abstract void Configure(ModuleBuilder<T, TId, TService> f);
 
@@ -55,9 +59,46 @@ internal static class ModuleNames
 	// a trigger's name as an action's: SendBack and send_back are both send-back
 	public static string Action(string trigger) => string.Join('-', trigger.Split('_', StringSplitOptions.RemoveEmptyEntries).Select(Kebab));
 
+	// words whose plural is not made by the rule, as the last word of a name: Person is /people, Child is /children
+	private static readonly Dictionary<string, string> Irregular = new(StringComparer.Ordinal)
+	{
+		["person"] = "people",
+		["man"] = "men",
+		["woman"] = "women",
+		["child"] = "children",
+		["foot"] = "feet",
+		["tooth"] = "teeth",
+		["mouse"] = "mice",
+		["goose"] = "geese",
+		["ox"] = "oxen",
+		["datum"] = "data",
+		["criterion"] = "criteria",
+		["analysis"] = "analyses",
+		["index"] = "indices",
+		["matrix"] = "matrices",
+		["vertex"] = "vertices",
+		["axis"] = "axes",
+		["leaf"] = "leaves",
+		["life"] = "lives",
+		["knife"] = "knives",
+		["half"] = "halves",
+		["wolf"] = "wolves",
+		["series"] = "series",
+		["species"] = "species",
+		["sheep"] = "sheep",
+		["fish"] = "fish",
+		["news"] = "news",
+		["equipment"] = "equipment",
+		["information"] = "information",
+		["deer"] = "deer"
+	};
+
 	public static string Pattern(string entity)
 	{
 		var kebab = Kebab(entity);
+		var cut = kebab.LastIndexOf('-') + 1;
+		if (Irregular.TryGetValue(kebab[cut..], out var irregular))
+			return "/" + kebab[..cut] + irregular;
 		var plural = kebab.EndsWith('y') && kebab.Length > 1 && !"aeiou".Contains(kebab[^2])
 			? kebab[..^1] + "ies"
 			: kebab.EndsWith('s') || kebab.EndsWith('x') || kebab.EndsWith("ch", StringComparison.Ordinal) || kebab.EndsWith("sh", StringComparison.Ordinal)
