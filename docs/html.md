@@ -231,6 +231,13 @@ Strings are escaped so a value is text and never markup, and stay on one line. I
 asked for as markdown is answered as JSON would answer it. A bare `*/*` still gets what it did before (HTML), and an HTML page of a
 module says `Link: <...>; rel="alternate"; type="text/markdown"` so the format can be found. `Vary: Accept` is already on every answer.
 
+## CSV for a spreadsheet
+
+`Accept: text/csv` (or `/notes.csv`, with `WithFormatsInTheAddress()`) answers a list as a download: a header row of the field
+labels and a row for each item (RFC 4180, `\r\n`), for the fields a page shows, without passwords. A streamed list is written as
+it comes. A spreadsheet runs a cell that starts with `=`, `+`, `-` or `@` as a formula, so Plumb writes such a cell with a leading
+`'`: what a person typed is never code when the file is opened. A write or a problem asked for as CSV is answered as JSON would answer it.
+
 ## Faster navigation
 
 The default styles cross-fade between pages (`@view-transition { navigation: auto }`), unless the person asked for reduced
