@@ -32,6 +32,33 @@ public sealed class AuthBuilder
 		return this;
 	}
 
+	/// <summary>
+	/// The session cookie as <c>__Host-plumb</c>: <c>Secure</c> always, <c>HttpOnly</c>, <c>SameSite=Lax</c>, <c>Path=/</c> and no
+	/// <c>Domain</c>, which is what makes a browser refuse to let another subdomain or an insecure page set or replace it. It needs HTTPS (a
+	/// browser takes <c>localhost</c> as secure) and an app that is not under a <c>PathBase</c>.
+	/// </summary>
+	public AuthBuilder HostCookie() =>
+		Cookie(o =>
+		{
+			o.Cookie.Name = "__Host-plumb";
+			o.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+			o.Cookie.HttpOnly = true;
+			o.Cookie.SameSite = SameSiteMode.Lax;
+			o.Cookie.Path = "/";
+			o.Cookie.Domain = null;
+		});
+
+	/// <summary>
+	/// Sends <c>Clear-Site-Data</c> when the user signs out, so the browser drops what the session left behind. Without arguments it asks
+	/// for <c>"cache"</c>, <c>"cookies"</c> and <c>"storage"</c>; name others (<c>"cache"</c> alone, say) to ask for less. A browser honours it over HTTPS only.
+	/// </summary>
+	public AuthBuilder ClearSiteDataOnSignOut(params string[] directives)
+	{
+		var value = string.Join(", ", (directives.Length == 0 ? ["cache", "cookies", "storage"] : directives).Select(d => $"\"{d.Trim('"')}\""));
+		_ = Authentication.Services.AddSingleton(new SignOutHeaders(value));
+		return this;
+	}
+
 	/// <summary>Adds to or changes the user's claims as they sign in; what is here then is what every later request sees.</summary>
 	public AuthBuilder Claims(Func<ClaimsIdentity, HttpContext, ValueTask> transform)
 	{
@@ -146,3 +173,5 @@ public sealed class AuthBuilder
 		return Task.CompletedTask;
 	}
 }
+
+internal sealed record SignOutHeaders(string ClearSiteData);
