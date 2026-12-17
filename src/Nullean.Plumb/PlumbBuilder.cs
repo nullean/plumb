@@ -43,6 +43,7 @@ public sealed partial class PlumbBuilder
 			services.AddSingleton<SitemapSources>();
 			services.AddSingleton<ChangeFeeds>();
 			_ = services.AddOutputCache();
+			services.TryAddEnumerable(ServiceDescriptor.Singleton<IRepresentation, AtomRepresentation>());
 			services.AddProblemDetails();
 			services.AddSingleton<IStartupFilter>(new FormatsFilter(options));
 			services.AddSingleton<IStartupFilter>(new StatusPagesFilter(options));

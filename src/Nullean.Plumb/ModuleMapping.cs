@@ -1158,6 +1158,8 @@ internal sealed partial class ModuleMapper<T, TId, TService>(
 			};
 		}
 		var endpoint = group.MapMethods(template, [method], called);
+		if (operation is ListOperation<T, TService> { FeedOf: { } feed } && method == HttpMethods.Get)
+			_ = endpoint.WithMetadata(feed);
 		if (operation.Stored is { } lifetime && method == HttpMethods.Get)
 			_ = endpoint.WithMetadata(new ModuleCachePolicy(lifetime, typeof(T).FullName ?? typeof(T).Name, ReferenceEquals(operation, _f.Show)));
 		// the same answer without the body: for what is read, not for the pages of a form or the stream of events
