@@ -74,6 +74,7 @@ internal static class Styles
 			:focus-visible { outline: 2px solid Highlight; outline-offset: 2px; }
 		}
 		}
+		@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }
 		""";
 
 	// The sheet is served from its own address, named after a hash of it, so a strict policy (style-src 'self') allows it and a

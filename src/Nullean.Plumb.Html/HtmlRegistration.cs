@@ -50,6 +50,18 @@ public static class HtmlRegistration
 	}
 
 	/// <summary>
+	/// Has a browser that supports speculation rules (Chrome, Edge) fetch the page a link leads to when the pointer rests on it, so the click
+	/// is nearly instant. It is a <c>Speculation-Rules</c> header on every page and a small file Plumb serves, not an inline script, so a policy
+	/// of <c>script-src 'self'</c> allows it. Links with <c>rel="nofollow"</c>, <c>data-no-prefetch</c> or <c>download</c> are left alone. Only
+	/// <c>GET</c> is fetched, so it relies on a <c>GET</c> having no side effects, which a module keeps.
+	/// </summary>
+	public static PlumbBuilder WithPrefetch(this PlumbBuilder builder)
+	{
+		builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IStartupFilter, PrefetchFilter>());
+		return builder;
+	}
+
+	/// <summary>
 	/// Writes none of Plumb's styles. Without this they are in the page only where there is nothing else: no <c>Common/Layout.cshtml</c>
 	/// and no stylesheet from an <see cref="IHeadContent"/>, or a layout that asks with <c>@this.PlumbStyles()</c>.
 	/// </summary>
