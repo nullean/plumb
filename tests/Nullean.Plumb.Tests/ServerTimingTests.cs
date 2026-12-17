@@ -79,8 +79,8 @@ public sealed class ServerTimingTests
 		var culture = Gen.OneOf(Gen.Const("nl-NL"), Gen.Const("de-DE"), Gen.Const("fr-FR"), Gen.Const("en-US"));
 		foreach (var name in Enumerable.Range(0, 10).Select(_ => culture.Single()))
 		{
-			var previous = CultureInfo.CurrentCulture;
-			CultureInfo.CurrentCulture = new CultureInfo(name);
+			var previous = CultureInfo.DefaultThreadCurrentCulture;
+			CultureInfo.DefaultThreadCurrentCulture = new CultureInfo(name);
 			try
 			{
 				var text = Regex.Replace(Timing("Development", false).GetAwaiter().GetResult()[0], @"[0-9]+", "0");
@@ -89,7 +89,7 @@ public sealed class ServerTimingTests
 			}
 			finally
 			{
-				CultureInfo.CurrentCulture = previous;
+				CultureInfo.DefaultThreadCurrentCulture = previous;
 			}
 		}
 	}
