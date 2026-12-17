@@ -51,7 +51,14 @@ internal static class DefaultPages
 
 	private static HtmlString NextPage(string? link) => new(link is null ? "" : $"<p><a href=\"{Markup.Encode(link)}\" rel=\"next\">Next</a></p>");
 
-	public static IHtmlContent Show<T>(EntityView<T> view, ShowModel<T> model, ModuleOperations operations, string path, Func<T, string?> link) where T : class
+	public static IHtmlContent Show<T>(
+		EntityView<T> view,
+		ShowModel<T> model,
+		ModuleOperations operations,
+		string path,
+		Func<T, string?> link,
+		string? version = null
+	) where T : class
 	{
 		var item = link(model.Item) ?? path;
 		var page = new HtmlContentBuilder().AppendHtml(
@@ -65,7 +72,24 @@ internal static class DefaultPages
 		foreach (var action in operations.ItemActions)
 			_ = page.AppendHtml(model.Button($"{item}/{action}", Markup.Humanize(action), region: "main"));
 		if (operations.Delete)
-			_ = page.AppendHtml($"<a class=\"btn btn-danger\" href=\"{Markup.Encode(item)}/delete\">Delete</a>");
+		{
+			// a popover the button opens, with the platform's Escape, light dismiss and focus return and no script; a browser without popovers
+			// shows the same block in the page, which still deletes
+			var name = view.Fields.FirstOrDefault(f => f.Nested is null && f.Kind != InputKind.Password)?.Value(model.Item) is { Length: > 0 } first
+				? first
+				: view.Title;
+			_ = page
+				.AppendHtml("<button type=\"button\" class=\"btn btn-danger\" popovertarget=\"plumb-delete\">Delete</button>")
+				.AppendHtml(
+					$"<div id=\"plumb-delete\" popover role=\"alertdialog\" aria-labelledby=\"plumb-delete-title\"><h2 id=\"plumb-delete-title\">Delete {Markup.Encode(name)}?</h2><p>This cannot be undone.</p><div class=\"actions\">"
+				)
+				.AppendHtml(Markup.OpenForm(model.Csrf, $"{item}/delete", "inline"))
+				.AppendHtml(Markup.Version(version))
+				.AppendHtml(Markup.Submit("Delete", "btn btn-danger"))
+				.AppendHtml(
+					"</form><button type=\"button\" class=\"btn\" popovertarget=\"plumb-delete\" popovertargetaction=\"hide\">Cancel</button></div></div>"
+				);
+		}
 		return page.AppendHtml($"<a href=\"{Markup.Encode(path)}\">All</a></div></main>");
 	}
 

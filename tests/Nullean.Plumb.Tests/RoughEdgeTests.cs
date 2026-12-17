@@ -70,7 +70,7 @@ public partial class RoughEdgeTests
 		using var missing = await Get(host, "/tags/9/delete", null);
 		var page = await confirm.Content.ReadAsStringAsync();
 
-		(await show.Content.ReadAsStringAsync()).Should().Contain("href=\"/tags/1/delete\"").And.NotContain("action=\"/tags/1/delete\"");
+		(await show.Content.ReadAsStringAsync()).Should().Contain("popovertarget=\"plumb-delete\"").And.Contain("<div id=\"plumb-delete\" popover");
 		confirm.StatusCode.Should().Be(HttpStatusCode.OK);
 		page.Should().Contain("action=\"/tags/1/delete\"").And.Contain("href=\"/tags/1\"");
 		missing.StatusCode.Should().Be(HttpStatusCode.NotFound);

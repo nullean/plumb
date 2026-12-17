@@ -238,6 +238,13 @@ to when the pointer rests on it, so the click is nearly instant. It is a `Specul
 small file at `/_plumb/prefetch.json`, not an inline script, so `script-src 'self'` allows it. Links with `rel="nofollow"`,
 `data-no-prefetch` or `download` are left alone. Only `GET` is fetched, which relies on a `GET` having no side effects.
 
+## Confirming a delete
+
+On the default show page, Delete opens a popover with the question and the form that posts the delete (with the antiforgery token
+and the `_version` the item was shown with), and a Cancel button. It is the platform's `popover`: Escape, a click outside and
+focus return come with it and no script is involved. A browser without popovers shows the same block in the page, which still
+deletes. `GET /notes/1/delete` is still the confirm page, for a link of yours or a browser that follows one.
+
 ## Content security policy
 
 The default styles are a `<link rel="stylesheet">` to a file Plumb serves itself, at `/_plumb/styles.<hash>.css`, so a policy
