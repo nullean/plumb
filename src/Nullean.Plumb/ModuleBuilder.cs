@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.Routing;
 namespace Nullean.Plumb;
 
 /// <summary>What a module declares. Every operation is off until it is given a call with <c>Use</c>, <c>UseAsync</c> or <c>Replace</c>.</summary>
-public sealed class ModuleBuilder<T, TId, TService> where T : class where TId : notnull where TService : class
+public sealed partial class ModuleBuilder<T, TId, TService> where T : class where TId : notnull where TService : class
 {
 	internal ModuleBuilder()
 	{ }

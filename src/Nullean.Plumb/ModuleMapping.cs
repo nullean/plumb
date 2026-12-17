@@ -155,6 +155,7 @@ internal sealed partial class ModuleMapper<T, TId, TService>(
 			MapDownload(download);
 		MapEvents();
 		MapSitemap();
+		MapSeed();
 		foreach (var custom in _f.CustomRoutes)
 			custom(group);
 	}
@@ -703,6 +704,17 @@ internal sealed partial class ModuleMapper<T, TId, TService>(
 			return true;
 		await Problems.WriteAsync(context, Problems.Of(StatusCodes.Status409Conflict, "That is not possible now.")).ConfigureAwait(false);
 		return false;
+	}
+
+	private void MapSeed()
+	{
+		if (_f.SeedMake is not { } make || _f.Create.Call is not { } create)
+			return;
+		var count = _f.SeedCount;
+		services
+			.GetRequiredService<SeedSources>()
+			.Sources
+			.Enqueue((module.GetType().Name, (provider, cancellation) => Seeding.Run(provider, count, make, create, cancellation)));
 	}
 
 	// the module's pages for the sitemap: it lists the module and each item, under whatever prefix MapModules() was given
