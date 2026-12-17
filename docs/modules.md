@@ -490,6 +490,17 @@ kept for each `Accept`, `HX-Request` and query it was asked with. Only a `200` J
 and anything per user is never shared. Eviction is in this process: several instances need a shared output cache store
 (`AddOutputCache` takes one) to evict for each other. It publishes under NativeAOT with no trim warnings (the Jot example was published with it and run).
 
+### Seeing what was mapped
+
+```csharp
+app.MapModules();
+app.MapInspector();   // /_plumb
+```
+
+In Development the app logs a table of the routes its modules mapped; `MapInspector()` serves the same as a page, `/_plumb` unless you
+pass another pattern: each module with its methods, routes and who may call them (open, signed in, a policy, a role), and the
+representations the app offers. Anywhere but Development it is not found. It is plain HTML with no script.
+
 ### An Atom feed
 
 ```csharp
