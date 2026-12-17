@@ -53,7 +53,13 @@ public class SplitTests
 
 		json.StatusCode.Should().Be(HttpStatusCode.NotAcceptable);
 		list.Should().Contain("<h1>Notes</h1>").And.Contain("Remove archived");
-		show.Should().Contain($"action=\"/notes/{first}/archive\"").And.Contain($"href=\"/notes/{first}/delete\"");
+		show
+			.Should()
+			.Contain($"action=\"/notes/{first}/archive\"")
+			.And
+			.Contain($"action=\"/notes/{first}/delete\"")
+			.And
+			.Contain("popovertarget=\"plumb-delete\"");
 	}
 
 	[Test]

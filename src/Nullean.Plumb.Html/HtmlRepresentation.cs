@@ -72,6 +72,10 @@ internal sealed class HtmlRepresentation(HtmlViews views, IEnumerable<IHeadConte
 		await Write(context, reply, operations).ConfigureAwait(false);
 	}
 
+	// what Show tagged the item with (its ETag), which a delete has to send back
+	private static string? Version(HttpContext context) =>
+		context.Response.Headers.ETag.ToString() is { Length: > 2 } tag && tag[0] == '"' && tag[^1] == '"' ? Uri.UnescapeDataString(tag[1..^1]) : null;
+
 	private async Task Write<T>(HttpContext context, Reply<T> reply, ModuleOperations operations) where T : class
 	{
 		var module = context.GetEndpoint()?.Metadata.GetMetadata<ModuleEndpoint>();
@@ -131,7 +135,7 @@ internal sealed class HtmlRepresentation(HtmlViews views, IEnumerable<IHeadConte
 					};
 					var page = view.ShowPage is { } own
 						? await own(model, context).ConfigureAwait(false)
-						: new PageView(new HtmlSlice(DefaultPages.Show(view, model, operations, path, Link)), model);
+						: new PageView(new HtmlSlice(DefaultPages.Show(view, model, operations, path, Link, Version(context))), model);
 					await Render(context, view.Title, page, StatusCodes.Status200OK).ConfigureAwait(false);
 					return;
 				}
