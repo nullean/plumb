@@ -223,6 +223,21 @@ To have none:
 builder.Services.AddModules().AddHtml().WithoutDefaultStyles();
 ```
 
+## Faster navigation
+
+The default styles cross-fade between pages (`@view-transition { navigation: auto }`), unless the person asked for reduced
+motion; a browser without view transitions just navigates. Your own stylesheet can name regions with `view-transition-name` to
+animate them separately.
+
+```csharp
+builder.Services.AddModules().AddHtml().WithPrefetch();
+```
+
+`WithPrefetch()` has a browser that supports speculation rules (Chrome and Edge; others ignore it) fetch the page a link leads
+to when the pointer rests on it, so the click is nearly instant. It is a `Speculation-Rules` header on every HTML page and a
+small file at `/_plumb/prefetch.json`, not an inline script, so `script-src 'self'` allows it. Links with `rel="nofollow"`,
+`data-no-prefetch` or `download` are left alone. Only `GET` is fetched, which relies on a `GET` having no side effects.
+
 ## Content security policy
 
 The default styles are a `<link rel="stylesheet">` to a file Plumb serves itself, at `/_plumb/styles.<hash>.css`, so a policy
