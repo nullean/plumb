@@ -19,8 +19,10 @@ internal static class Styles
 		:root { color-scheme: light dark; --plumb-line: light-dark(#d5d9e0, #3a3f4b); --plumb-soft: light-dark(#f4f5f7, #23262d);
 			--plumb-accent: light-dark(#2457d6, #8fb0ff); --plumb-bad: light-dark(#a8201a, #ff9b95); }
 		*, *::before, *::after { box-sizing: border-box; }
-		body { font: 16px/1.5 system-ui, sans-serif; max-width: 46rem; margin: 2rem auto; padding: 0 1rem; }
+		body { font: 16px/1.5 system-ui, sans-serif; max-inline-size: 46rem; margin-block: 2rem; margin-inline: auto; padding-inline: 1rem; }
 		h1 { font-size: 1.6rem; line-height: 1.2; }
+		h1, h2, h3, legend { text-wrap: balance; }
+		p { text-wrap: pretty; }
 		a { color: var(--plumb-accent); }
 		nav { display: flex; gap: 1rem; flex-wrap: wrap; border-bottom: 1px solid var(--plumb-line); padding-bottom: .75rem; }
 		label { display: block; font-weight: 600; margin-bottom: .25rem; }
@@ -29,12 +31,14 @@ internal static class Styles
 			display: block; width: 100%; padding: .4rem .6rem; border: 1px solid var(--plumb-line); border-radius: .375rem;
 			background: Field; color: FieldText; }
 		input[type=range] { width: 100%; accent-color: var(--plumb-accent); }
-		p:has(> input[type=checkbox]) > label { display: inline; margin-right: .5rem; }
+		p:has(> input[type=checkbox]) > label { display: inline; margin-inline-end: .5rem; }
 		input[aria-invalid=true]:has(~ .field-error:not(:empty)), select[aria-invalid=true]:has(~ .field-error:not(:empty)),
 		textarea[aria-invalid=true]:has(~ .field-error:not(:empty)) { border-color: var(--plumb-bad); }
-		fieldset { border: 1px solid var(--plumb-line); border-radius: .5rem; margin: 1rem 0; padding: .5rem 1rem; }
+		input:user-invalid, select:user-invalid, textarea:user-invalid { border-color: var(--plumb-bad); }
+		textarea { field-sizing: content; min-block-size: 5lh; }
+		fieldset { border: 1px solid var(--plumb-line); border-radius: .5rem; margin-block: 1rem; padding-block: .5rem; padding-inline: 1rem; }
 		.choices label { display: block; font-weight: normal; margin: 0; }
-		legend { font-weight: 600; padding: 0 .25rem; }
+		legend { font-weight: 600; padding-inline: .25rem; }
 		.row { border-bottom: 1px solid var(--plumb-line); margin-bottom: .75rem; padding-bottom: .75rem; }
 		button, .btn { display: inline-block; padding: .35rem .9rem; border: 1px solid var(--plumb-line); border-radius: .375rem;
 			background: var(--plumb-soft); color: inherit; text-decoration: none; cursor: pointer; }
@@ -44,14 +48,14 @@ internal static class Styles
 		.actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: 1rem 0; }
 		.inline { display: inline; margin: 0; }
 		table { width: 100%; border-collapse: collapse; }
-		th, td { text-align: left; padding: .5rem .75rem .5rem 0; border-bottom: 1px solid var(--plumb-line); vertical-align: middle; }
+		th, td { text-align: start; padding-block: .5rem; padding-inline: 0 .75rem; border-bottom: 1px solid var(--plumb-line); vertical-align: middle; }
 		dt { font-weight: 600; }
 		dd { margin: 0 0 .75rem; }
 		.field-error { display: block; color: var(--plumb-bad); margin: .25rem 0 0; font-size: .9rem; }
 		.field-help { display: block; opacity: .75; margin: .25rem 0 0; font-size: .9rem; }
 		.field-error:empty, .form-errors:empty, .notices:empty { display: none; }
-		.notices { background: var(--plumb-soft); border-left: 3px solid var(--plumb-accent); border-radius: .375rem; padding: 0 1rem; margin: 1rem 0; }
-		.notices-error { border-left-color: var(--plumb-bad); }
+		.notices { background: var(--plumb-soft); border-inline-start: 3px solid var(--plumb-accent); border-radius: .375rem; padding-block: 0; padding-inline: 1rem; margin-block: 1rem; }
+		.notices-error { border-inline-start-color: var(--plumb-bad); }
 		.empty { opacity: .7; }
 		.search { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; margin: 1rem 0; }
 		.search label { margin: 0; }
@@ -62,6 +66,13 @@ internal static class Styles
 		.pager [aria-current] { font-weight: 600; }
 		[data-plumb-more] td, [data-plumb-more]:is(li, div) { text-align: center; }
 		[hidden] { display: none; }
+		@media (prefers-reduced-motion: reduce) {
+			*, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+		}
+		@media (forced-colors: active) {
+			input, select, textarea, button, .btn, fieldset { border-color: ButtonText; }
+			:focus-visible { outline: 2px solid Highlight; outline-offset: 2px; }
+		}
 		}
 		""";
 

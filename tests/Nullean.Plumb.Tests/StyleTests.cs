@@ -48,6 +48,27 @@ public class StyleTests
 	}
 
 	[Test]
+	public async Task The_sheet_respects_what_the_person_asked_their_system_for()
+	{
+		await using var host = await Host.Start();
+
+		var sheet = await SheetOf(host);
+
+		sheet.Should().Contain("@media (prefers-reduced-motion: reduce)").And.Contain("@media (forced-colors: active)");
+		sheet.Should().Contain("input:user-invalid").And.Contain("field-sizing: content").And.Contain("text-wrap: balance");
+	}
+
+	[Test]
+	public async Task The_sheet_uses_logical_properties_so_right_to_left_pages_work()
+	{
+		await using var host = await Host.Start();
+
+		var sheet = await SheetOf(host);
+
+		sheet.Should().NotMatchRegex("(margin|padding|border)-(left|right)|text-align:\\s*(left|right)");
+	}
+
+	[Test]
 	public async Task Another_address_than_the_sheets_is_not_answered_with_it()
 	{
 		await using var host = await Host.Start();
