@@ -173,44 +173,50 @@ internal sealed partial class ModuleMapper<T, TId, TService>(
 		if (_describe)
 			foreach (var parameter in list.Parameters?.Invoke(services) ?? [])
 				parameter.Register?.Invoke(_described);
+		var listHandler = Handler(false, async (context, representation) =>
+		{
+			if (list.Reader is not null)
+				context.Response.Headers["Accept-Query"] = "\"application/json\"";
+			object? query = null;
+			if (list.Reader is { } read)
+			{
+				(query, var violations) = read(context);
+				if (violations.Any(v => v.Severity == Severity.Error))
+				{
+					await representation.WriteAsync(context, new Reply<T>.Rejected(violations, null, null)).ConfigureAwait(false);
+					return;
+				}
+			}
+			if (list.Stream is { } stream)
+			{
+				var items = stream(Service(context), query, Request(context));
+				Cached(context, list);
+				await representation.WriteAsync(context, new Reply<T>.Streamed(items)).ConfigureAwait(false);
+				return;
+			}
+			var page = await list.Call!(Service(context), query, Request(context)).ConfigureAwait(false);
+			Cached(context, list);
+			if (list.IsPaged)
+				ListLinks.Write(context, page);
+			await representation.WriteAsync(
+				context,
+				new Reply<T>.Listed(page.Items) { Paged = list.IsPaged, Next = page.Next, Previous = page.Previous, Total = page.Total, Jump = page.Jump }
+			).ConfigureAwait(false);
+		});
 		Described(
 			list,
 			"GET",
 			"",
-			Handler(false, async (context, representation) =>
-			{
-				object? query = null;
-				if (list.Reader is { } read)
-				{
-					(query, var violations) = read(context);
-					if (violations.Any(v => v.Severity == Severity.Error))
-					{
-						await representation.WriteAsync(context, new Reply<T>.Rejected(violations, null, null)).ConfigureAwait(false);
-						return;
-					}
-				}
-				if (list.Stream is { } stream)
-				{
-					var items = stream(Service(context), query, Request(context));
-					Cached(context, list);
-					await representation.WriteAsync(context, new Reply<T>.Streamed(items)).ConfigureAwait(false);
-					return;
-				}
-				var page = await list.Call!(Service(context), query, Request(context)).ConfigureAwait(false);
-				Cached(context, list);
-				if (list.IsPaged)
-					ListLinks.Write(context, page);
-				await representation.WriteAsync(
-					context,
-					new Reply<T>.Listed(page.Items) { Paged = list.IsPaged, Next = page.Next, Previous = page.Previous, Total = page.Total, Jump = page.Jump }
-				).ConfigureAwait(false);
-			}),
+			listHandler,
 			id: false,
 			accepts: null,
 			answer: new Answer(StatusCodes.Status200OK, list.IsPaged ? typeof(Paged<T>) : typeof(IReadOnlyList<T>)),
 			errors: list.Reader is null ? [] : [StatusCodes.Status400BadRequest],
 			query: list.Parameters?.Invoke(services)
 		);
+		// the same list asked with its query record as a JSON body, for a query that does not fit an address
+		if (list.Reader is not null)
+			_ = Add(list, "QUERY", "", QueryBody.Read(listHandler)).WithMetadata(new ExcludeFromDescriptionAttribute());
 	}
 
 	private static RequestContext Request(HttpContext context) => ModuleRequest.Of(context);

@@ -469,6 +469,24 @@ public sealed partial record NoteSearch
 
 `?cursor=garbage` is then a `400` that names `cursor`, and a cursor past the end is still an empty page.
 
+### A query in a body
+
+A list with several filters, or a long search, does not always fit an address, and a URL is written into logs. A list that has a
+query record also answers the HTTP `QUERY` method, which is safe like `GET` but has a body:
+
+```http
+QUERY /notes
+Content-Type: application/json
+
+{ "q": "plumb", "sort": "-updated", "limit": 20, "tags": ["a", "b"] }
+```
+
+The members of the object are the record's members, read and checked by the same code as `GET /notes?q=plumb&...`, so the
+answer, the paging and the `400` for a value that is not allowed are the same. A value is a string, a number, a boolean or an
+array of them; a body that is not a flat object is a `400`, and one that is not `application/json` is a `415`. A `GET` of the list
+says `Accept-Query: "application/json"`. It is an API route beside `GET`, since a form cannot send it, and it is not in the
+OpenAPI document, whose versions before 3.2 have no `QUERY` operation.
+
 ## Streams and files
 
 A stream a browser can resume names its events: `.Id(item => item.Version.ToString())` sends an `id:`, and after a dropped
