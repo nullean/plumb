@@ -674,3 +674,15 @@ In your own page, `f.Variants` gives the rows, and `As<T>()` the field helpers w
 @f.AddRow(d => d.Shapes)                  @* a button for each type *@
 @f.AddVariant(d => d.Shapes, "circle")    @* or one *@
 ```
+
+## llms.txt
+
+```csharp
+app.MapLlmsTxt("Acme shop", "Products and orders of the Acme shop.");
+```
+
+`/llms.txt` is a markdown index for agents: a heading, a one-line summary and, for each module, the `GET` routes that anyone may call, as links
+(`/products/{id}` is written as the template it is). A route that needs a signed-in user, a role or a policy on its endpoint is left out, so the
+file never names something a stranger cannot fetch; a policy that is decided per item (`Authorize` on `Show`) is still listed, as the endpoint
+itself is open. The `/new`, `/edit` and `/delete` forms and the validation and inspector routes are left out. Each page of a module is also
+available as markdown with `Accept: text/markdown` or the `.md` extension. Title and summary must be one line, and the call throws when they are not.
