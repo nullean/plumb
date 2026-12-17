@@ -107,3 +107,10 @@ internal static class ModuleNames
 		return "/" + plural;
 	}
 }
+
+/// <summary>
+/// The id of a resource there is one of (<c>/settings</c>, <c>/me</c>): <c>Module&lt;Settings, Singleton, SettingsService&gt;</c>. The entity needs
+/// no <c>Id</c>, the item's routes are the module's own (<c>GET</c>, <c>PUT</c> and <c>PATCH /settings</c>, <c>POST /settings/{action}</c>), and
+/// the service calls that take an id take a <see cref="Singleton"/>, which has nothing in it.
+/// </summary>
+public readonly record struct Singleton;

@@ -150,6 +150,9 @@ internal static class Discovery
 		return "/" + name + (es ? "es" : "s");
 	}
 
+	/// <summary>The id of a resource there is one of: <c>Nullean.Plumb.Singleton</c>.</summary>
+	public static bool IsSingleton(ITypeSymbol type) => type.Name == "Singleton" && type.ContainingNamespace.ToDisplayString() == "Nullean.Plumb";
+
 	public static bool IsParsable(ITypeSymbol type) =>
 		type.AllInterfaces.Any(
 			i => i.Name == "IParsable" && i.ContainingNamespace.ToDisplayString() == "System" && i.TypeArguments.Length ==

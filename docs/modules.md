@@ -490,6 +490,31 @@ kept for each `Accept`, `HX-Request` and query it was asked with. Only a `200` J
 and anything per user is never shared. Eviction is in this process: several instances need a shared output cache store
 (`AddOutputCache` takes one) to evict for each other. It publishes under NativeAOT with no trim warnings (the Jot example was published with it and run).
 
+### A resource there is one of
+
+`/settings`, `/me`, a site's preferences: one record, no id. Use `Singleton` as the id and the entity needs no `Id` property:
+
+```csharp
+[Module("/settings")]
+public sealed class SettingsModule : Module<Settings, Singleton, SettingsStore>
+{
+    protected override void Configure(ModuleBuilder<Settings, Singleton, SettingsStore> f)
+    {
+        f.Version(s => s.Version.ToString());
+        f.Show.Use((store, _) => store.Get());
+        f.Update.Use((store, _, next) => store.Save(next));
+        f.Action("reset").Use((store, _) => store.Reset());
+    }
+}
+```
+
+The item's routes are the module's own: `GET` and `PUT /settings`, `POST /settings/reset`, and for a browser `GET /settings/edit` with its
+form posting back to `/settings`. Everything else is the same as for any module: negotiation, the entity's rules, `ETag` and `If-Match`,
+OpenAPI, the HTML pages, change feed and the typed routes (`SettingsRoutes.Show()` takes no id). The service call receives a `Singleton`,
+which has nothing in it, and the `RequestContext`, which is how a `/me` finds the signed-in user. Do not declare `List` or `Create`:
+a `POST` to the address is the form of the update. The generated client is not written for a singleton yet, and `Patch` is untested.
+A name that ends in an `s` is not pluralised by the default pattern; name the route with `[Module("/prefs")]`.
+
 ### An action on several rows
 
 ```csharp

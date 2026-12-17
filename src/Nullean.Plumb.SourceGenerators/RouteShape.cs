@@ -10,7 +10,8 @@ internal sealed class RouteShape
 		var id = Discovery.Full(module.Id);
 		Pattern = Discovery.DeclaredPattern(compilation, module) ?? Discovery.Pattern(module.Entity.Name);
 		var parameters = Discovery.Parameters(Pattern);
-		var key = Discovery.IsParsable(module.Id) ? null : Discovery.KeyParts(module.Id);
+		var singleton = Discovery.IsSingleton(module.Id);
+		var key = singleton ? [] : Discovery.IsParsable(module.Id) ? null : Discovery.KeyParts(module.Id);
 
 		// what the path needs before the item's own segments: each parameter of the pattern, from the key where it has it
 		var parents = parameters.Select((name, i) =>
@@ -23,8 +24,8 @@ internal sealed class RouteShape
 
 		ParentParameters = string.Join(", ", parents.Select(p => $"{p.Type} {p.Argument}"));
 		Parents = string.Join(", ", parents.Select(p => p.Argument));
-		ItemParameters = string.Join(", ", loose.Select(p => $"{p.Type} {p.Argument}").Concat([$"{id} id"]));
-		Item = string.Join(", ", loose.Select(p => p.Argument).Concat(["id"]));
+		ItemParameters = string.Join(", ", loose.Select(p => $"{p.Type} {p.Argument}").Concat(singleton ? [] : [$"{id} id"]));
+		Item = string.Join(", ", loose.Select(p => p.Argument).Concat(singleton ? [] : ["id"]));
 		ParentsOfItem = string.Join(", ", parents.Select(p => p.Property is null ? p.Argument : $"id.{Discovery.Escape(p.Property)}"));
 		var values = own is null
 			? ["id.ToString()!"]
