@@ -30,6 +30,19 @@ app.MapModules();
 Nothing is matched by name: an operation that is not declared is not mapped. The entity is a `record` with an `Id`.
 [Nullean.Plumb.Html](html.md) serves the same modules as HTML. A module with no record, `Module<TService>`, declares [jobs](jobs.md): work on a schedule, or that code starts; an action can [start one and answer `202 Accepted`](jobs.md#answering-202-accepted-actions-that-start-jobs).
 
+## What was mapped
+
+In Development the app logs a table of the routes its modules mapped once it has started: the method, the pattern, the module
+and who may call it (`open`, `anonymous`, `signed in`, `policy admin`, `roles staff`). It is how to see that a policy landed
+on the route you meant, and nothing is logged in any other environment.
+
+```
+The routes of the modules (Development only):
+  GET   /notes/            NotesModule  open
+  POST  /notes/            NotesModule  signed in
+  PUT   /notes/{id}        NotesModule  policy owner
+```
+
 ## Overriding
 
 Each level owns more of the request.

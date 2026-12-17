@@ -48,6 +48,9 @@ public sealed partial class PlumbBuilder
 			services.AddSingleton<IHostedService>(
 				sp => new MappingCheck(options, sp.GetRequiredService<ILoggerFactory>(), sp.GetServices<ServiceModuleRegistration>())
 			);
+			services.AddSingleton<IHostedService>(
+				sp => new RouteTable(sp, sp.GetService<IHostEnvironment>(), sp.GetService<IHostApplicationLifetime>(), sp.GetRequiredService<ILoggerFactory>())
+			);
 			services.AddSingleton<IHostedService>(sp => new ServiceLifetimeCheck(services, sp.GetRequiredService<IHostEnvironment>()));
 			AdaptChallenges(services);
 			// appended after the app's own configuration, so replacing the resolver does not lose the problem types
