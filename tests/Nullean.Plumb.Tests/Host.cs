@@ -261,6 +261,7 @@ public sealed partial class Host(WebApplication app) : IAsyncDisposable
 		if (also is not null)
 			_ = app.MapModules(also);
 		_ = app.MapOpenApi();
+		_ = app.MapLlmsTxt("Plumb tests", "Every module of the test host.");
 		await app.StartAsync();
 		return new Host(app);
 	}
