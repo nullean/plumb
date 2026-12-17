@@ -262,6 +262,18 @@ internal sealed class JobClient(JobRegistry registry, IJobStore store, IJobEngin
 		}
 	}
 
+	// for an action that starts the job its key names: the input is the body that was read, boxed
+	internal Task<JobRunId> StartBoxed(Type module, string name, object? input, string? owner, CancellationToken cancellation) =>
+		Record(
+			module,
+			name,
+			registry.Require(module, name).Spec.Kind == JobKind.FireAndForget ? JobKind.FireAndForget : JobKind.Background,
+			input,
+			null,
+			owner,
+			cancellation
+		);
+
 	private async Task<JobRunId> Record(Type module, string name, JobKind kind, object? input, TimeSpan? after, string? owner, CancellationToken cancellation)
 	{
 		var job = registry.Require(module, name);

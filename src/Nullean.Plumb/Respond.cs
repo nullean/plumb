@@ -13,6 +13,13 @@ public static class Respond
 	/// <summary>204 for a client; a browser goes back to the module's list.</summary>
 	public static IResult Done() => new Negotiated(c => c.Write(new Reply<object>.Changed(null, c.ModulePath, [])));
 
+	/// <summary>
+	/// 202 for a job that was started: <paramref name="status"/> is where to follow it (the route of <c>MapJobStatus</c> with the run's id), when it can be
+	/// followed. A browser is sent to <paramref name="status"/>, or back to the module's list.
+	/// </summary>
+	public static IResult Accepted(JobRunId id, string? status = null) =>
+		new Negotiated(c => c.Write(new Reply<object>.Accepted(id, status, c.ModulePath, false)));
+
 	public static IResult Item<T>(T item) where T : class => new Negotiated(c => c.Write(new Reply<T>.Shown(item)));
 
 	private readonly struct Target(HttpContext context, IRepresentation representation)

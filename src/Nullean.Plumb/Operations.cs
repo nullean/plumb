@@ -382,6 +382,8 @@ public abstract class ActionOperation<TId, TService>(string name) : Operation wh
 	internal virtual ParameterInfo? InputParameter => null;
 	// what the call returns, for the description
 	internal Type Returns = typeof(void);
+	// the action starts a job instead of calling its service (always, or when the client prefers async), for the description
+	internal bool StartsJob;
 	internal override bool HasCall => true;
 }
 
@@ -484,6 +486,7 @@ public sealed partial class InputAction<T, TInput, TId, TService>(string name) :
 	}
 
 	private Func<TService, TId, TInput, RequestContext, ValueTask<object?>>? _call;
+	private Func<TService, TId, TInput, RequestContext, ValueTask<object?>>? _async;
 
 	internal override ParameterInfo InputParameter => BodyShape<TInput>.Parameter;
 
@@ -525,7 +528,8 @@ public sealed partial class InputAction<T, TInput, TId, TService>(string name) :
 		return this;
 	}
 
-	Task IInputAction<TId, TService>.RunAsync(IInputRunner<TId, TService> runner) => runner.RunAsync(_call!);
+	Task IInputAction<TId, TService>.RunAsync(IInputRunner<TId, TService> runner) =>
+		runner.RunAsync(runner.PreferAsync && _async is not null ? _async : _call!);
 }
 
 // lets the mapper reach TInput without reflection
@@ -536,6 +540,9 @@ internal interface IInputAction<TId, TService> where TService : class
 
 internal interface IInputRunner<TId, TService> where TService : class
 {
+	// the client sent Prefer: respond-async
+	bool PreferAsync { get; }
+
 	Task RunAsync<TInput>(Func<TService, TId, TInput, RequestContext, ValueTask<object?>> call) where TInput : class;
 }
 

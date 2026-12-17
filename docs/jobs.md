@@ -161,6 +161,56 @@ named after the job (`"export-file"` is `ExportFile`).
 
 A schedule can be started outside its times with `Start` too (when it takes no input).
 
+## Answering `202 Accepted`: actions that start jobs
+
+An action of a resource module can hand its work to a job and answer at once. `Starts` always does; `Async` keeps the call and offers the job to clients that ask.
+
+```csharp
+protected override void Configure(ModuleBuilder<Dossier, Guid, DossierService> f)
+{
+	// always a job: 202, and the client follows Location
+	f.Action<ExportRequest>("export").Starts(NoteJobsKeys.Export);
+
+	// the call, unless the client sends  Prefer: respond-async
+	f.Action<ExportRequest>("export-now").Use((s, id, request) => s.Export(request)).Async(NoteJobsKeys.Export);
+}
+```
+
+The body is read and validated as for any action, then the job is started with it and the request answers:
+
+```http
+HTTP/1.1 202 Accepted
+Location: /jobs/0194...
+Retry-After: 2
+Preference-Applied: respond-async
+
+{"id":"0194...","status":"pending","location":"/jobs/0194..."}
+```
+
+A `FireAndForget` job answers `202` with no `Location` and no `Retry-After`: there is nothing to follow. `Prefer: respond-async` is read as a list of
+tokens (`return=minimal, respond-async; wait=5` asks for it); only an action that declares a job honours it, and an answer that took it says so with
+`Preference-Applied`. The same `Idempotency-Key` answers the same `202` and the same run. A browser that posts a form is redirected (`303`) to the status page.
+The OpenAPI document gets a `202` for the action (and keeps the `200` of an `Async` one).
+
+### Following the run: `MapJobStatus`
+
+```csharp
+app.MapModules();
+app.MapJobStatus("/jobs").Authorize("ops");   // the policy is optional
+```
+
+| Route | Answers |
+|---|---|
+| `GET /jobs/{id}` | `200` with `status`, `attempt`, times, the last `progress` the job reported and `links`; `Retry-After: 2` while it goes on. A `Background` run that succeeded answers `303` to `/jobs/{id}/result`; a failed or cancelled one a `200` with its `problem`. A browser (`Accept: text/html`) gets a page that polls itself every 2s (`hx-trigger`, with a `<meta refresh>` where there is no htmx) |
+| `GET /jobs/{id}/result` | the stored result as JSON; `409` while the run has not succeeded |
+| `DELETE /jobs/{id}` | `204` cancels; `409` when the run has ended |
+| `GET /jobs` | the runs of the signed-in user, newest first; `?job=`, `?status=`, `?limit=`, `?cursor=`; `404` for nobody |
+
+Who may read a run: the action records the user that started it (the name identifier claim, else the identity name). Everybody else gets a `404`,
+so the existence of a run is not told, unless they satisfy the policy given to `Authorize`, which reads, lists and cancels every run. A run
+started with nobody signed in is read by whoever holds its id. `MapJobStatus` must be called: an action that starts a job without it throws at the
+request, naming the call to add, and starts nothing. The routes are hand-mapped (not discovered) and are left out of the OpenAPI description.
+
 ## The run record and the store
 
 Every run is a `JobRun` in an `IJobStore`: the module, the job, status, attempt, when it was scheduled, started and finished, the input and result as JSON,
@@ -237,4 +287,5 @@ See [Testing](testing.md). Plumb's own tests put CsCheck properties over `CronEx
 - A time of a schedule missed while the app was down is not run on start.
 - `Concurrency` limits runs on one instance, not across instances.
 - Jobs are declared by `Module<TService>`; a resource module (`Module<T, TId, TService>`) starts jobs but does not declare them yet.
+- `Starts` and `Async` are on actions that take a body (`f.Action<TInput>`); the other action kinds do not start jobs yet. Typed clients do not follow `Location`, and there is no webhook on completion.
 - Cron has five fields, in the zone of the schedule; `L`, `W`, `#`, `?` and seconds are not read.

@@ -57,7 +57,7 @@ GitHub__ClientId=<id> GitHub__ClientSecret=<secret> dotnet run --project example
 
 ## Known limits
 
-- Jobs (`Module<TService>`, `docs/jobs.md`): the built-in engine is in-process over an `IJobStore`; only `InMemoryJobStore` ships, so one instance until a database store exists. A schedule missed while the app was down is not made up. `Concurrency` is per instance. A resource module starts jobs and does not declare them. `JobDiscovery` in the generator reads `Configure` through the builder parameter's own name (an alias is not followed), and the registry re-checks at start what the generator checks at build.
+- Jobs (`Module<TService>`, `docs/jobs.md`): the built-in engine is in-process over an `IJobStore`; only `InMemoryJobStore` ships, so one instance until a database store exists. A schedule missed while the app was down is not made up. `Concurrency` is per instance. A resource module starts jobs and does not declare them. `Starts`/`Async` exist on body actions only; `MapJobStatus` is hand-mapped, and a run is read by its owner (the user that started it) or by the `Authorize` policy. `JobDiscovery` in the generator reads `Configure` through the builder parameter's own name (an alias is not followed), and the registry re-checks at start what the generator checks at build.
 
 - Forms edit strings, numbers, booleans, enums, dates and times, records made of those, and lists of either or of mixed
   record types. A list of strings with `[AllowedValues]` is one group of checkboxes, and so is a `[Flags]` enum. A single

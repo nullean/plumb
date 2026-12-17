@@ -31,6 +31,9 @@ public sealed record RequestContext(ClaimsPrincipal User, TimeProvider Time, Can
 	/// <summary>Cookies to set or delete with the answer. They cannot be changed once a stream has started.</summary>
 	public IResponseCookies ResponseCookies { get => _responseCookies ?? Detached.Response.Cookies; init => _responseCookies = value; }
 
+	// the request's services, for the calls Plumb makes on a module's behalf (starting a job); not something a service reaches for
+	internal IServiceProvider? Services { get; init; }
+
 	/// <summary>The version the client changed or deleted, when the module declares one.</summary>
 	public string? ExpectedVersion { get; init; }
 

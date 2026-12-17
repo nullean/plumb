@@ -546,7 +546,7 @@ internal sealed partial class ModuleMapper<T, TId, TService>(
 			_ => throw new InvalidOperationException($"{module.GetType().Name}: the action '{action.Name}' has no call. Give it one with Use or UseAsync.")
 		};
 
-		var answer = AnswerOf(action.Returns);
+		var answer = action.StartsJob ? new Answer(StatusCodes.Status202Accepted, null) : AnswerOf(action.Returns);
 		List<int> errors = [StatusCodes.Status400BadRequest, StatusCodes.Status409Conflict];
 		// an item may not be there; a collection action says so only with what it returns
 		if (!onCollection || action.Returns != typeof(void))
@@ -573,6 +573,8 @@ internal sealed partial class ModuleMapper<T, TId, TService>(
 		bool validateOnly = false
 	) : IInputRunner<TId, TService>
 	{
+		public bool PreferAsync => AsyncOperations.Prefers(context.Request);
+
 		public async Task RunAsync<TInput>(Func<TService, TId, TInput, RequestContext, ValueTask<object?>> call) where TInput : class
 		{
 			if (!mapper._key.TryRead(context, out var id))
@@ -609,6 +611,15 @@ internal sealed partial class ModuleMapper<T, TId, TService>(
 		if (outcome.Value is null or false)
 		{
 			await NotFound(context, representation).ConfigureAwait(false);
+			return;
+		}
+		// the action started a job: 202, and where to follow it
+		if (outcome.Value is JobStarted started)
+		{
+			await representation.WriteAsync(
+				context,
+				new Reply<T>.Accepted(started.Id, AsyncOperations.StatusLocation(context, started), location, started.Preferred)
+			).ConfigureAwait(false);
 			return;
 		}
 		var value = outcome.Value is true ? null : outcome.Value;

@@ -96,6 +96,10 @@ internal sealed class HtmlRepresentation(HtmlViews views, IEnumerable<IHeadConte
 			case Reply<T>.Removed removed:
 				SeeOther(context, removed.Location);
 				return;
+			// a browser follows the run on its status page, or goes back to where it was when there is nothing to follow
+			case Reply<T>.Accepted accepted:
+				SeeOther(context, accepted.Location ?? accepted.Back);
+				return;
 			case Reply<T>.Listed listed when view is not null:
 				{
 					var model = new ListModel<T>(listed.Items, CsrfToken.For(context))
