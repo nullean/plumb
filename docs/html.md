@@ -223,6 +223,14 @@ To have none:
 builder.Services.AddModules().AddHtml().WithoutDefaultStyles();
 ```
 
+## Markdown for agents and terminals
+
+`Accept: text/markdown` (or `/notes/1.md`, with `WithFormatsInTheAddress()`) answers a show page as a heading and a line for each
+field, and a list as a table whose first column links to the item, written from the same field information as the HTML pages.
+Strings are escaped so a value is text and never markup, and stay on one line. It is for reading: a write, a problem or a stream
+asked for as markdown is answered as JSON would answer it. A bare `*/*` still gets what it did before (HTML), and an HTML page of a
+module says `Link: <...>; rel="alternate"; type="text/markdown"` so the format can be found. `Vary: Accept` is already on every answer.
+
 ## Faster navigation
 
 The default styles cross-fade between pages (`@view-transition { navigation: auto }`), unless the person asked for reduced

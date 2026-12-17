@@ -76,6 +76,10 @@ internal sealed class HtmlRepresentation(HtmlViews views, IEnumerable<IHeadConte
 	private static string? Version(HttpContext context) =>
 		context.Response.Headers.ETag.ToString() is { Length: > 2 } tag && tag[0] == '"' && tag[^1] == '"' ? Uri.UnescapeDataString(tag[1..^1]) : null;
 
+	// the same address in markdown, for a client that asks for it by Accept
+	private static void Alternate(HttpContext context) =>
+		context.Response.Headers.Append("Link", $"<{context.Request.PathBase}{context.Request.Path}>; rel=\"alternate\"; type=\"text/markdown\"");
+
 	private async Task Write<T>(HttpContext context, Reply<T> reply, ModuleOperations operations) where T : class
 	{
 		var module = context.GetEndpoint()?.Metadata.GetMetadata<ModuleEndpoint>();
@@ -106,6 +110,7 @@ internal sealed class HtmlRepresentation(HtmlViews views, IEnumerable<IHeadConte
 				return;
 			case Reply<T>.Listed listed when view is not null:
 				{
+					Alternate(context);
 					var model = new ListModel<T>(listed.Items, CsrfToken.For(context))
 					{
 						Allowed = operations,
@@ -127,6 +132,7 @@ internal sealed class HtmlRepresentation(HtmlViews views, IEnumerable<IHeadConte
 				}
 			case Reply<T>.Shown shown when view is not null:
 				{
+					Alternate(context);
 					var model = new ShowModel<T>(shown.Item, CsrfToken.For(context))
 					{
 						Allowed = operations,

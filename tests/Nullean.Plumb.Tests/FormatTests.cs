@@ -76,7 +76,7 @@ public sealed class FormatTests
 			var path = $"/echo/{parent}/{name}{(ext.Length == 0 ? "" : "." + ext)}";
 			using var response = await host.Client.GetAsync(path);
 			var (seen, accept) = (await response.Content.ReadAsStringAsync()) is var body && body.Split('|') is [var p, var a] ? (p, a) : (body, "?");
-			var known = ext.ToLowerInvariant() is "json" or "html";
+			var known = ext.ToLowerInvariant() is "json" or "html" or "md";
 			var expectedPath = known ? path[..path.LastIndexOf('.')] : path;
 			if (seen != expectedPath || known != (accept.Length > 0))
 				failures.Add($"{path} -> {seen} [{accept}]");
