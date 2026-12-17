@@ -99,3 +99,18 @@ invalid: no `Contact`, an `Expires` that is missing or already past (a file that
 release), a contact that is not an `https:`, `mailto:` or `tel:` address, or a value with a line break in it. `MapChangePassword`
 redirects `/.well-known/change-password` to a path of your app, the address password managers ask for; anything that is not a path of
 the app is refused when it is mapped.
+
+## Real-user Web Vitals
+
+```csharp
+app.MapWebVitals();   // POST /_plumb/vitals, GET /_plumb/vitals.js
+```
+
+```html
+<script src="/_plumb/vitals.js" data-endpoint="/_plumb/vitals" defer></script>
+```
+
+The script measures LCP, CLS, INP and TTFB in the browser and sends them with `sendBeacon` as the page is left. Each value is added to the
+`plumb.web.vital` histogram, tagged with the metric, so real-user numbers appear next to the operation metrics in whatever collects the meter,
+with no third party. Anyone can post to the address, so it keeps nothing but the number: a name other than LCP, CLS, INP, FCP or TTFB, or
+a value that is not a number from 0 to 1,000,000, is a 400. It is opt-in, since the script is only worth sending to pages you want measured.
