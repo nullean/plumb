@@ -184,7 +184,7 @@ public class TelemetryTests
 		{
 			_listener.InstrumentPublished = (instrument, listener) =>
 			{
-				if (instrument.Meter.Name == "Nullean.Plumb")
+				if (instrument.Meter.Name == "Nullean.Plumb" && instrument.Name.StartsWith("plumb.operation", StringComparison.Ordinal))
 					listener.EnableMeasurementEvents(instrument);
 			};
 			_listener.SetMeasurementEventCallback<long>((i, v, tags, _) => Taken.Enqueue((i.Name, v, tags.ToArray().ToDictionary(t => t.Key, t => t.Value))));
