@@ -515,6 +515,24 @@ which has nothing in it, and the `RequestContext`, which is how a `/me` finds th
 a `POST` to the address is the form of the update. The generated client is not written for a singleton yet, and `Patch` is untested.
 A name that ends in an `s` is not pluralised by the default pattern; name the route with `[Module("/prefs")]`.
 
+### A list of what has no id
+
+A search hit, a dashboard row or an audit entry has no `Id`, and needs none: declare only `List` and use `Singleton` as the id.
+
+```csharp
+[Module("/hits")]
+public sealed class HitsModule : Module<Hit, Singleton, SearchService>
+{
+    protected override void Configure(ModuleBuilder<Hit, Singleton, SearchService> f) =>
+        f.List.Query<SearchQuery>().UsePaged((s, query) => s.Search(query));
+}
+```
+
+It is a module like any other for the list: the query record and its checks, paging and `Link` headers, sorting, the OpenAPI description,
+`Accept` of JSON, HTML (a table whose rows have no link, since there is nothing to link to), CSV, markdown and an Atom feed, and server
+caching. There is no `Show`, `Create` or any write, so those routes are not found. If one row can also be shown, give it a module with an
+id of its own.
+
 ### An action on several rows
 
 ```csharp

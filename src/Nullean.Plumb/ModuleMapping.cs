@@ -135,7 +135,8 @@ internal sealed partial class ModuleMapper<T, TId, TService>(
 			endpoint.Metadata.Add(new ModuleEndpoint(moduleType, basePath, operations)
 			{
 				Guards = guards,
-				Item = item => _key.Item(shape.Id((T)item)),
+				// a resource with no id and nothing to show has no address for a row to link to
+				Item = typeof(TId) == typeof(Singleton) && _f.Show.Call is null && _f.Show.Replacement is null ? null : item => _key.Item(shape.Id((T)item)),
 				Query = query
 			});
 			_paths[moduleType] = basePath;
