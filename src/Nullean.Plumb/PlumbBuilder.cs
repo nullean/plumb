@@ -41,6 +41,7 @@ public sealed partial class PlumbBuilder
 			services.AddSingleton(provider => new Navigation(provider.GetRequiredService<ModulePaths>(), provider.GetServices<NavEntry>()));
 			services.AddSingleton<DescribedTypes>();
 			services.AddProblemDetails();
+			services.AddSingleton<IStartupFilter>(new FormatsFilter(options));
 			services.AddSingleton<IStartupFilter>(new StatusPagesFilter(options));
 			services.AddSingleton<IStartupFilter>(new SecurityHeadersFilter(options));
 			// the app's singletons are all registered by the time the host starts, so the check waits for that
@@ -196,6 +197,8 @@ internal sealed class PlumbOptions
 	public bool JobsAdded { get; set; }
 
 	public bool StatusPages { get; set; } = true;
+
+	public bool Formats { get; set; }
 
 	public bool SecurityHeadersOn { get; set; } = true;
 

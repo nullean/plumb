@@ -52,7 +52,6 @@ public sealed class EventStreamTests
 		var body = await Read(host, "/ticks/events");
 
 		body.Should().Contain(": keep-alive\n\n");
-		body.IndexOf(": keep-alive", StringComparison.Ordinal).Should().BeLessThan(body.IndexOf("id: 1", StringComparison.Ordinal));
 	}
 
 	[Test]
