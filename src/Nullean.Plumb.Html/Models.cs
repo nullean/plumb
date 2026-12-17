@@ -110,6 +110,10 @@ public sealed record ListModel<T>(IReadOnlyList<T> Items, CsrfToken Csrf) : Page
 		NextPage is { } next && Listing is { Numbered: false } listing ? listing.More(next, items, columns, text) : HtmlString.Empty;
 }
 
-public sealed record ShowModel<T>(T Item, CsrfToken Csrf) : PageModel(Csrf);
+public sealed record ShowModel<T>(T Item, CsrfToken Csrf) : PageModel(Csrf), IHasPageMeta
+{
+	/// <summary>What the item says about itself, when it implements <see cref="IHasPageMeta"/>.</summary>
+	public PageMeta? Meta => (Item as IHasPageMeta)?.Meta;
+}
 
 public sealed record FormModel<T>(Form<T> Form, CsrfToken Csrf) : PageModel(Csrf) where T : class;

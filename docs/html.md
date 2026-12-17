@@ -281,6 +281,34 @@ In the outermost layout of your own:
 RazorSlices asks only a layout's direct child for a section, so a layout in the middle hands the page's sections up:
 `protected override async Task ExecuteSectionAsync(string name) { await RenderSectionAsync(name); }`.
 
+## What a page says about itself
+
+A page describes itself from the item it shows. Implement `IHasPageMeta` on the item (or on a composer's view model) and its
+show page gets the title, description, canonical address, Open Graph tags, `noindex` and JSON-LD, with nothing else to wire:
+
+```csharp
+public sealed record Note : IHasPageMeta
+{
+    public int Id { get; init; }
+    public string Title { get; init; } = "";
+    public string Body { get; init; } = "";
+
+    [JsonIgnore]   // it is for the page, not for the API
+    public PageMeta? Meta => new()
+    {
+        Title = Title,
+        Description = Body.Length > 160 ? Body[..160] : Body,
+        Canonical = $"https://example.test/notes/{Id}",
+        Type = "article",
+    };
+}
+```
+
+Everything is encoded where it is written. `Title` replaces the module's title in `<title>`, so a layout that writes
+`@Model.Title` and `@Model.Head` needs no change. A page with no `Meta` is as it was. `JsonLd` is JSON text, written as a data
+block, which a policy of `script-src 'self'` does not block; a `<` in it is escaped so it cannot close the block. Give
+`Canonical` and `Image` as absolute addresses, since a crawler does not know your host.
+
 ## Navigation
 
 Any layout, nested or not, asks for the app's links with `@this.PlumbNav()` and for the way down to the page with
