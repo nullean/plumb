@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Html;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Net.Http.Headers;
 
 namespace Nullean.Plumb;
@@ -67,6 +68,25 @@ public sealed class EventsOperation<T, TService> : Operation where T : class whe
 	{
 		Call = (s, request) => call(s, request, request.Cancellation);
 		return this;
+	}
+
+	/// <summary>
+	/// The stream is what this module changes: each item that is created, updated, patched or returned by an action, as it happens, with no
+	/// code in the service. A deleted item has none to send. Changes of this process only; see <see cref="IChangeFeed{T}"/>.
+	/// </summary>
+	public EventsOperation<T, TService> Changes()
+	{
+		Call = static (_, request) => Items(request.Services!.GetRequiredService<ChangeFeeds>().For<T>().Watch(request.Cancellation));
+		return this;
+	}
+
+	private static async IAsyncEnumerable<T> Items(IAsyncEnumerable<Change<T>> changes)
+	{
+		await foreach (var change in changes.ConfigureAwait(false))
+		{
+			if (change.Item is { } item)
+				yield return item;
+		}
 	}
 
 	/// <summary>Sends HTML instead, which is what htmx swaps into a page. Build it with an <see cref="HtmlContentBuilder"/> so values are encoded.</summary>

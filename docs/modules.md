@@ -487,6 +487,28 @@ array of them; a body that is not a flat object is a `400`, and one that is not 
 says `Accept-Query: "application/json"`. It is an API route beside `GET`, since a form cannot send it, and it is not in the
 OpenAPI document, whose versions before 3.2 have no `QUERY` operation.
 
+## Hearing about changes
+
+Plumb sees every write a module performs, so it says so. After a create, an update, a patch, a delete or an action succeeds
+(never after one that is refused or fails), it publishes a `Change<T>`: the kind, the id, the item the call returned (none for a
+delete), the action's name, who did it and when.
+
+```csharp
+// from a hosted service, which lives as long as the app
+await foreach (var change in changes.For<Note>().Watch(stoppingToken))
+    await index.UpdateAsync(change.Id, change.Item);
+
+// or a callback, until disposed
+using var audit = changes.For<Note>().Subscribe(c => log.WriteAsync(c));
+```
+
+`changes` is the `ChangeFeeds` service. A watcher sees changes from the moment it starts and nothing before, and one that cannot
+keep up loses its oldest changes rather than slowing a write; a subscriber that throws is ignored. It is in this process: with
+several instances each sees its own writes, so carry them further with a message bus from a subscriber.
+
+For a page that updates by itself, `f.Events.Changes()` is the stream, with no code in the service: each created, updated or
+acted-on item is an event, as JSON or, with `Fragment`, as HTML for htmx.
+
 ## Streams and files
 
 A stream a browser can resume names its events: `.Id(item => item.Version.ToString())` sends an `id:`, and after a dropped
