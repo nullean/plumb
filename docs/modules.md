@@ -617,6 +617,20 @@ Names come from your code. An id, a path, a query, a header or a body is never a
 They go to the category `Nullean.Plumb`. A request the framework refuses before the operation runs (authentication,
 authorization, routing, rate limits) is not seen: it never reaches Plumb.
 
+## Choosing the representation in the address
+
+`Accept` is how a client picks JSON or HTML, and a link, an address bar and a quick `curl` cannot set it. One call lets the
+address do it:
+
+```csharp
+builder.Services.AddModules().AddJson().AddHtml().WithFormatsInTheAddress();
+```
+
+`/notes/1.json`, `/notes.html` and `/notes?format=json` then answer in that representation, whatever `Accept` says. The name is
+the subtype of the media type (`json`, `html`, and whatever representation you add). An unknown `format` is a `406` that lists
+the ones there are; an extension that names no representation is left in the path. It is off by default because an id such as
+`report.json` would be taken for a format.
+
 ## What a request gets
 
 | Problem | Answer (`application/problem+json`) |
