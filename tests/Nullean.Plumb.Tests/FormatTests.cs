@@ -9,7 +9,7 @@ using Nullean.Plumb.Html;
 
 namespace Nullean.Plumb.Tests;
 
-/// <summary><c>/widgets/1.json</c>, <c>/widgets.html</c> and <c>?format=json</c> choose the representation the way Accept does.</summary>
+/// <summary><c>/widgets/1.json</c> and <c>/widgets.html</c> choose the representation the way Accept does.</summary>
 public sealed class FormatTests
 {
 	private static async Task<Host> Start(bool formats = true)
@@ -32,8 +32,6 @@ public sealed class FormatTests
 	[Arguments("/widgets/1.json", "text/html", "application/json")]
 	[Arguments("/widgets/1.html", "application/json", "text/html")]
 	[Arguments("/widgets/1.JSON", "text/html", "application/json")]
-	[Arguments("/widgets/1?format=json", "text/html", "application/json")]
-	[Arguments("/widgets/1?format=.html", "application/json", "text/html")]
 	[Arguments("/widgets.json", "text/html", "application/json")]
 	public async Task The_address_beats_Accept(string path, string accept, string answered)
 	{
@@ -46,15 +44,14 @@ public sealed class FormatTests
 	}
 
 	[Test]
-	public async Task An_unknown_format_is_a_406_that_names_the_ones_there_are()
+	public async Task A_format_query_value_is_left_to_the_app()
 	{
 		await using var host = await Start();
 
-		using var response = await host.Send(HttpMethod.Get, "/widgets/1?format=yaml", "application/json");
+		using var response = await host.Send(HttpMethod.Get, "/echo/x?format=yaml", "application/json");
 
-		response.StatusCode.Should().Be(HttpStatusCode.NotAcceptable);
-		response.Content.Headers.ContentType!.MediaType.Should().Be("application/problem+json");
-		(await response.Content.ReadAsStringAsync()).Should().Contain("json").And.Contain("html");
+		response.StatusCode.Should().Be(HttpStatusCode.OK);
+		(await response.Content.ReadAsStringAsync()).Should().Be("/echo/x|application/json");
 	}
 
 	[Test]
@@ -63,10 +60,8 @@ public sealed class FormatTests
 		await using var host = await Start(formats: false);
 
 		using var suffix = await host.Send(HttpMethod.Get, "/widgets/1.json", "application/json");
-		using var query = await host.Send(HttpMethod.Get, "/echo/x?format=yaml", "application/json");
 
 		suffix.StatusCode.Should().Be(HttpStatusCode.NotFound);
-		query.StatusCode.Should().Be(HttpStatusCode.OK);
 	}
 
 	[Test]
