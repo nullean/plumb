@@ -488,7 +488,7 @@ names (or every item, for an action on the collection). The lifetime is only a l
 kept for each `Accept`, `HX-Request` and query it was asked with. Only a `200` JSON answer to a request with no identity (no
 `Authorization` header, no cookie, no signed-in user) is kept, so a page, which holds the visitor's antiforgery token and notices,
 and anything per user is never shared. Eviction is in this process: several instances need a shared output cache store
-(`AddOutputCache` takes one) to evict for each other. It is not yet checked under NativeAOT.
+(`AddOutputCache` takes one) to evict for each other. It publishes under NativeAOT with no trim warnings (the Jot example was published with it and run).
 
 ### A query in a body
 
