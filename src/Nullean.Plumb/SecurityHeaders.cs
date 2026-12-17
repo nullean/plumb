@@ -67,11 +67,17 @@ public sealed class SecurityHeadersOptions
 	}
 }
 
-internal sealed class SecurityHeadersFilter(SecurityHeadersOptions options) : IStartupFilter
+internal sealed class SecurityHeadersFilter(PlumbOptions plumb) : IStartupFilter
 {
 	public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) =>
 		app =>
 		{
+			if (!plumb.SecurityHeadersOn)
+			{
+				next(app);
+				return;
+			}
+			var options = plumb.SecurityHeaders;
 			_ = app.Use((context, pipeline) =>
 			{
 				var development = context.RequestServices.GetService<IHostEnvironment>()?.IsDevelopment() == true;
@@ -95,15 +101,21 @@ internal sealed class SecurityHeadersFilter(SecurityHeadersOptions options) : IS
 public sealed partial class PlumbBuilder
 {
 	/// <summary>
-	/// Sends <c>X-Content-Type-Options: nosniff</c>, a conservative <c>Referrer-Policy</c>, <c>frame-ancestors 'self'</c> and, over HTTPS
-	/// outside Development, <c>Strict-Transport-Security</c>, on every response. Each can be changed or left out in <paramref name="configure"/>;
-	/// a header a response already has is kept.
+	/// The security headers are on without this call: <c>X-Content-Type-Options: nosniff</c>, a conservative <c>Referrer-Policy</c>,
+	/// <c>frame-ancestors 'self'</c> and, over HTTPS outside Development, <c>Strict-Transport-Security</c>, on every response. Call it to change
+	/// or leave out one of them; a header a response already has is kept.
 	/// </summary>
 	public PlumbBuilder AddSecurityHeaders(Action<SecurityHeadersOptions>? configure = null)
 	{
-		var options = new SecurityHeadersOptions();
-		configure?.Invoke(options);
-		Services.AddSingleton<IStartupFilter>(new SecurityHeadersFilter(options));
+		_options.SecurityHeadersOn = true;
+		configure?.Invoke(_options.SecurityHeaders);
+		return this;
+	}
+
+	/// <summary>Sends none of them: for an app whose proxy or gateway owns these headers.</summary>
+	public PlumbBuilder WithoutSecurityHeaders()
+	{
+		_options.SecurityHeadersOn = false;
 		return this;
 	}
 }
