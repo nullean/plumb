@@ -19,6 +19,18 @@ public sealed record RouteKey<TId>(IReadOnlyList<string> Parts, RouteKey<TId>.Re
 [EditorBrowsable(EditorBrowsableState.Never)]
 public static class RouteKey
 {
+	/// <summary>The key of a resource there is one of: no value, and no segment in the path.</summary>
+	public static RouteKey<Singleton> OfSingleton() =>
+		new(
+			[],
+			static (_, out key) =>
+			{
+				key = default;
+				return true;
+			},
+			static _ => []
+		);
+
 	/// <summary>A key that is one value.</summary>
 	public static RouteKey<TId> Of<TId>() where TId : IParsable<TId> =>
 		new(["id"], static (values, out key) => TId.TryParse(values[0], null, out key!), static id => [id?.ToString()]);
@@ -46,7 +58,7 @@ internal sealed class ModuleKey<TId>
 		_inPattern = [.. key.Parts.Select(parameters.Contains)];
 		Parents = _inPattern.Any(p => p);
 		var own = key.Parts.Where((_, i) => !_inPattern[i]).ToArray();
-		if (own.Length == 0)
+		if (own.Length == 0 && key.Parts.Count > 0)
 			throw new InvalidOperationException($"{module.Name}: every part of the key is in '{pattern}', which leaves an item no route of its own.");
 		ItemTemplate = string.Concat(own.Select(p => $"/{{{p}}}"));
 	}

@@ -109,7 +109,7 @@ public sealed class PlumbHtmlGenerator : IIncrementalGenerator
 		{
 			var folder = Folder(module.Module);
 			var title = Words(Discovery.Pattern(module.Entity.Name).Substring(1).Replace('-', ' '));
-			View(shapes, views, module.Entity, title, hasId: true, folder, slices, compilation, composers, library);
+			View(shapes, views, module.Entity, title, hasId: !Discovery.IsSingleton(module.Id), folder, slices, compilation, composers, library);
 		}
 		foreach (var input in inputs.Where(done.Add))
 			View(shapes, views, input, Words(input.Name), hasId: false, null, slices, compilation, composers, library);

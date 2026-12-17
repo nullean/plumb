@@ -16,6 +16,8 @@ namespace Nullean.Plumb.Tests;
 [JsonSerializable(typeof(Widget))]
 [JsonSerializable(typeof(Folio))]
 [JsonSerializable(typeof(IReadOnlyList<Folio>))]
+[JsonSerializable(typeof(Prefs))]
+[JsonSerializable(typeof(IReadOnlyList<Prefs>))]
 [JsonSerializable(typeof(Article))]
 [JsonSerializable(typeof(IReadOnlyList<Article>))]
 [JsonSerializable(typeof(Profile))]
@@ -117,6 +119,8 @@ public sealed partial class Host(WebApplication app) : IAsyncDisposable
 
 	public FolioStore Folios => app.Services.GetRequiredService<FolioStore>();
 
+	public PrefsStore Prefs => app.Services.GetRequiredService<PrefsStore>();
+
 	public ArticleStore Articles => app.Services.GetRequiredService<ArticleStore>();
 
 	public TickerStore Tickers => app.Services.GetRequiredService<TickerStore>();
@@ -169,6 +173,7 @@ public sealed partial class Host(WebApplication app) : IAsyncDisposable
 		builder.Services.AddSingleton<WidgetService>();
 		builder.Services.AddSingleton<TickerStore>();
 		builder.Services.AddSingleton<ArticleStore>();
+		builder.Services.AddSingleton<PrefsStore>();
 		builder.Services.AddSingleton<FolioStore>();
 		builder.Services.AddSingleton<ProfileStore>();
 		builder.Services.AddSingleton<OrderStore>();

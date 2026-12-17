@@ -113,7 +113,7 @@ public sealed class PlumbGenerator : IIncrementalGenerator
 		{
 			if (!IsValidEntity(module))
 				spc.ReportDiagnostic(Diagnostic.Create(EntityShape, Where(module.Module), module.Entity.Name, module.Id.Name));
-			else if (!Discovery.IsParsable(module.Id) && Discovery.KeyParts(module.Id) is null)
+			else if (!Discovery.IsSingleton(module.Id) && !Discovery.IsParsable(module.Id) && Discovery.KeyParts(module.Id) is null)
 				spc.ReportDiagnostic(Diagnostic.Create(KeyShape, Where(module.Module), module.Id.ToDisplayString()));
 			else
 				modules.Add(module);
@@ -239,6 +239,9 @@ public sealed class PlumbGenerator : IIncrementalGenerator
 	{
 		if (!module.Entity.IsRecord)
 			return false;
+		// a resource there is one of has no id to look for
+		if (Discovery.IsSingleton(module.Id))
+			return true;
 		var property = Properties(module.Entity).FirstOrDefault(p => p.Name == "Id");
 		return property is { SetMethod: not null } && SymbolEqualityComparer.Default.Equals(property.Type, module.Id);
 	}
@@ -287,7 +290,7 @@ public sealed class PlumbGenerator : IIncrementalGenerator
 			);
 		}
 		body.AppendLine("}");
-		if (ClientWriter.Wanted(module))
+		if (ClientWriter.Wanted(module) && !Discovery.IsSingleton(module.Id))
 			body.Append(new ClientWriter(compilation, module, shape).Write(actions, visibility));
 		if (space is null)
 			source.Append(body);
@@ -479,6 +482,12 @@ public sealed class PlumbGenerator : IIncrementalGenerator
 			var id = Discovery.Full(module.Id);
 			source.AppendLine($"\t\t\tif (chosen(typeof({Discovery.Full(module.Module)})))");
 			source.AppendLine($"\t\t\tglobal::Nullean.Plumb.ModuleMapping.MapModule(all, new {Discovery.Full(module.Module)}(),");
+			if (Discovery.IsSingleton(module.Id))
+			{
+				source.AppendLine($"\t\t\t\tnew global::Nullean.Plumb.EntityShape<{entity}, {id}>(static x => default, static (x, id) => x,");
+				source.AppendLine("\t\t\t\t\tglobal::Nullean.Plumb.RouteKey.OfSingleton()));");
+				continue;
+			}
 			source.AppendLine($"\t\t\t\tnew global::Nullean.Plumb.EntityShape<{entity}, {id}>(static x => x.Id, static (x, id) => x with {{ Id = id }},");
 			source.AppendLine($"\t\t\t\t\t{RouteKey(module.Id)}));");
 		}
