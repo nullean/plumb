@@ -89,7 +89,8 @@ internal static class ModuleRequest
 			Cookies = context.Request.Cookies,
 			ResponseHeaders = context.Response.Headers,
 			ResponseCookies = context.Response.Cookies,
-			Route = context.Request.RouteValues
+			Route = context.Request.RouteValues,
+			Services = context.RequestServices
 		};
 }
 

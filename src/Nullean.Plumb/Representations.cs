@@ -43,6 +43,13 @@ public abstract record Reply<T> where T : class
 	/// <summary>An update or an action: <paramref name="Value"/> is what to answer with, null for nothing.</summary>
 	public sealed record Changed(object? Value, string Location, IReadOnlyList<Violation> Notices) : Reply<T>;
 
+	/// <summary>
+	/// An action started a job instead of doing the work now: <paramref name="Id"/> is the run, <paramref name="Location"/> its status resource when it can be
+	/// followed, and <paramref name="Back"/> where a browser goes when it cannot. <paramref name="Preferred"/> is true when the client asked for it with
+	/// <c>Prefer: respond-async</c>.
+	/// </summary>
+	public sealed record Accepted(JobRunId Id, string? Location, string Back, bool Preferred) : Reply<T>;
+
 	/// <summary>A browser asking to delete: the page that asks "are you sure" before anything is posted.</summary>
 	public sealed record Confirming(T Item, FormTarget Target) : Reply<T>;
 

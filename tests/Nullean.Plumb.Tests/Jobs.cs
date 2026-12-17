@@ -5,21 +5,39 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace Nullean.Plumb.Tests;
 
-public sealed record ExportRequest(string Name, int Rows);
+public sealed record ExportRequest(string Name, int Rows)
+{
+	// an action's body is read into a value that starts empty
+	public ExportRequest() : this("", 0)
+	{ }
+}
 
 public sealed record ExportFile(string Name, int Bytes);
 
 public sealed record ImportProgress(int Done, int Total);
 
-public sealed record Welcome(string To);
+public sealed record Welcome(string To)
+{
+	public Welcome() : this("")
+	{ }
+}
+
+public sealed record Dossier
+{
+	public Guid Id { get; init; }
+	public string Title { get; init; } = "";
+}
 
 [JsonSerializable(typeof(ExportRequest))]
 [JsonSerializable(typeof(ExportFile))]
 [JsonSerializable(typeof(ImportProgress))]
 [JsonSerializable(typeof(Welcome))]
+[JsonSerializable(typeof(Dossier))]
+[JsonSerializable(typeof(IReadOnlyList<Dossier>))]
 internal sealed partial class JobJson : JsonSerializerContext;
 
 /// <summary>What the jobs of a test call: it records what ran, and what a test arranges to fail or wait.</summary>
+[PlumbService(PlumbLifetime.Singleton)]
 public sealed class Ledger
 {
 	private readonly List<string> _log = [];
