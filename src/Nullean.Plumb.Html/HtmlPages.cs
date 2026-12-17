@@ -53,10 +53,11 @@ public static class HtmlPages
 	)
 	{
 		var module = context.GetEndpoint()?.Metadata.GetMetadata<ModuleEndpoint>()?.Module;
+		var meta = (view.Model as IHasPageMeta)?.Meta;
 		var enhanced = context.RequestServices.GetService<HtmxOptions>() is not null;
-		var page = new Page(title, Notices.Any(context) || enhanced ? new PartialSlice(view.Slice) : view.Slice)
+		var page = new Page(meta?.Title is { Length: > 0 } own ? own : title, Notices.Any(context) || enhanced ? new PartialSlice(view.Slice) : view.Slice)
 		{
-			Head = Head(context, head),
+			Head = Head(context, head, meta),
 			Model = view.Model,
 			Module = module,
 			Status = status
@@ -69,9 +70,11 @@ public static class HtmlPages
 		request.Headers.ContainsKey("HX-Request") && !request.Headers.ContainsKey("HX-Boosted") && !request.Headers.ContainsKey("HX-History-Restore-Request");
 
 	// what goes in every page's <head>, for this request
-	internal static IHtmlContent Head(HttpContext context, IEnumerable<IHeadContent> head)
+	internal static IHtmlContent Head(HttpContext context, IEnumerable<IHeadContent> head, PageMeta? meta = null)
 	{
 		var content = new HtmlContentBuilder().AppendHtml(Page.Htmx);
+		if (meta is not null)
+			_ = content.AppendHtml(meta.Render());
 		foreach (var more in head)
 			_ = content.AppendHtml(more.Render(context));
 		return content;
