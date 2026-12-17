@@ -57,3 +57,10 @@ f.Routes(app =>
 - The window uses the registered `TimeProvider`. Beyond it, a replay of a request inside the window is yours to catch: key on the
   event's id, for instance with the same store `Idempotency-Key` uses.
 - A filter runs on a route you map as a minimal API (`f.Routes`, an `IModule`), not on the routes Plumb maps for a module.
+
+## Server-Timing
+
+In Development every answer carries `Server-Timing: app;dur=12.3`, the milliseconds the app took to start answering, which the
+browser's network panel shows under Timing. Elsewhere it is left out, since it tells whoever can read it how busy the server is;
+`AddModules().AddServerTiming()` sends it in every environment. A `Server-Timing` header your own code set stays, and this metric
+is added after it.
