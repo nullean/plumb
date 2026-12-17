@@ -27,3 +27,33 @@ app whose proxy or gateway owns them.
   are off: both commit more than this app.
 - `frame-ancestors 'self'` stops other sites framing the app. An app that is meant to be embedded sets `FrameAncestors` to the sites that may.
 - The default styles need no inline style or script, so a strict policy does not break them.
+
+## Receiving webhooks
+
+A provider signs what it sends with a shared secret, and the check has a known shape: read the raw body once under a size limit,
+compute an HMAC-SHA256, compare it in constant time, and for a scheme with a timestamp refuse one that is too old.
+
+```csharp
+var github = WebhookVerifier.GitHub(config["Hooks:GitHub"]!);                                    // X-Hub-Signature-256: sha256=…
+var stripe = WebhookVerifier.Stripe(config["Hooks:Stripe"]!, tolerance: TimeSpan.FromMinutes(5)); // Stripe-Signature: t=…,v1=…
+
+f.Routes(app =>
+{
+    app.MapPost("/hooks/github", (PushEvent push) => Handle(push)).RequireWebhook(github);   // the handler only runs for a signed body
+
+    app.MapPost("/hooks/stripe", async (HttpContext context) =>
+    {
+        if (await context.ReadWebhookAsync(stripe) is not { } body)
+            return Results.Empty;                                                           // the 401 or 413 is already written
+        return Handle(body.Span);
+    });
+});
+```
+
+- A signature that is missing, malformed, wrong or too old is the same `401` problem, so it does not say which part was wrong.
+  A body over `MaxBytes` (1 MB unless said otherwise) is a `413`, also when it does not say how long it is.
+- The body is buffered, so a filter-protected handler can still bind it (`PushEvent` above) or read it again.
+- `AlsoAccept(secret)` takes a second secret, so one can be replaced without a window in which deliveries fail.
+- The window uses the registered `TimeProvider`. Beyond it, a replay of a request inside the window is yours to catch: key on the
+  event's id, for instance with the same store `Idempotency-Key` uses.
+- A filter runs on a route you map as a minimal API (`f.Routes`, an `IModule`), not on the routes Plumb maps for a module.
