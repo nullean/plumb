@@ -13,12 +13,14 @@ public sealed class ErrorPageTests
 {
 	private const string Secret = "the connection string is hunter2";
 
-	private static async Task<Host> Start(string environment = "Production", bool layout = false)
+	private static async Task<Host> Start(string environment = "Production", bool layout = false, bool statusPages = true)
 	{
 		var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = environment });
 		builder.WebHost.UseTestServer();
 		Host.Services(builder);
-		_ = builder.Services.AddModules().AddJson().AddHtml();
+		var plumb = builder.Services.AddModules().AddJson().AddHtml();
+		if (!statusPages)
+			_ = plumb.WithoutStatusCodePages();
 		var app = builder.Build();
 		app.UseAuthentication();
 		app.UseAuthorization();
@@ -57,18 +59,47 @@ public sealed class ErrorPageTests
 	[Test]
 	[Arguments("application/json")]
 	[Arguments("*/*")]
-	[Arguments("text/html;q=0")]
 	[Arguments(null)]
-	public async Task A_client_that_did_not_ask_for_a_page_is_answered_as_before(string? accept)
+	public async Task A_client_that_accepts_problem_details_gets_them_where_there_was_nothing(string? accept)
 	{
 		await using var host = await Start();
 
 		using var response = await host.Send(HttpMethod.Get, "/nosuch", accept);
+		using var patched = await host.Send(HttpMethod.Patch, "/widgets/1", accept);
 		using var forbidden = await host.Send(HttpMethod.Get, "/forbidden", accept);
 
-		(await response.Content.ReadAsStringAsync()).Should().BeEmpty();
-		(await forbidden.Content.ReadAsStringAsync()).Should().BeEmpty();
 		((int)response.StatusCode).Should().Be(404);
+		response.Content.Headers.ContentType!.MediaType.Should().Be("application/problem+json");
+		(await response.Content.ReadAsStringAsync()).Should().Contain("\"status\":404");
+		((int)patched.StatusCode).Should().Be(405);
+		patched.Content.Headers.Allow.Should().NotBeEmpty();
+		patched.Content.Headers.ContentType!.MediaType.Should().Be("application/problem+json");
+		((int)forbidden.StatusCode).Should().Be(403);
+		forbidden.Content.Headers.ContentType!.MediaType.Should().Be("application/problem+json");
+	}
+
+	[Test]
+	public async Task A_client_that_refuses_problem_details_is_answered_as_before()
+	{
+		await using var host = await Start();
+
+		using var response = await host.Send(HttpMethod.Get, "/nosuch", "text/html;q=0");
+
+		(await response.Content.ReadAsStringAsync()).Should().BeEmpty();
+		((int)response.StatusCode).Should().Be(404);
+	}
+
+	[Test]
+	public async Task WithoutStatusCodePages_leaves_the_answer_empty()
+	{
+		await using var host = await Start(statusPages: false);
+
+		using var response = await host.Send(HttpMethod.Get, "/nosuch", "application/json");
+		using var patched = await host.Send(HttpMethod.Patch, "/widgets/1", "application/json");
+
+		(await response.Content.ReadAsStringAsync()).Should().BeEmpty();
+		(await patched.Content.ReadAsStringAsync()).Should().BeEmpty();
+		((int)patched.StatusCode).Should().Be(405);
 	}
 
 	[Test]

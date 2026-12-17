@@ -32,7 +32,7 @@ public class NotesTests
 	}
 
 	[Test]
-	public async Task An_unknown_address_is_the_apps_error_page_for_a_browser_and_empty_for_a_client()
+	public async Task An_unknown_address_is_the_apps_error_page_for_a_browser_and_problem_details_for_a_client()
 	{
 		await using var server = Start();
 
@@ -42,7 +42,7 @@ public class NotesTests
 		browser.StatusCode.Should().Be(HttpStatusCode.NotFound);
 		(await browser.Content.ReadAsStringAsync()).Should().Contain("<h1>Page not found</h1>").And.Contain("Back to your notes");
 		client.StatusCode.Should().Be(HttpStatusCode.NotFound);
-		(await client.Content.ReadAsStringAsync()).Should().BeEmpty();
+		client.Content.Headers.ContentType!.MediaType.Should().Be("application/problem+json");
 	}
 
 	[Test]

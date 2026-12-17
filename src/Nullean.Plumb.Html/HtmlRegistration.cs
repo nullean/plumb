@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -33,6 +34,19 @@ public static class HtmlRegistration
 		configure?.Invoke(options);
 		_ = builder.Services.AddSingleton(options);
 		return builder.AddValidateRoutes();
+	}
+
+	/// <summary>
+	/// Says which time zone the user of a request is in, from a claim, a cookie or whatever the request has. A <see cref="DateTimeOffset"/> a form
+	/// shows is then converted to it, and the date and time typed into one is read in it, so that 09:00 typed in Amsterdam is stored as
+	/// 09:00+01:00 or 09:00+02:00 and not as 09:00Z. Return null for a request that does not say, which keeps the offset the value had.
+	/// A time the zone skips when its clocks go forward is refused as not a valid value. A <see cref="DateTime"/> stays as it was typed.
+	/// </summary>
+	/// <example><c>plumb.WithTimeZone(context =&gt; context.Request.Cookies["tz"] is { } id &amp;&amp; TimeZoneInfo.TryFindSystemTimeZoneById(id, out var zone) ? zone : null)</c></example>
+	public static PlumbBuilder WithTimeZone(this PlumbBuilder builder, Func<HttpContext, TimeZoneInfo?> zone)
+	{
+		_ = builder.Services.AddSingleton(new FormTimeZone(zone));
+		return builder;
 	}
 
 	/// <summary>

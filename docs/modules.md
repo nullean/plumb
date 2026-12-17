@@ -58,6 +58,9 @@ public sealed class PeopleModule : Module<Person, int, PersonStore> { ... }
 `protected override string Pattern => "/crew";` does the same, and a pattern may carry a parent's parameter
 (`[Module("/teams/{teamId}/members")]`). The default needs no attribute; the attribute is for when it is not what you want.
 
+A list, an item and a download answer `HEAD` as well as `GET`: the same status and headers (an item's `ETag` and its `304`, a
+download's length and ranges), no body. `HEAD` is not in the OpenAPI document. `OPTIONS` is left to the CORS middleware.
+
 ## Beyond CRUD
 
 ```csharp
@@ -438,6 +441,20 @@ headers links and, with a total, shows a numbered pager when the service sets `P
 [Sorted columns, the total and numbered pages](html.md#sorted-columns-the-total-and-numbered-pages)). It leaves
 `sort`, `limit` and `total` out of the search form and keeps what was asked as hidden fields. The `Link` header is not in the
 OpenAPI document.
+
+Plumb does not know what a cursor looks like: the service made it. A cursor that the service cannot read should be a `400`
+and not page one, so give the record's `Cursor` the shape the service writes, as a constraint:
+
+```csharp
+[Constraints]
+public sealed partial record NoteSearch
+{
+	[RegularExpression("^[0-9]{0,9}$", ErrorMessage = "A cursor is what a page sent as next.")]
+	public string? Cursor { get; init; }
+}
+```
+
+`?cursor=garbage` is then a `400` that names `cursor`, and a cursor past the end is still an empty page.
 
 ## Streams and files
 

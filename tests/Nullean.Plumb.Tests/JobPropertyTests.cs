@@ -38,7 +38,10 @@ public class JobPropertyTests
 			{
 				var next = CronExpression.Parse(daily.Text).Next(after, zone)!.Value;
 				var local = TimeZoneInfo.ConvertTime(next, zone);
-				return next > after && local.Second == 0 && daily.Minutes.Contains(local.Minute) && daily.Hours.Contains(local.Hour);
+				var onSchedule = daily.Minutes.Contains(local.Minute) && daily.Hours.Contains(local.Hour);
+				// a time the clock jumped over fires at the end of the gap, where the offset changes
+				var atGapEnd = local.Offset != TimeZoneInfo.ConvertTime(next.AddMinutes(-1), zone).Offset;
+				return next > after && local.Second == 0 && (onSchedule || atGapEnd);
 			},
 			iter: 2000
 		);

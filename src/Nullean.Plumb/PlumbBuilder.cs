@@ -3,6 +3,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Authorization.Policy;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http.Json;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
@@ -40,6 +41,7 @@ public sealed class PlumbBuilder
 			services.AddSingleton(provider => new Navigation(provider.GetRequiredService<ModulePaths>(), provider.GetServices<NavEntry>()));
 			services.AddSingleton<DescribedTypes>();
 			services.AddProblemDetails();
+			services.AddSingleton<IStartupFilter>(new StatusPagesFilter(options));
 			// the app's singletons are all registered by the time the host starts, so the check waits for that
 			services.AddSingleton<IHostedService>(
 				sp => new MappingCheck(options, sp.GetRequiredService<ILoggerFactory>(), sp.GetServices<ServiceModuleRegistration>())
@@ -163,6 +165,16 @@ public sealed class PlumbBuilder
 		return this;
 	}
 
+	/// <summary>
+	/// Stops answering a request that matches no route (<c>404</c>) or a method a route does not take (<c>405</c>) with problem details for a
+	/// client that accepts them. An app that has its own <c>UseStatusCodePages()</c> or error handling calls this to keep it.
+	/// </summary>
+	public PlumbBuilder WithoutStatusCodePages()
+	{
+		_options.StatusPages = false;
+		return this;
+	}
+
 	/// <summary>Conventions this host adds to one module, on top of what the module declares.</summary>
 	public PlumbBuilder Group<TModule>(Action<RouteGroupBuilder> configure)
 	{
@@ -180,6 +192,8 @@ internal sealed class PlumbOptions
 	public bool ValidateRoutes { get; set; }
 
 	public bool JobsAdded { get; set; }
+
+	public bool StatusPages { get; set; } = true;
 
 	public List<(Type Module, Action<RouteGroupBuilder> Configure)> Groups { get; } = [];
 }
