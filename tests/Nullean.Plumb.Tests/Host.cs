@@ -14,6 +14,8 @@ namespace Nullean.Plumb.Tests;
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, UseStringEnumConverter = true)]
 [JsonSerializable(typeof(Widget))]
+[JsonSerializable(typeof(Profile))]
+[JsonSerializable(typeof(IReadOnlyList<Profile>))]
 [JsonSerializable(typeof(Tick))]
 [JsonSerializable(typeof(Hush))]
 [JsonSerializable(typeof(Phrase))]
@@ -156,6 +158,7 @@ public sealed partial class Host(WebApplication app) : IAsyncDisposable
 		builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.TypeInfoResolver = TestJson.Default);
 		builder.Services.AddSingleton<WidgetService>();
 		builder.Services.AddSingleton<TickerStore>();
+		builder.Services.AddSingleton<ProfileStore>();
 		builder.Services.AddSingleton<OrderStore>();
 		builder.Services.AddSingleton<MeetingStore>();
 		builder.Services.AddSingleton<SignupStore>();

@@ -466,6 +466,23 @@ public DateTime Born { get; init; }
 public int Experience { get; init; }
 ```
 
+### What `[Display]` says
+
+All of `[Display]` is read at build time:
+
+| `[Display(...)]` | In the form |
+| --- | --- |
+| `Name` | the label (otherwise the property's name in words) |
+| `Description` | help text under the input, tied to it with `aria-describedby` |
+| `Prompt` | the `placeholder` of a text-like input (not a select, checkbox, slider or date) |
+| `GroupName` | a `<fieldset>` with a `<legend>`; fields next to each other with the same name share one |
+| `Order` | where the field goes; lower first, and a field without one keeps its declared place after those that have |
+
+```csharp
+[Display(Name = "Nickname", Description = "What others see.", Prompt = "ada", GroupName = "Contact")]
+public string Nick { get; init; } = "";
+```
+
 A password is never written into a page: not into its input, not after a rejected post, and not on a show page or a
 list. Left blank on an edit it keeps the stored value, and it is `required` only for something new.
 

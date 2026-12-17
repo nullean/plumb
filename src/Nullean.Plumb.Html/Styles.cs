@@ -30,8 +30,8 @@ internal static class Styles
 			background: Field; color: FieldText; }
 		input[type=range] { width: 100%; accent-color: var(--plumb-accent); }
 		p:has(> input[type=checkbox]) > label { display: inline; margin-right: .5rem; }
-		input[aria-invalid=true]:has(+ .field-error:not(:empty)), select[aria-invalid=true]:has(+ .field-error:not(:empty)),
-		textarea[aria-invalid=true]:has(+ .field-error:not(:empty)) { border-color: var(--plumb-bad); }
+		input[aria-invalid=true]:has(~ .field-error:not(:empty)), select[aria-invalid=true]:has(~ .field-error:not(:empty)),
+		textarea[aria-invalid=true]:has(~ .field-error:not(:empty)) { border-color: var(--plumb-bad); }
 		fieldset { border: 1px solid var(--plumb-line); border-radius: .5rem; margin: 1rem 0; padding: .5rem 1rem; }
 		.choices label { display: block; font-weight: normal; margin: 0; }
 		legend { font-weight: 600; padding: 0 .25rem; }
@@ -48,6 +48,7 @@ internal static class Styles
 		dt { font-weight: 600; }
 		dd { margin: 0 0 .75rem; }
 		.field-error { display: block; color: var(--plumb-bad); margin: .25rem 0 0; font-size: .9rem; }
+		.field-help { display: block; opacity: .75; margin: .25rem 0 0; font-size: .9rem; }
 		.field-error:empty, .form-errors:empty, .notices:empty { display: none; }
 		.notices { background: var(--plumb-soft); border-left: 3px solid var(--plumb-accent); border-radius: .375rem; padding: 0 1rem; margin: 1rem 0; }
 		.notices-error { border-left-color: var(--plumb-bad); }

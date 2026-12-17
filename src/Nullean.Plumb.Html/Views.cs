@@ -35,6 +35,19 @@ public sealed record FieldInfo<T>(string Name, string Label, InputKind Kind, boo
 
 	/// <summary>The options a <see cref="InputKind.CheckboxGroup"/> has checked.</summary>
 	public Func<T, IReadOnlyList<string>>? Chosen { get; init; }
+
+	/// <summary>Help text, from <c>[Display(Description = ...)]</c>: written under the input and tied to it with <c>aria-describedby</c>.</summary>
+	public string? Help { get; init; }
+
+	/// <summary>A hint inside an empty input, from <c>[Display(Prompt = ...)]</c>.</summary>
+	public string? Prompt { get; init; }
+
+	/// <summary>The fieldset the field is in, from <c>[Display(GroupName = ...)]</c>: neighbours with the same name share one.</summary>
+	public string? Group { get; init; }
+
+	/// <summary>What the generator calls to add what <c>[Display]</c> says.</summary>
+	[EditorBrowsable(EditorBrowsableState.Never)]
+	public FieldInfo<T> Described(string? help, string? prompt, string? group) => this with { Help = help, Prompt = prompt, Group = group };
 }
 
 /// <summary>What an input asks of the browser, from the property's DataAnnotations. The server checks what is posted all the same.</summary>
