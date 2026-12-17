@@ -62,6 +62,9 @@ internal sealed class ModuleKey<TId>
 
 	public bool TryRead(HttpContext context, out TId id) => _key.Read([.. _key.Parts.Select(p => context.Request.RouteValues[p]?.ToString())], out id);
 
+	/// <summary>A key sent as one value, for a module whose key is one.</summary>
+	public bool TryParse(string value, out TId id) => _key.Read([value], out id);
+
 	/// <summary>The key with the parts the path names taken from it: what was sent cannot put an item under another parent.</summary>
 	public bool TryPlace(HttpContext context, TId? sent, out TId id)
 	{

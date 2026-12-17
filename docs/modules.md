@@ -490,6 +490,20 @@ kept for each `Accept`, `HX-Request` and query it was asked with. Only a `200` J
 and anything per user is never shared. Eviction is in this process: several instances need a shared output cache store
 (`AddOutputCache` takes one) to evict for each other. It publishes under NativeAOT with no trim warnings (the Jot example was published with it and run).
 
+### An action on several rows
+
+```csharp
+f.Action("suspend").Bulk().Use((s, id) => s.Suspend(id));
+```
+
+`Bulk()` also offers an item action for many items: `POST /accounts/bulk/suspend` with an `id` field for each (a form) or
+`{"ids": [1, 2, 3]}` (JSON), between 1 and 1000. Each is done on its own, in order, by the same call and with the same checks as
+`POST /accounts/1/suspend` (the policy, `When`); an id that is not there, is not yours or is not possible now is left and the answer
+says so. There is no all-or-nothing, which a service could not give. JSON answers
+`{"done": 2, "of": 3, "left": [{"id": "99", "reason": "99 is not there."}]}`; a form goes back to the list with the same as a notice.
+Every one done is published to the change feed. The default list page gets a checkbox for each row (they work without script) and a
+"Suspend selected" button; a list page of your own reads the same `id` fields.
+
 ### Seeding a development database
 
 ```csharp

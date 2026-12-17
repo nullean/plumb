@@ -415,6 +415,19 @@ public abstract class ActionOperation<TId, TService>(string name) : Operation wh
 
 public sealed partial class ItemAction<T, TId, TService>(string name) : ActionOperation<TId, TService>(name) where T : class where TService : class
 {
+	internal bool IsBulk;
+
+	/// <summary>
+	/// Also offers the action for several items at once: <c>POST /bulk/{action}</c> with an <c>id</c> field for each (a form) or
+	/// <c>{"ids": [...]}</c> (JSON), up to 1000. Each is done on its own, in order; one that is not there or not allowed now is left and said so.
+	/// The default list page gets a checkbox for each row and a button for the action.
+	/// </summary>
+	public ItemAction<T, TId, TService> Bulk()
+	{
+		IsBulk = true;
+		return this;
+	}
+
 	/// <summary>
 	/// A request that carries an <c>Idempotency-Key</c> runs once: the same key again is answered as the first time. Needs an
 	/// <see cref="IIdempotencyStore"/>.

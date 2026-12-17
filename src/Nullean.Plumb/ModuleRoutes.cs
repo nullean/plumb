@@ -38,7 +38,11 @@ internal sealed class ModulePaths : ConcurrentDictionary<Type, string>
 }
 
 /// <summary>What a module declares, so a page can offer only what is there. Actions that take input are not listed.</summary>
-public sealed record ModuleOperations(bool Create, bool Update, bool Delete, IReadOnlyList<string> ItemActions, IReadOnlyList<string> CollectionActions);
+public sealed record ModuleOperations(bool Create, bool Update, bool Delete, IReadOnlyList<string> ItemActions, IReadOnlyList<string> CollectionActions)
+{
+	/// <summary>The item actions that can be asked of several rows at once.</summary>
+	public IReadOnlyList<string> BulkActions { get; init; } = [];
+}
 
 /// <summary>On every endpoint of a module: which module it is, the path it was mapped under and what it declares.</summary>
 public sealed class ModuleEndpoint(Type module, string basePath, ModuleOperations operations)
