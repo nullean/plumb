@@ -490,6 +490,18 @@ kept for each `Accept`, `HX-Request` and query it was asked with. Only a `200` J
 and anything per user is never shared. Eviction is in this process: several instances need a shared output cache store
 (`AddOutputCache` takes one) to evict for each other. It publishes under NativeAOT with no trim warnings (the Jot example was published with it and run).
 
+### An Atom feed
+
+```csharp
+f.List.Use(s => s.Published)
+    .Feed("Articles", a => a.Headline, a => a.Published, a => a.Summary);
+```
+
+`Accept: application/atom+xml` (or `/articles.atom`, with `WithFormatsInTheAddress()`) answers the list as an Atom feed (RFC 4287):
+one entry for each item, titled and dated by what you gave, with an absolute link to the item's address, and the newest date as the
+feed's `updated`. Text is escaped and the control characters XML cannot hold are dropped. A browser still gets its page, and a
+write or a problem asked for as Atom is answered as JSON would answer it. Pair it with `f.Sitemap` and `MapRobots`.
+
 ### Compression
 
 ```csharp

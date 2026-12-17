@@ -38,7 +38,10 @@ public sealed class ArticlesModule : Module<Article, int, ArticleStore>
 {
 	protected override void Configure(ModuleBuilder<Article, int, ArticleStore> f)
 	{
-		f.List.Use(s => s.Published);
+		f
+			.List
+			.Use(s => s.Published)
+			.Feed("Articles", a => a.Headline, a => new DateTimeOffset(2026, 1, a.Id, 0, 0, 0, TimeSpan.Zero), a => a.Meta?.Description);
 		f.Show.Use((s, id) => s.Find(id));
 		f
 			.Sitemap
