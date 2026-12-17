@@ -14,7 +14,7 @@ using Microsoft.Extensions.Logging;
 namespace Nullean.Plumb;
 
 /// <summary>What <c>AddModules()</c> returns: the host says here how its modules are exposed.</summary>
-public sealed class PlumbBuilder
+public sealed partial class PlumbBuilder
 {
 	private readonly PlumbOptions _options;
 
