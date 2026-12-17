@@ -166,6 +166,8 @@ internal sealed class JsonRepresentation : IRepresentation
 			case Reply<T>.Created created:
 				context.Response.Headers.Location = created.Location;
 				return Value(context, created.Item, Info<T>(context), StatusCodes.Status201Created, created.Notices);
+			case Reply<T>.Accepted accepted:
+				return Accepted(context, accepted);
 			case Reply<T>.Changed { Value: null }:
 			case Reply<T>.Removed:
 				context.Response.StatusCode = StatusCodes.Status204NoContent;
@@ -185,6 +187,31 @@ internal sealed class JsonRepresentation : IRepresentation
 			default:
 				throw new InvalidOperationException($"JSON has no answer for {reply.GetType().Name}.");
 		}
+	}
+
+	// 202: the run's id, and where to follow it when it can be followed
+	private static async Task Accepted<T>(HttpContext context, Reply<T>.Accepted accepted) where T : class
+	{
+		context.Response.StatusCode = StatusCodes.Status202Accepted;
+		if (accepted.Preferred)
+			context.Response.Headers["Preference-Applied"] = "respond-async";
+		context.Response.ContentType = "application/json; charset=utf-8";
+		if (accepted.Location is not null)
+		{
+			context.Response.Headers.Location = accepted.Location;
+			context.Response.Headers.RetryAfter = JobStatusRoutes.RetryAfterSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
+		}
+		var body = context.Response.BodyWriter;
+		using (var writer = new Utf8JsonWriter(body))
+		{
+			writer.WriteStartObject();
+			writer.WriteString("id", accepted.Id.Value);
+			writer.WriteString("status", "pending");
+			if (accepted.Location is not null)
+				writer.WriteString("location", accepted.Location);
+			writer.WriteEndObject();
+		}
+		_ = await body.FlushAsync(context.RequestAborted).ConfigureAwait(false);
 	}
 
 	private static Task Refused(HttpContext context, IReadOnlyList<Violation> violations)

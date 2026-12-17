@@ -28,7 +28,7 @@ app.MapModules();
 ```
 
 Nothing is matched by name: an operation that is not declared is not mapped. The entity is a `record` with an `Id`.
-[Nullean.Plumb.Html](html.md) serves the same modules as HTML. A module with no record, `Module<TService>`, declares [jobs](jobs.md): work on a schedule, or that code starts.
+[Nullean.Plumb.Html](html.md) serves the same modules as HTML. A module with no record, `Module<TService>`, declares [jobs](jobs.md): work on a schedule, or that code starts; an action can [start one and answer `202 Accepted`](jobs.md#answering-202-accepted-actions-that-start-jobs).
 
 ## Overriding
 

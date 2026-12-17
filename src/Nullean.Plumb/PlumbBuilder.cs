@@ -130,6 +130,7 @@ public sealed partial class PlumbBuilder
 			return this;
 		_options.JobsAdded = true;
 		Services.TryAddSingleton(options);
+		Services.TryAddSingleton<JobStatusPaths>();
 		Services.TryAddSingleton(TimeProvider.System);
 		Services.TryAddSingleton<InMemoryJobStore>();
 		Services.TryAddSingleton<IJobStore>(sp => sp.GetRequiredService<InMemoryJobStore>());
