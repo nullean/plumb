@@ -306,7 +306,8 @@ Any layout, nested or not, asks for the app's links with `@this.PlumbNav()` and 
 
 A browser (its `Accept` names `text/html`) that is answered `403`, `404` or `500` with no body at all gets a page in your
 layout: an address no route matches, a `Results.Forbid()`, an exception nobody handled. Anything that wrote a body, such as a
-module's problem details, and every client that does not ask for HTML are answered as before.
+module's problem details, are left as they are. A client that does not ask for HTML is answered with problem details by `AddModules()`
+(`AddModules().WithoutStatusCodePages()` keeps your own).
 
 `Common/ErrorPage.cshtml` replaces the default. Its model is an `ErrorModel` with the `Status`, a `Title` and a `Detail`.
 
