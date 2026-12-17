@@ -91,7 +91,8 @@ public enum MemberField
 }
 
 /// <summary><c>/members?name=ada&amp;suspended=true&amp;sort=-joined&amp;limit=10&amp;total=true</c></summary>
-public sealed record MemberSearch
+[Constraints]
+public sealed partial record MemberSearch
 {
 	public string? Name { get; init; }
 	public bool Suspended { get; init; }
@@ -104,5 +105,7 @@ public sealed record MemberSearch
 	/// <summary>Counting is opt-in, as it is on a table that is not in memory.</summary>
 	public bool Total { get; init; }
 
+	/// <summary>A position, or the last id of the page before: digits. Anything else is a <c>400</c> naming <c>cursor</c>, not page one.</summary>
+	[RegularExpression("^[0-9]{0,9}$", ErrorMessage = "A cursor is what a page sent as next.")]
 	public string? Cursor { get; init; }
 }
