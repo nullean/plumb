@@ -639,10 +639,10 @@ address do it:
 builder.Services.AddModules().AddJson().AddHtml().WithFormatsInTheAddress();
 ```
 
-`/notes/1.json`, `/notes.html` and `/notes?format=json` then answer in that representation, whatever `Accept` says. The name is
-the subtype of the media type (`json`, `html`, and whatever representation you add). An unknown `format` is a `406` that lists
-the ones there are; an extension that names no representation is left in the path. It is off by default because an id such as
-`report.json` would be taken for a format.
+`/notes/1.json` and `/notes.html` then answer in that representation, whatever `Accept` says. The name is the subtype of the
+media type (`json`, `html`, and whatever representation you add); an extension that names no representation is left in the
+path. There is no `?format=` value, because it could clash with a query record of your own. It is off by default because an id
+such as `report.json` would be taken for a format.
 
 ## What a request gets
 
