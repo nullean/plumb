@@ -215,7 +215,8 @@ public sealed partial class Host(WebApplication app) : IAsyncDisposable
 		bool infinite = false,
 		bool styles = true,
 		string? pathBase = null,
-		Action<WebApplicationBuilder>? configure = null
+		Action<WebApplicationBuilder>? configure = null,
+		bool compress = false
 	)
 	{
 		var builder = WebApplication.CreateBuilder();
@@ -234,6 +235,8 @@ public sealed partial class Host(WebApplication app) : IAsyncDisposable
 		}
 		if (validate)
 			_ = modules.AddValidateRoutes();
+		if (compress)
+			_ = modules.AddCompression();
 		if (htmx)
 			_ = modules.EnhanceWithHtmx(o => o.InfiniteScroll = infinite);
 		if (!styles)

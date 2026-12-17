@@ -490,6 +490,20 @@ kept for each `Accept`, `HX-Request` and query it was asked with. Only a `200` J
 and anything per user is never shared. Eviction is in this process: several instances need a shared output cache store
 (`AddOutputCache` takes one) to evict for each other. It publishes under NativeAOT with no trim warnings (the Jot example was published with it and run).
 
+### Compression
+
+```csharp
+builder.Services.AddModules().AddJson().AddCompression();
+```
+
+`AddCompression()` answers JSON, HTML, problems and markdown with Brotli or gzip, by `Accept-Encoding`, with `Vary: Accept-Encoding`;
+a client that names none, or `identity`, gets the answer plain. It is not on by default: behind a proxy or CDN that compresses
+(most deployments) doing it twice only costs CPU. ASP.NET Core leaves compression off over HTTPS because a secret and text an
+attacker can make the page repeat, compressed together, can leak (BREACH). Plumb's own answers do not mix them (antiforgery tokens
+differ on every response, a JSON API holds no such secret), so it compresses over HTTPS too. A route that does hold one says
+`Cache-Control: no-transform` or sets its own `Content-Encoding`, and is left alone. Event streams are not compressed.
+Precompressed `.br` and `.gz` files for hashed assets are the assets package's to serve, and not done here.
+
 ### A query in a body
 
 A list with several filters, or a long search, does not always fit an address, and a URL is written into logs. A list that has a
