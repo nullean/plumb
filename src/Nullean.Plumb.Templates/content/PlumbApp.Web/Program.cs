@@ -10,7 +10,7 @@ builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.TypeInfoResol
 builder.Services.AddOpenApi();
 // it holds the notes in memory, so there is one of it; AddModules() registers everything else
 builder.Services.AddSingleton<INoteStore, InMemoryNoteStore>();
-builder.Services.AddModules().AddJson().AddHtml().AddSecurityHeaders();
+builder.Services.AddModules().AddJson().AddHtml();
 
 var app = builder.Build();
 

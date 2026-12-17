@@ -31,7 +31,9 @@ public sealed class SecurityHeaderTests
 		builder.WebHost.UseTestServer();
 		Host.Services(builder);
 		var plumb = builder.Services.AddModules().AddJson();
-		if (add)
+		if (!add)
+			_ = plumb.WithoutSecurityHeaders();
+		else if (configure is not null)
 			_ = plumb.AddSecurityHeaders(configure);
 		var app = builder.Build();
 		_ = app.MapGet("/own", (HttpContext context) =>
@@ -56,7 +58,7 @@ public sealed class SecurityHeaderTests
 	private static string? One(HttpResponseMessage response, string name) => response.Headers.TryGetValues(name, out var v) ? string.Join(",", v) : null;
 
 	[Test]
-	public async Task The_defaults_are_sent_on_every_answer_including_a_404_and_a_module_route()
+	public async Task The_defaults_are_sent_without_asking_on_every_answer_including_a_404_and_a_module_route()
 	{
 		await using var app = await Start();
 
@@ -72,7 +74,7 @@ public sealed class SecurityHeaderTests
 	}
 
 	[Test]
-	public async Task Nothing_is_sent_unless_asked_for()
+	public async Task Nothing_is_sent_after_WithoutSecurityHeaders()
 	{
 		await using var app = await Start(add: false);
 

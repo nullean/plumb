@@ -42,6 +42,7 @@ public sealed partial class PlumbBuilder
 			services.AddSingleton<DescribedTypes>();
 			services.AddProblemDetails();
 			services.AddSingleton<IStartupFilter>(new StatusPagesFilter(options));
+			services.AddSingleton<IStartupFilter>(new SecurityHeadersFilter(options));
 			// the app's singletons are all registered by the time the host starts, so the check waits for that
 			services.AddSingleton<IHostedService>(
 				sp => new MappingCheck(options, sp.GetRequiredService<ILoggerFactory>(), sp.GetServices<ServiceModuleRegistration>())
@@ -194,6 +195,10 @@ internal sealed class PlumbOptions
 	public bool JobsAdded { get; set; }
 
 	public bool StatusPages { get; set; } = true;
+
+	public bool SecurityHeadersOn { get; set; } = true;
+
+	public SecurityHeadersOptions SecurityHeaders { get; } = new();
 
 	public List<(Type Module, Action<RouteGroupBuilder> Configure)> Groups { get; } = [];
 }
