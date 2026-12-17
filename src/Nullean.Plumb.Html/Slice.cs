@@ -22,7 +22,9 @@ internal sealed class DefaultLayout(Page page) : RazorSlice
 {
 	public override async Task ExecuteAsync()
 	{
-		WriteLiteral("<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\">");
+		WriteLiteral("<!DOCTYPE html><html lang=\"");
+		Write(HtmlLanguage.Of(HttpContext));
+		WriteLiteral("\"><head><meta charset=\"utf-8\">");
 		WriteLiteral("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">");
 		WriteHtml(page.Head);
 		if (!Styles.Present(page.Head))
