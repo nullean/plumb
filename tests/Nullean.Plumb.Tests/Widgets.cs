@@ -78,11 +78,15 @@ public static class Trace
 [GenerateClient]
 public sealed class WidgetsModule : Module<Widget, int, WidgetService>
 {
+	/// <summary>Makes the seeds of the current test break a rule.</summary>
+	public static readonly AsyncLocal<bool> BreakSeed = new();
+
 	protected override void Configure(ModuleBuilder<Widget, int, WidgetService> f)
 	{
 		f.List.Use(s => s.All());
 		f.Show.Use((s, id) => s.Find(id));
 		f.Create.Use((s, widget) => s.Add(widget));
+		f.Seed(3, i => new Widget { Name = $"seed {i}", Quantity = BreakSeed.Value ? -1 : i + 1 });
 		f.Update.Use((s, id, widget) => s.Replace(id, widget)).Endpoint(e => Named(e.Traced("operation"), "replaceWidget"));
 		// the whole handler replaced
 		f.Delete.Replace(routes => routes.MapDelete("/{id:int}", RemoveWidget.Handle));

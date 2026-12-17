@@ -42,6 +42,7 @@ public sealed partial class PlumbBuilder
 			services.AddSingleton<DescribedTypes>();
 			services.AddSingleton<SitemapSources>();
 			services.AddSingleton<ChangeFeeds>();
+			services.AddSingleton<SeedSources>();
 			_ = services.AddOutputCache();
 			services.TryAddEnumerable(ServiceDescriptor.Singleton<IRepresentation, AtomRepresentation>());
 			services.AddProblemDetails();

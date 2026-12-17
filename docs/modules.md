@@ -490,6 +490,24 @@ kept for each `Accept`, `HX-Request` and query it was asked with. Only a `200` J
 and anything per user is never shared. Eviction is in this process: several instances need a shared output cache store
 (`AddOutputCache` takes one) to evict for each other. It publishes under NativeAOT with no trim warnings (the Jot example was published with it and run).
 
+### Seeding a development database
+
+```csharp
+f.Seed(50, i => new Note { Title = $"Note {i}", Body = Lorem.Sentence(i) });
+```
+
+```csharp
+var app = builder.Build();
+await app.SeedAsync();   // before app.Run()
+```
+
+`SeedAsync()` calls the module's `Create` once for each index from 0 up to the count, through the service, so what the service does on
+a create happens. In Development only: anywhere else it does nothing and returns 0. Each value is checked against the entity's rules
+first and a seed that breaks one stops the run with the rule's message. Nothing is checked of policies, since nobody is signed in.
+Make the value from the index and the same rows come every time; sampling a CsCheck generator with a seed taken from the index
+(`gen.Sample(seed: ...)`) gives plausible data from the same constraints the module validates with. Seeding twice makes the rows twice,
+so seed an empty database.
+
 ### Seeing what was mapped
 
 ```csharp
