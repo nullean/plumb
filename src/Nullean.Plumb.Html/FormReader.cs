@@ -68,7 +68,8 @@ public sealed class FormReader(IFormCollection form)
 		return current;
 	}
 
-	// an input for a date and time has no offset, so what it sends back is a clock time in the offset the value already had
+	// an input for a date and time has no offset, so what it sends back is a clock time in the time zone of the user where the app says
+	// what it is, and otherwise in the offset the value already had
 	private static bool TryParse<TValue>(string text, TValue current, out TValue value) where TValue : IParsable<TValue>
 	{
 		if (
@@ -80,9 +81,17 @@ public sealed class FormReader(IFormCollection form)
 			) && clock.Kind == DateTimeKind.Unspecified
 		)
 		{
+			var zone = FormTimeZone.Zone;
+			// a clock time the zone skips (the hour a change to summer time leaves out) never happened
+			if (zone is not null && zone.IsInvalidTime(clock))
+			{
+				value = current;
+				return false;
+			}
 			// a value nobody has set has the offset of UTC; the first and last days of the calendar do not fit every offset
-			var ticks = clock.Ticks - stored.Offset.Ticks;
-			if (ticks >= DateTime.MinValue.Ticks && ticks <= DateTime.MaxValue.Ticks && new DateTimeOffset(clock, stored.Offset) is TValue moment)
+			var offset = zone?.GetUtcOffset(clock) ?? stored.Offset;
+			var ticks = clock.Ticks - offset.Ticks;
+			if (ticks >= DateTime.MinValue.Ticks && ticks <= DateTime.MaxValue.Ticks && new DateTimeOffset(clock, offset) is TValue moment)
 			{
 				value = moment;
 				return true;
@@ -312,7 +321,8 @@ public sealed class FormReader(IFormCollection form)
 		TimeOnly time => time.ToString("HH:mm:ss", CultureInfo.InvariantCulture),
 		DateTime moment => moment.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture),
 		// with its offset, which a page shows and an input leaves out
-		DateTimeOffset moment => moment.ToString("yyyy-MM-ddTHH:mm:sszzz", CultureInfo.InvariantCulture),
+		DateTimeOffset moment =>
+			(FormTimeZone.Zone is { } zone ? TimeZoneInfo.ConvertTime(moment, zone) : moment).ToString("yyyy-MM-ddTHH:mm:sszzz", CultureInfo.InvariantCulture),
 		IFormattable formattable => formattable.ToString(null, CultureInfo.InvariantCulture),
 		_ => value.ToString()
 	};

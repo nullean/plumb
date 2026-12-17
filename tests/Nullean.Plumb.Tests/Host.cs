@@ -199,7 +199,11 @@ public sealed partial class Host(WebApplication app) : IAsyncDisposable
 		if (json)
 			_ = modules.AddJson();
 		if (html)
+		{
 			_ = modules.AddHtml();
+			// a request that sends no X-Zone is in no time zone the app knows of
+			_ = modules.WithTimeZone(context => context.Request.Headers["X-Zone"] is [{ Length: > 0 } id, ..] ? TimeZoneInfo.FindSystemTimeZoneById(id) : null);
+		}
 		if (validate)
 			_ = modules.AddValidateRoutes();
 		if (htmx)

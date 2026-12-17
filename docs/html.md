@@ -425,6 +425,23 @@ annotations it reads, so give the type `[Constraints]`: without it the browser i
 The type picks the input: a number, a checkbox, a select for an enum, and the browser's own pickers for `DateOnly`,
 `TimeOnly`, `DateTime` and `DateTimeOffset`. Annotations pick the others.
 
+### Time zones
+
+A `datetime-local` input has no offset. Left alone, a `DateTimeOffset` is typed and shown in the offset it already has, and a
+new one in UTC, so a user in Amsterdam who types 09:00 stores 09:00Z. `WithTimeZone` says what time zone the user of a
+request is in, from a claim, a cookie or anything else the request has:
+
+```csharp
+builder.Services.AddModules().AddHtml().WithTimeZone(context =>
+	context.Request.Cookies["tz"] is { } id && TimeZoneInfo.TryFindSystemTimeZoneById(id, out var zone) ? zone : null);
+```
+
+A page can set that cookie from `Intl.DateTimeFormat().resolvedOptions().timeZone`. A form then shows a `DateTimeOffset` in
+that zone and reads what is typed in it, with the offset the zone has on that day, so 09:00 in Amsterdam is `+01:00` in
+winter and `+02:00` in summer. A time the zone skips when its clocks go forward is a value that is not valid. Where the
+function returns null the offset the value had stays. A `DateTime` is a clock time and is not converted. The zone
+needs tz data on the host, which a slim container image may not have. This is about time, not culture.
+
 | Annotation | Input |
 | --- | --- |
 | `[EmailAddress]`, `[DataType(DataType.EmailAddress)]` | `email` |

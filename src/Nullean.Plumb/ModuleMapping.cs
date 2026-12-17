@@ -846,7 +846,10 @@ internal sealed partial class ModuleMapper<T, TId, TService>(
 	/// <summary>Whether the client already has this version: <c>If-None-Match</c> names it, or <c>*</c>. Tags compare weakly, as RFC 9110 has it for this header.</summary>
 	private static bool NotModified(HttpContext context)
 	{
-		if (!HttpMethods.IsGet(context.Request.Method) || context.Response.Headers.ETag.ToString() is not { Length: > 0 } sent)
+		if (
+			!(HttpMethods.IsGet(context.Request.Method) || HttpMethods.IsHead(context.Request.Method)) ||
+			context.Response.Headers.ETag.ToString() is not { Length: > 0 } sent
+		)
 			return false;
 		var current = EntityTagHeaderValue.Parse(sent);
 		return context
@@ -1062,6 +1065,16 @@ internal sealed partial class ModuleMapper<T, TId, TService>(
 			called = Retiring(called, retirement);
 		called = Observed(operation, method, template, called);
 		var endpoint = group.MapMethods(template, [method], called);
+		// the same answer without the body: for what is read, not for the pages of a form or the stream of events
+		if (
+			method == HttpMethods.Get &&
+			(ReferenceEquals(operation, _f.List) || ReferenceEquals(operation, _f.Show) || operation is DownloadOperation<T, TId, TService>)
+		)
+		{
+			var head = group.MapMethods(template, [HttpMethods.Head], Headless(called)).WithMetadata(new ExcludeFromDescriptionAttribute());
+			foreach (var convention in operation.Conventions)
+				convention(head);
+		}
 		var name = operation switch
 		{
 			_ when ReferenceEquals(operation, _f.Create) => ModuleRequest.Create,
@@ -1104,6 +1117,14 @@ internal sealed partial class ModuleMapper<T, TId, TService>(
 		var logger = services.GetService<ILoggerFactory>()?.CreateLogger(Telemetry.Name) ?? NullLogger.Instance;
 		return Telemetry.Observe(handler, Telemetry.ModuleName(module.GetType()), _tag, name, logger);
 	}
+
+	// HEAD runs what GET runs, and the body goes nowhere: a test server, unlike Kestrel, would send it
+	private static RequestDelegate Headless(RequestDelegate handler) =>
+		context =>
+		{
+			context.Response.Body = Stream.Null;
+			return handler(context);
+		};
 
 	private static RequestDelegate Retiring(RequestDelegate handler, Deprecation retirement) =>
 		context =>

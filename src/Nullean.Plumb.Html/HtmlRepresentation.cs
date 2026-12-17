@@ -4,7 +4,7 @@ using Microsoft.Extensions.Primitives;
 
 namespace Nullean.Plumb.Html;
 
-internal sealed class HtmlRepresentation(HtmlViews views, IEnumerable<IHeadContent> head, HtmxOptions? htmx = null) : IRepresentation
+internal sealed class HtmlRepresentation(HtmlViews views, IEnumerable<IHeadContent> head, HtmxOptions? htmx = null, FormTimeZone? zone = null) : IRepresentation
 {
 	public string Type => "text";
 	public string Subtype => "html";
@@ -30,7 +30,9 @@ internal sealed class HtmlRepresentation(HtmlViews views, IEnumerable<IHeadConte
 		// a form half filled in is checked with the rows it has, the empty ones too, so a message lands on the row it is about
 		if (IsLiveCheck(context))
 			form = new FormCollection(new Dictionary<string, StringValues>(form) { [FormReader.RowField] = "check" });
-		var read = view.Read(current ?? view.Empty(), form);
+		FormRead<T> read;
+		using (zone?.Enter(context))
+			read = view.Read(current ?? view.Empty(), form);
 		context.Items[RowKeys] = read.Rows;
 		return new Bound<T>(read.Value, null, read.Errors) { Redisplay = read.Redisplay };
 	}
@@ -45,6 +47,12 @@ internal sealed class HtmlRepresentation(HtmlViews views, IEnumerable<IHeadConte
 	private static readonly object RowKeys = new();
 
 	public async Task WriteAsync<T>(HttpContext context, Reply<T> reply) where T : class
+	{
+		using (zone?.Enter(context))
+			await WriteWithin(context, reply).ConfigureAwait(false);
+	}
+
+	private async Task WriteWithin<T>(HttpContext context, Reply<T> reply) where T : class
 	{
 		// a page shows a whole list, so a streamed one is gathered first
 		if (reply is Reply<T>.Streamed streamed)

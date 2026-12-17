@@ -53,6 +53,23 @@ public class ClubTests
 	}
 
 	[Test]
+	[Arguments("garbage")]
+	[Arguments("-5")]
+	[Arguments("1.5")]
+	[Arguments("99999999999")]
+	public async Task A_cursor_that_is_not_one_is_a_400_that_names_it_and_not_the_first_page(string cursor)
+	{
+		await using var server = Start();
+
+		using var response = await server.Send(HttpMethod.Get, $"/members?cursor={cursor}");
+		using var past = await server.Send(HttpMethod.Get, "/members?cursor=99999999");
+
+		response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+		(await response.Content.ReadAsStringAsync()).Should().Contain("\"cursor\"");
+		past.StatusCode.Should().Be(HttpStatusCode.OK);
+	}
+
+	[Test]
 	public async Task The_directory_has_sortable_headers_and_numbered_pages_once_it_is_counted_and_sorted()
 	{
 		await using var server = Start();
