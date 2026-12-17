@@ -81,3 +81,21 @@ or with the Reporting API, `Reporting-Endpoints: csp="/_plumb/csp"` and `report-
 (`application/csp-report` and `application/reports+json`), logs each violation as a warning with the directive and the blocked address
 (shortened) and counts it in `plumb.csp.violations`, tagged with the directive, so an alert can say "script-src went from 0 to 40".
 Anyone can post to it, so a directive that is not a short lowercase name is counted as `other`, and a body that is not a report is a 400.
+
+## security.txt and change-password
+
+```csharp
+app.MapSecurityTxt(o =>
+{
+    o.Contact("mailto:security@example.com").Policy("https://example.com/security");
+    o.Expires = new DateTimeOffset(2027, 6, 1, 0, 0, 0, TimeSpan.Zero);
+    o.PreferredLanguages = "en, nl";
+});
+app.MapChangePassword("/account/password");
+```
+
+`MapSecurityTxt` serves `/.well-known/security.txt` (RFC 9116, `text/plain`). It throws when the app starts if the file would be
+invalid: no `Contact`, an `Expires` that is missing or already past (a file that has run out is worse than none, so renew it with the
+release), a contact that is not an `https:`, `mailto:` or `tel:` address, or a value with a line break in it. `MapChangePassword`
+redirects `/.well-known/change-password` to a path of your app, the address password managers ask for; anything that is not a path of
+the app is refused when it is mapped.
