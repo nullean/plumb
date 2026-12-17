@@ -37,6 +37,12 @@ public sealed class ModuleBuilder<T, TId, TService> where T : class where TId : 
 
 	public EventsOperation<T, TService> Events { get; } = new();
 
+	/// <summary>
+	/// What <c>app.MapSitemap()</c> lists of this module: its list page, and the page of each item <c>Use</c> yields. Only a module whose route has no
+	/// parameters of its own can be in the sitemap.
+	/// </summary>
+	public SitemapOperation<T, TService> Sitemap { get; } = new();
+
 	internal List<ActionOperation<TId, TService>> Actions { get; } = [];
 	internal List<DownloadOperation<T, TId, TService>> Downloads { get; } = [];
 	internal List<Action<IEndpointRouteBuilder>> CustomRoutes { get; } = [];

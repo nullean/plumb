@@ -630,6 +630,23 @@ Names come from your code. An id, a path, a query, a header or a body is never a
 They go to the category `Nullean.Plumb`. A request the framework refuses before the operation runs (authentication,
 authorization, routing, rate limits) is not seen: it never reaches Plumb.
 
+## Sitemap and robots
+
+A public site made of modules offers its pages to search engines in one place. A module says what is in the sitemap, and the app
+maps the files:
+
+```csharp
+f.Sitemap.Use((notes, cancellation) => notes.Published(cancellation)).LastModified(note => note.Updated);   // in the module
+
+app.MapSitemap();                    // /sitemap.xml
+app.MapRobots("/admin", "/api");     // /robots.txt: Disallow lines, and a Sitemap: line because MapSitemap() was called
+```
+
+The sitemap lists the module's list page and the page of each item `Use` yields, as absolute addresses from the request's
+scheme, host and path base (and the prefix `MapModules("/site")` was given). `lastmod` is written only when `LastModified`
+returns a value. Only a module whose route has no parameters of its own can declare `Sitemap`. A sitemap holds at most 50,000
+urls: more are cut off and logged, and a larger site writes sitemaps of its own. Atom feeds of a list (#122) are not here yet.
+
 ## Choosing the representation in the address
 
 `Accept` is how a client picks JSON or HTML, and a link, an address bar and a quick `curl` cannot set it. One call lets the

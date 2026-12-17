@@ -40,6 +40,7 @@ public sealed partial class PlumbBuilder
 			services.AddSingleton<ModulePaths>();
 			services.AddSingleton(provider => new Navigation(provider.GetRequiredService<ModulePaths>(), provider.GetServices<NavEntry>()));
 			services.AddSingleton<DescribedTypes>();
+			services.AddSingleton<SitemapSources>();
 			services.AddProblemDetails();
 			services.AddSingleton<IStartupFilter>(new FormatsFilter(options));
 			services.AddSingleton<IStartupFilter>(new StatusPagesFilter(options));
