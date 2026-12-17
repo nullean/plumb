@@ -25,6 +25,7 @@
     <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="11.0.1" Condition="'$(TargetFramework)' != 'net10.0'" />
     <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.16" Condition="'$(TargetFramework)' == 'net10.0'" />
     <!-- the slices Nullean.Plumb.Html renders -->
+    <PackageVersion Include="CsCheck" Version="5.0.2" />
     <PackageVersion Include="RazorSlices" Version="0.12.2" />
     <!-- Pinned to the Roslyn compiler of the SDK in global.json: a generator built against a newer compiler than the host is
          running fails with CS9057 at consumption time. netstandard2.0 only, and never the Workspaces package. -->
