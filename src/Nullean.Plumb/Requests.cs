@@ -31,6 +31,9 @@ public sealed record RequestContext(ClaimsPrincipal User, TimeProvider Time, Can
 	/// <summary>Cookies to set or delete with the answer. They cannot be changed once a stream has started.</summary>
 	public IResponseCookies ResponseCookies { get => _responseCookies ?? Detached.Response.Cookies; init => _responseCookies = value; }
 
+	/// <summary>The <c>Last-Event-ID</c> a browser sends when it reconnects to a stream: the <c>id</c> of the last event it received.</summary>
+	public string? LastEventId => Headers["Last-Event-ID"].FirstOrDefault();
+
 	// the request's services, for the calls Plumb makes on a module's behalf (starting a job); not something a service reaches for
 	internal IServiceProvider? Services { get; init; }
 

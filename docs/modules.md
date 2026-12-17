@@ -458,6 +458,18 @@ public sealed partial record NoteSearch
 
 ## Streams and files
 
+A stream a browser can resume names its events: `.Id(item => item.Version.ToString())` sends an `id:`, and after a dropped
+connection the browser asks again with `Last-Event-ID`, which the call reads as `request.LastEventId` to carry on from
+there instead of losing what came in between. `.Name("note")` sends an `event:` name (a client listens with
+`addEventListener("note", ...)`) and `.Retry(TimeSpan)` a `retry:` once at the start.
+
+```csharp
+f.Events.Use((notes, request, cancellation) => notes.Watch(since: request.LastEventId, cancellation)).Id(note => note.Version).Name("note");
+```
+
+A stream fed in memory only reaches clients of the instance that produced it: with several instances, feed `Watch` from
+something they share (the database, Redis pub/sub).
+
 ```csharp
 f.Events.Use((notes, cancellation) => notes.Watch(cancellation));            // GET /notes/events
 f.Download("content").Use((files, id) => files.Find(id) is { } file ? Download.Stream(files.Open(file), file.Type, file.Name) : null);
@@ -469,7 +481,9 @@ f.Upload("attach").MaxBytes(5_000_000).UseAsync(async (files, id, upload, cancel
 });
 ```
 
-- **Events** are server-sent events, each item as JSON. `.Fragment(item => html)` sends HTML instead, for htmx.
+- **Events** are server-sent events, each item as JSON. `.Fragment(item => html)` sends HTML instead, for htmx. A quiet
+  stream sends a `: keep-alive` comment every 15 seconds so a proxy does not cut it (`.Heartbeat(TimeSpan?)` changes it,
+  `null` stops it), and `X-Accel-Buffering: no` keeps nginx from holding events back.
 - **Downloads** are a stream, which answers range requests when it can seek, or `Download.Write`, which writes the
   response's pipe directly.
 - **Uploads** are read as they arrive: `upload.Body` is the request's pipe, `upload.Files()` the parts of a multipart
