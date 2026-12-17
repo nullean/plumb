@@ -154,6 +154,7 @@ internal sealed partial class ModuleMapper<T, TId, TService>(
 		foreach (var download in _f.Downloads)
 			MapDownload(download);
 		MapEvents();
+		MapSitemap();
 		foreach (var custom in _f.CustomRoutes)
 			custom(group);
 	}
@@ -662,6 +663,33 @@ internal sealed partial class ModuleMapper<T, TId, TService>(
 			return true;
 		await Problems.WriteAsync(context, Problems.Of(StatusCodes.Status409Conflict, "That is not possible now.")).ConfigureAwait(false);
 		return false;
+	}
+
+	// the module's pages for the sitemap: it lists the module and each item, under whatever prefix MapModules() was given
+	private void MapSitemap()
+	{
+		if (!_f.Sitemap.HasCall)
+			return;
+		if (_key.Parents || module.Pattern.Contains('{', StringComparison.Ordinal))
+			throw new InvalidOperationException(
+				$"{module.GetType().Name} declares Sitemap, which a module under a parent cannot: its route has parameters of its own."
+			);
+		var call = _f.Sitemap.Call!;
+		var modified = _f.Sitemap.Modified;
+		var listed = _f.List.HasCall || _f.List.Replacement is not null;
+		var shown = _f.Show.Call is not null || _f.Show.Replacement is not null;
+		services.GetRequiredService<SitemapSources>().Sources.Enqueue(Urls);
+
+		async IAsyncEnumerable<SitemapUrl> Urls(HttpContext context)
+		{
+			var path = _paths[module.GetType()];
+			if (listed)
+				yield return new SitemapUrl(path, null);
+			if (!shown)
+				yield break;
+			await foreach (var item in call(Service(context), context.RequestAborted).WithCancellation(context.RequestAborted).ConfigureAwait(false))
+				yield return new SitemapUrl(path + _key.Item(shape.Id(item)), modified?.Invoke(item));
+		}
 	}
 
 	private void MapEvents()
