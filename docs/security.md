@@ -64,3 +64,20 @@ In Development every answer carries `Server-Timing: app;dur=12.3`, the milliseco
 browser's network panel shows under Timing. Elsewhere it is left out, since it tells whoever can read it how busy the server is;
 `AddModules().AddServerTiming()` sends it in every environment. A `Server-Timing` header your own code set stays, and this metric
 is added after it.
+
+## Hearing about a blocked resource
+
+A Content Security Policy that blocks something says so, if it is told where. `MapCspReports()` is that place:
+
+```csharp
+app.MapCspReports();   // POST /_plumb/csp
+```
+
+```
+Content-Security-Policy: default-src 'self'; report-uri /_plumb/csp
+```
+
+or with the Reporting API, `Reporting-Endpoints: csp="/_plumb/csp"` and `report-to csp` in the policy. It reads both bodies
+(`application/csp-report` and `application/reports+json`), logs each violation as a warning with the directive and the blocked address
+(shortened) and counts it in `plumb.csp.violations`, tagged with the directive, so an alert can say "script-src went from 0 to 40".
+Anyone can post to it, so a directive that is not a short lowercase name is counted as `other`, and a body that is not a report is a 400.
