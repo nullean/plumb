@@ -119,6 +119,8 @@ public sealed partial class Host(WebApplication app) : IAsyncDisposable
 
 	public WidgetService Widgets => app.Services.GetRequiredService<WidgetService>();
 
+	public ChangeFeeds Changes => app.Services.GetRequiredService<ChangeFeeds>();
+
 	public TicketStore Tickets => app.Services.GetRequiredService<TicketStore>();
 
 	public PaymentStore Payments => app.Services.GetRequiredService<PaymentStore>();

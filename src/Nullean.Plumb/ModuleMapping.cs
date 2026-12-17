@@ -310,6 +310,7 @@ internal sealed partial class ModuleMapper<T, TId, TService>(
 					}
 					var location = ModulePath(context) + _key.Item(shape.Id(created));
 					Tag(context, created);
+					Publish(context, ChangeKind.Created, Format(shape.Id(created)), created);
 					await representation.WriteAsync(context, new Reply<T>.Created(created, location, [.. violations, .. outcome.Notices])).ConfigureAwait(
 						false
 					);
@@ -372,6 +373,7 @@ internal sealed partial class ModuleMapper<T, TId, TService>(
 			}
 			if (outcome.Value is T changed)
 				Tag(context, changed);
+			Publish(context, ChangeKind.Updated, Format(id), outcome.Value as T);
 			await representation.WriteAsync(context, new Reply<T>.Changed(outcome.Value, target.Action, [.. violations, .. outcome.Notices])).ConfigureAwait(
 				false
 			);
@@ -465,6 +467,7 @@ internal sealed partial class ModuleMapper<T, TId, TService>(
 				await NotFound(context, representation).ConfigureAwait(false);
 				return;
 			}
+			Publish(context, ChangeKind.Deleted, Format(id), null);
 			await representation.WriteAsync(context, new Reply<T>.Removed(ModulePath(context))).ConfigureAwait(false);
 		});
 		Described(
@@ -523,7 +526,9 @@ internal sealed partial class ModuleMapper<T, TId, TService>(
 						context,
 						representation,
 						ModulePath(context),
-						() => call(Service(context), Request(context))
+						() => call(Service(context), Request(context)),
+						action.Name,
+						null
 					).ConfigureAwait(false),
 					once
 				),
@@ -543,7 +548,9 @@ internal sealed partial class ModuleMapper<T, TId, TService>(
 							context,
 							representation,
 							Existing(context, id).Action,
-							() => call(Service(context), id, Request(context))
+							() => call(Service(context), id, Request(context)),
+							action.Name,
+							Format(id)
 						).ConfigureAwait(false);
 					},
 					once
@@ -606,11 +613,33 @@ internal sealed partial class ModuleMapper<T, TId, TService>(
 			var violations = Check(context, bound, set => set.Validate(bound.Value!, TimeProviderOf(context)));
 			if (await Rejected(context, representation, violations, bound.Value, target).ConfigureAwait(false))
 				return;
-			await Complete(context, representation, item, () => call(Service(context), id, bound.Value!, Request(context))).ConfigureAwait(false);
+			await Complete(
+				context,
+				representation,
+				item,
+				() => call(Service(context), id, bound.Value!, Request(context)),
+				action.Name,
+				Format(id)
+			).ConfigureAwait(false);
 		}
 	}
 
-	private static async Task Complete(HttpContext context, IRepresentation representation, string location, Func<ValueTask<object?>> call)
+	private static string Format(TId id) => Convert.ToString(id, System.Globalization.CultureInfo.InvariantCulture) ?? "";
+
+	// after a write that succeeded: told to whoever watches this module's changes
+	private static void Publish(HttpContext context, ChangeKind kind, string? id, T? item, string? action = null) =>
+		context.RequestServices.GetService<ChangeFeeds>()?.Publish(
+			new Change<T>(kind, id, item, action, context.User, (context.RequestServices.GetService<TimeProvider>() ?? TimeProvider.System).GetUtcNow())
+		);
+
+	private static async Task Complete(
+		HttpContext context,
+		IRepresentation representation,
+		string location,
+		Func<ValueTask<object?>> call,
+		string action,
+		string? id
+	)
 	{
 		var result = await Guard<T>(context, representation, null, new FormTarget(location, location, false), call).ConfigureAwait(false);
 		if (result is not { } outcome)
@@ -630,6 +659,7 @@ internal sealed partial class ModuleMapper<T, TId, TService>(
 			return;
 		}
 		var value = outcome.Value is true ? null : outcome.Value;
+		Publish(context, ChangeKind.Acted, id, value as T, action);
 		await representation.WriteAsync(context, new Reply<T>.Changed(value, location, outcome.Notices)).ConfigureAwait(false);
 	}
 
@@ -746,9 +776,14 @@ internal sealed partial class ModuleMapper<T, TId, TService>(
 				Streams.Limit(context, upload.Limit);
 				if (await Receive(context, representation).ConfigureAwait(false) is not { } body)
 					return;
-				await Complete(context, representation, Existing(context, id).Action, () => call(Service(context), id, body, Request(context))).ConfigureAwait(
-					false
-				);
+				await Complete(
+					context,
+					representation,
+					Existing(context, id).Action,
+					() => call(Service(context), id, body, Request(context)),
+					upload.Name,
+					Format(id)
+				).ConfigureAwait(false);
 			}
 			catch (BadHttpRequestException e) when (!context.Response.HasStarted)
 			{
