@@ -22,6 +22,7 @@ public static class HtmlRegistration
 		// a browser's 403, 404 and 500 that would have no body get a page
 		builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IStartupFilter, ErrorPagesFilter>());
 		_ = builder.AddRepresentation<MarkdownRepresentation>();
+		_ = builder.AddRepresentation<CsvRepresentation>();
 		return builder.AddRepresentation<HtmlRepresentation>();
 	}
 
