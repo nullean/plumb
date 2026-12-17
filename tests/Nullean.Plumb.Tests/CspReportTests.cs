@@ -105,4 +105,21 @@ public sealed class CspReportTests
 			seen.Should().ContainSingle().Which.Should().MatchRegex("^([a-z-]{1,40}|other)$");
 		}
 	}
+
+	[Test]
+	[Arguments("script-src", "script-src")]
+	[Arguments("Script-Src-Elem 'self'", "script-src-elem")]
+	[Arguments("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "other")]
+	[Arguments("a1", "other")]
+	public async Task A_directive_is_its_first_word_lowercased_and_limited_to_forty_letters(string sent, string counted)
+	{
+		var body = JsonSerializer.Serialize(new Dictionary<string, object>
+		{
+			["csp-report"] = new Dictionary<string, string> { ["effective-directive"] = sent }
+		});
+
+		var (_, seen) = await Post(body, "application/csp-report");
+
+		seen.Should().Equal(counted);
+	}
 }
