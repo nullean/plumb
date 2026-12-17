@@ -10,7 +10,6 @@
     <PackageReference Include="CsCheck" />
     <PackageReference Include="RazorSlices" />
     <PackageReference Include="AwesomeAssertions" />
-    <PackageReference Include="CsCheck" />
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
     <PackageReference Include="Microsoft.AspNetCore.TestHost" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
