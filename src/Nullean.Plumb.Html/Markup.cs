@@ -190,7 +190,7 @@ internal static class Markup
 			InputKind.Password =>
 				$"<input{Attributes.Write(own, [("type", "password"), .. enforced, ("autocomplete", "new-password"), ("hx-preserve", htmx is null ? null : "true")])}>",
 			_ =>
-				$"<input{Attributes.Write(own, [("type", Type(kind)), ("step", Step(kind, rules)), .. enforced, ("value", value ?? ""), ("autocomplete", "off")])}>"
+				$"<input{Attributes.Write(own, [("type", Type(kind)), ("step", Step(kind, rules)), ("inputmode", InputMode(kind, rules)), .. enforced, ("value", value ?? ""), ("autocomplete", Autocomplete(kind, name))])}>"
 		};
 		return new HtmlString(
 			$"<p><label for=\"{id}\">{Encode(label)}</label>{control}{hint}" +
@@ -234,6 +234,33 @@ internal static class Markup
 		}
 		text.Add($"<span id=\"{id}-error\" class=\"field-error\" role=\"alert\">{Encode(string.Join(" ", messages ?? []))}</span></fieldset>");
 		return new HtmlString(string.Concat(text));
+	}
+
+	// the keyboard a phone shows for a number: digits only for a whole one
+	private static string? InputMode(InputKind kind, FieldRules? rules) => kind == InputKind.Number ? rules?.Whole == true ? "numeric" : "decimal" : null;
+
+	// what a browser can fill in: from the kind where it says so, from the property's own name where it is a well-known one, otherwise nothing
+	private static string Autocomplete(InputKind kind, string name)
+	{
+		if (kind == InputKind.Email)
+			return "email";
+		if (kind == InputKind.Url)
+			return "url";
+		var last = name[(name.LastIndexOf('.') + 1)..];
+		return last.ToLowerInvariant() switch
+		{
+			"email" => "email",
+			"firstname" or "givenname" => "given-name",
+			"lastname" or "surname" or "familyname" => "family-name",
+			"phone" or "telephone" or "tel" => "tel",
+			"username" => "username",
+			"street" or "streetaddress" => "street-address",
+			"postalcode" or "zip" or "zipcode" or "postcode" => "postal-code",
+			"city" => "address-level2",
+			"country" => "country-name",
+			"organization" or "organisation" or "company" => "organization",
+			_ => "off"
+		};
 	}
 
 	private static string? Number(int? value) => value?.ToString(System.Globalization.CultureInfo.InvariantCulture);

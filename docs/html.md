@@ -207,6 +207,16 @@ only when the app has no `Common/Layout.cshtml` and no `IHeadContent` puts a sty
 A layout of your own can ask for it with `@this.PlumbStyles()` in its `<head>`. All its rules are in `@layer plumb`, so any
 rule of yours outside a layer wins, whatever its selector.
 
+The sheet follows what the person asked their system for: `prefers-reduced-motion: reduce` shortens animations and
+transitions, `forced-colors: active` keeps borders and the focus ring visible, and `color-scheme` follows light or dark. An
+input is styled invalid with `:user-invalid`, so a required field is not red before anyone has touched it. Textareas size to
+their content (`field-sizing`), headings balance their lines (`text-wrap`), and every rule uses logical properties
+(`margin-inline-end`, `padding-inline`), so a right-to-left page needs no second sheet.
+
+Inputs tell the browser what they are: `autocomplete` is `email` or `url` for those kinds, and for a property named
+`FirstName`, `LastName`, `Phone`, `Username`, `PostalCode`, `City`, `Country`, `Organization` and a few others the token
+that goes with it (otherwise `off`); a number gets `inputmode="numeric"` when it is whole and `"decimal"` when it is not.
+
 To have none:
 
 ```csharp

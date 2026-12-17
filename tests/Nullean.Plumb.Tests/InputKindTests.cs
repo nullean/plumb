@@ -54,6 +54,18 @@ public class InputKindTests
 	}
 
 	[Test]
+	public async Task A_browser_is_told_what_it_can_fill_in_and_which_keyboard_to_show()
+	{
+		await using var host = await Host.Start();
+
+		var form = await Page(host, "/accounts/1/edit");
+
+		Control(form, "Email").Should().Contain("autocomplete=\"email\"");
+		Control(form, "Unsure").Should().Contain("inputmode=\"numeric\"");
+		Control(form, "Experience").Should().NotContain("inputmode");
+	}
+
+	[Test]
 	[Arguments("/accounts/1/edit")]
 	[Arguments("/accounts/1")]
 	[Arguments("/accounts")]
