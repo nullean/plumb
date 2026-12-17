@@ -66,6 +66,7 @@ internal static class Styles
 		.pager [aria-current] { font-weight: 600; }
 		[data-plumb-more] td, [data-plumb-more]:is(li, div) { text-align: center; }
 		[hidden] { display: none; }
+		.visually-hidden { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 		[popover] { border: 1px solid var(--plumb-line); border-radius: .5rem; padding-block: 1rem; padding-inline: 1.5rem; background: Canvas; color: CanvasText; max-inline-size: min(30rem, 90vw); }
 		[popover]::backdrop { background: light-dark(rgb(0 0 0 / .25), rgb(0 0 0 / .5)); }
 		[popover] h2 { margin-block-start: 0; font-size: 1.2rem; }

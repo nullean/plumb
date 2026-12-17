@@ -23,13 +23,20 @@ internal static class DefaultPages
 			return page.AppendHtml("<p class=\"empty\">Nothing here yet.</p>").AppendHtml(NextPage(model.NextPage)).AppendHtml(end);
 
 		var columns = view.Fields.Where(f => f.Nested is null && f.Kind != InputKind.Password).Take(4).ToArray();
+		var bulk = operations.BulkActions.Count > 0 && view.Id is not null;
 		_ = page.AppendHtml("<table><thead><tr>");
+		if (bulk)
+			_ = page.AppendHtml("<th><span class=\"visually-hidden\">Select</span></th>");
 		foreach (var column in columns)
 			_ = page.AppendHtml(model.Header(column.Name, column.Label));
 		_ = page.AppendHtml("</tr></thead><tbody>");
 		foreach (var item in model.Items)
 		{
 			_ = page.AppendHtml("<tr>");
+			if (bulk)
+				_ = page.AppendHtml(
+					$"<td><input type=\"checkbox\" name=\"id\" value=\"{Markup.Encode(view.Id!(item))}\" form=\"plumb-bulk\" aria-label=\"Select\"></td>"
+				);
 			for (var i = 0; i < columns.Length; i++)
 			{
 				var text = Markup.Encode(columns[i].Value(item));
@@ -40,13 +47,32 @@ internal static class DefaultPages
 			_ = page.AppendHtml("</tr>");
 		}
 		if (htmx is not null)
-			return page.AppendHtml(model.More(columns: columns.Length)).AppendHtml("</tbody></table>").AppendHtml(model.Pager()).AppendHtml(end);
+			return page
+				.AppendHtml(model.More(columns: columns.Length))
+				.AppendHtml("</tbody></table>")
+				.AppendHtml(BulkForm(model, operations, path, bulk))
+				.AppendHtml(model.Pager())
+				.AppendHtml(end);
 		// a numbered pager has its own way forward
 		return page
 			.AppendHtml("</tbody></table>")
+			.AppendHtml(BulkForm(model, operations, path, bulk))
 			.AppendHtml(model.Listing is { Numbered: true } ? HtmlString.Empty : NextPage(model.NextPage))
 			.AppendHtml(model.Pager())
 			.AppendHtml(end);
+	}
+
+	// the rows' checkboxes name this form, and each button posts the chosen ids to its action
+	private static IHtmlContent BulkForm<T>(ListModel<T> model, ModuleOperations operations, string path, bool bulk) where T : class
+	{
+		if (!bulk)
+			return HtmlString.Empty;
+		var form = new HtmlContentBuilder().AppendHtml(Markup.OpenForm(model.Csrf, $"{path}/bulk/{operations.BulkActions[0]}", "inline", id: "plumb-bulk"));
+		foreach (var action in operations.BulkActions)
+			_ = form.AppendHtml(
+				$"<button type=\"submit\" class=\"btn\" formaction=\"{Markup.Encode(path)}/bulk/{Markup.Encode(action)}\">{Markup.Encode(Markup.Humanize(action))} selected</button> "
+			);
+		return form.AppendHtml("</form>");
 	}
 
 	private static HtmlString NextPage(string? link) => new(link is null ? "" : $"<p><a href=\"{Markup.Encode(link)}\" rel=\"next\">Next</a></p>");

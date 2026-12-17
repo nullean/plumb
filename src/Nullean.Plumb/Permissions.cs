@@ -70,7 +70,8 @@ public static class Permissions
 			declared.Delete && await Allowed(ModuleRequest.Delete).ConfigureAwait(false),
 			await Narrow(declared.ItemActions).ConfigureAwait(false),
 			await Narrow(declared.CollectionActions).ConfigureAwait(false)
-		);
+		)
+		{ BulkActions = await Narrow(declared.BulkActions).ConfigureAwait(false) };
 	}
 }
 

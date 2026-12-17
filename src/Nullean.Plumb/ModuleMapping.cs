@@ -114,7 +114,8 @@ internal sealed partial class ModuleMapper<T, TId, TService>(
 			_f.Delete.HasCall && _f.Delete.Replacement is null,
 			[.. _f.Actions.Where(a => !a.OnCollection && a is ItemAction<T, TId, TService>).Select(a => a.Name)],
 			[.. _f.Actions.Where(a => a.OnCollection).Select(a => a.Name)]
-		);
+		)
+		{ BulkActions = [.. _f.Actions.OfType<ItemAction<T, TId, TService>>().Where(a => a.IsBulk && a.Call is not null).Select(a => a.Name)] };
 		var query = Replaced(_f.List) || !_f.List.HasCall ? [] : _f.List.Parameters?.Invoke(services) ?? [];
 		((IEndpointConventionBuilder)group).Finally(endpoint =>
 		{
@@ -569,6 +570,9 @@ internal sealed partial class ModuleMapper<T, TId, TService>(
 		if (action.InputParameter is not null)
 			errors.Add(StatusCodes.Status415UnsupportedMediaType);
 		Described(action, "POST", template, handler, id: !onCollection, accepts: action.InputParameter, answer, [.. errors]);
+
+		if (action is ItemAction<T, TId, TService> bulk)
+			MapBulk(bulk);
 
 		if (_validates && action is IInputAction<TId, TService> checkedInput)
 		{

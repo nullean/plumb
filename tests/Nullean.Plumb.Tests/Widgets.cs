@@ -91,7 +91,7 @@ public sealed class WidgetsModule : Module<Widget, int, WidgetService>
 		// the whole handler replaced
 		f.Delete.Replace(routes => routes.MapDelete("/{id:int}", RemoveWidget.Handle));
 
-		f.Action("take").Use((s, id) => s.Take(id));
+		f.Action("take").Bulk().Use((s, id) => s.Take(id));
 		f.Action("spoil").Use((s, id) => s.Spoil(id));
 		f.Action("touch").Use((_, _) =>
 		{ });
