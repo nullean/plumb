@@ -54,6 +54,9 @@ internal sealed class FormatsFilter(PlumbOptions options) : IStartupFilter
 			var plus = subtype.IndexOf('+', StringComparison.Ordinal);
 			if (plus > 0)
 				formats[subtype[..plus]] = type;
+			// the usual extension of text/markdown
+			if (subtype == "markdown")
+				formats["md"] = type;
 		}
 		return formats;
 	}
