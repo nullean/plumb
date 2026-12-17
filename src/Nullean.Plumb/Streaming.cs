@@ -1,6 +1,7 @@
+using System.Buffers;
 using System.IO.Pipelines;
-using System.Net.ServerSentEvents;
 using System.Runtime.CompilerServices;
+using System.Text;
 using System.Text.Encodings.Web;
 using Microsoft.AspNetCore.Html;
 using Microsoft.AspNetCore.Http;
@@ -15,7 +16,45 @@ public sealed class EventsOperation<T, TService> : Operation where T : class whe
 {
 	internal Func<TService, RequestContext, IAsyncEnumerable<T>>? Call;
 	internal Func<T, IHtmlContent>? Html;
+	internal Func<T, string?>? EventId;
+	internal string? EventName;
+	internal TimeSpan? RetryAfter;
+	internal TimeSpan? HeartbeatEvery = TimeSpan.FromSeconds(15);
 	internal override bool HasCall => Call is not null;
+
+	/// <summary>
+	/// The <c>id:</c> of each event. A browser sends the last one it saw as <c>Last-Event-ID</c> when it reconnects, which a call reads from
+	/// <see cref="RequestContext.LastEventId"/> to carry on from there instead of losing what came in between.
+	/// </summary>
+	public EventsOperation<T, TService> Id(Func<T, string?> id)
+	{
+		EventId = id;
+		return this;
+	}
+
+	/// <summary>The <c>event:</c> name of every event, which a client listens to by name (<c>addEventListener("note", ...)</c>).</summary>
+	public EventsOperation<T, TService> Name(string name)
+	{
+		EventName = name;
+		return this;
+	}
+
+	/// <summary>The <c>retry:</c> a browser waits before it reconnects, sent once at the start. Without it the browser decides (about 3 seconds).</summary>
+	public EventsOperation<T, TService> Retry(TimeSpan after)
+	{
+		RetryAfter = after;
+		return this;
+	}
+
+	/// <summary>
+	/// How long a quiet stream goes before a comment line is sent to keep it open through proxies that cut an idle connection (nginx
+	/// does after 60 seconds). Every 15 seconds unless said otherwise; <c>null</c> sends none.
+	/// </summary>
+	public EventsOperation<T, TService> Heartbeat(TimeSpan? every)
+	{
+		HeartbeatEvery = every;
+		return this;
+	}
 
 	/// <summary>Each event's data is the item as JSON.</summary>
 	public EventsOperation<T, TService> Use(Func<TService, CancellationToken, IAsyncEnumerable<T>> call)
@@ -206,20 +245,73 @@ public sealed class DownloadOperation<T, TId, TService>(string name) : Operation
 
 internal static class Streams
 {
-	public static IAsyncEnumerable<SseItem<string>> Events<T>(IAsyncEnumerable<T> items, Func<T, string> data, CancellationToken cancellation)
+	/// <summary>Writes the stream as <c>text/event-stream</c>: an event per item, a comment while it is quiet, until the client leaves.</summary>
+	public static async Task Events<T>(
+		HttpContext context,
+		IAsyncEnumerable<T> items,
+		Func<T, string> data,
+		Func<T, string?>? id,
+		string? name,
+		TimeSpan? retry,
+		TimeSpan? heartbeat
+	)
 	{
-		return Format(items, data, cancellation);
-
-		static async IAsyncEnumerable<SseItem<string>> Format(
-			IAsyncEnumerable<T> items,
-			Func<T, string> data,
-			[EnumeratorCancellation] CancellationToken cancellation
-		)
+		var cancellation = context.RequestAborted;
+		var response = context.Response;
+		response.ContentType = "text/event-stream";
+		response.Headers.CacheControl = "no-cache";
+		// nginx buffers a response unless told not to, which holds every event back
+		response.Headers["X-Accel-Buffering"] = "no";
+		var body = response.BodyWriter;
+		if (retry is { } after)
+			Write(body, $"retry: {(long)after.TotalMilliseconds}\n\n");
+		await body.FlushAsync(cancellation).ConfigureAwait(false);
+		await using var enumerator = items.GetAsyncEnumerator(cancellation);
+		var next = enumerator.MoveNextAsync().AsTask();
+		try
 		{
-			await foreach (var item in items.WithCancellation(cancellation).ConfigureAwait(false))
-				yield return new SseItem<string>(data(item));
+			while (true)
+			{
+				if (heartbeat is { } every && !next.IsCompleted)
+				{
+					using var wait = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+					var tick = Task.Delay(every, wait.Token);
+					if (await Task.WhenAny(next, tick).ConfigureAwait(false) == tick)
+					{
+						Write(body, ": keep-alive\n\n");
+						await body.FlushAsync(cancellation).ConfigureAwait(false);
+						continue;
+					}
+					await wait.CancelAsync().ConfigureAwait(false);
+				}
+				if (!await next.ConfigureAwait(false))
+					break;
+				var item = enumerator.Current;
+				Write(body, Frame(item, data, id, name));
+				await body.FlushAsync(cancellation).ConfigureAwait(false);
+				next = enumerator.MoveNextAsync().AsTask();
+			}
+		}
+		catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+		{
+			// the client left
 		}
 	}
+
+	private static string Frame<T>(T item, Func<T, string> data, Func<T, string?>? id, string? name)
+	{
+		var frame = new StringBuilder();
+		// a value with a line break would end the field and start another
+		if (id?.Invoke(item) is { Length: > 0 } eventId)
+			_ = frame.Append("id: ").Append(eventId.ReplaceLineEndings(" ")).Append('\n');
+		if (name is { Length: > 0 })
+			_ = frame.Append("event: ").Append(name.ReplaceLineEndings(" ")).Append('\n');
+		foreach (var line in data(item).ReplaceLineEndings("\n").Split('\n'))
+			_ = frame.Append("data: ").Append(line).Append('\n');
+		return frame.Append('\n').ToString();
+	}
+
+	private static void Write(PipeWriter writer, string text) => writer.Write(Encoding.UTF8.GetBytes(text));
 
 	public static string Render(IHtmlContent content)
 	{

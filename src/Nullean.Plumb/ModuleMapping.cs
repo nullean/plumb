@@ -662,7 +662,7 @@ internal sealed partial class ModuleMapper<T, TId, TService>(
 		{
 			var data = events.Html is { } html ? item => Streams.Render(html(item)) : Json(context);
 			var items = call(Service(context), Request(context));
-			await TypedResults.ServerSentEvents(Streams.Events(items, data, context.RequestAborted)).ExecuteAsync(context).ConfigureAwait(false);
+			await Streams.Events(context, items, data, events.EventId, events.EventName, events.RetryAfter, events.HeartbeatEvery).ConfigureAwait(false);
 		}).WithMetadata(new ExcludeFromDescriptionAttribute());
 	}
 

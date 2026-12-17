@@ -14,6 +14,12 @@ namespace Nullean.Plumb.Tests;
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, UseStringEnumConverter = true)]
 [JsonSerializable(typeof(Widget))]
+[JsonSerializable(typeof(Tick))]
+[JsonSerializable(typeof(Hush))]
+[JsonSerializable(typeof(Phrase))]
+[JsonSerializable(typeof(IReadOnlyList<Tick>))]
+[JsonSerializable(typeof(IReadOnlyList<Hush>))]
+[JsonSerializable(typeof(IReadOnlyList<Phrase>))]
 #if NET11_0_OR_GREATER
 [JsonSerializable(typeof(IReadOnlyList<Nullean.Plumb.Tests.Wallet>))]
 [JsonSerializable(typeof(Wallet))]
@@ -99,6 +105,8 @@ public sealed partial class Host(WebApplication app) : IAsyncDisposable
 {
 	public HttpClient Client { get; } = app.GetTestClient();
 
+	public TickerStore Tickers => app.Services.GetRequiredService<TickerStore>();
+
 	public WidgetService Widgets => app.Services.GetRequiredService<WidgetService>();
 
 	public TicketStore Tickets => app.Services.GetRequiredService<TicketStore>();
@@ -143,6 +151,7 @@ public sealed partial class Host(WebApplication app) : IAsyncDisposable
 	{
 		builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.TypeInfoResolver = TestJson.Default);
 		builder.Services.AddSingleton<WidgetService>();
+		builder.Services.AddSingleton<TickerStore>();
 		builder.Services.AddSingleton<OrderStore>();
 		builder.Services.AddSingleton<MeetingStore>();
 		builder.Services.AddSingleton<SignupStore>();
