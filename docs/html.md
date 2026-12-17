@@ -223,6 +223,24 @@ To have none:
 builder.Services.AddModules().AddHtml().WithoutDefaultStyles();
 ```
 
+## Language and culture
+
+Plumb's policy is deliberate, and it is **invariant**: numbers, dates and times in forms, the query string and JSON are written and
+read with `CultureInfo.InvariantCulture`, which is what `<input type="number">`, `type="date"` and `datetime-local` send whatever the
+user's locale (the browser shows the local format and posts the invariant one), and what an API client needs. Plumb's own words
+(buttons, the notices and messages it writes) are English. Messages of your own rules are yours to write in any language.
+
+What the app does say is the language of its pages:
+
+```csharp
+plumb.WithLanguage("nl");                                   // every page
+plumb.WithLanguage(c => c.Request.Cookies["lang"]);         // for each request; null is "en"
+```
+
+It sets `<html lang>` in the default layout (a layout of your own writes `<html lang="@this.Language()">`), which a screen reader
+pronounces by and a browser offers to translate by. Translated labels and culture-aware parsing are not offered: a number a person
+types into a text field in a locale that is not invariant is an error they are told about, not a guess.
+
 ## Markdown for agents and terminals
 
 `Accept: text/markdown` (or `/notes/1.md`, with `WithFormatsInTheAddress()`) answers a show page as a heading and a line for each

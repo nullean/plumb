@@ -52,6 +52,19 @@ public static class HtmlRegistration
 	}
 
 	/// <summary>
+	/// The language of the pages, for the <c>lang</c> of the default layout (<c>en</c> without this): a screen reader pronounces by it and a
+	/// browser offers to translate by it. Plumb's own words are English whatever this says; it is for the content of the app.
+	/// </summary>
+	public static PlumbBuilder WithLanguage(this PlumbBuilder builder, string language) => builder.WithLanguage(_ => language);
+
+	/// <summary>The same, chosen for each request: from a cookie, a claim, the route or <c>Accept-Language</c>. Null is <c>en</c>.</summary>
+	public static PlumbBuilder WithLanguage(this PlumbBuilder builder, Func<HttpContext, string?> language)
+	{
+		_ = builder.Services.AddSingleton(new HtmlLanguage(language));
+		return builder;
+	}
+
+	/// <summary>
 	/// Has a browser that supports speculation rules (Chrome, Edge) fetch the page a link leads to when the pointer rests on it, so the click
 	/// is nearly instant. It is a <c>Speculation-Rules</c> header on every page and a small file Plumb serves, not an inline script, so a policy
 	/// of <c>script-src 'self'</c> allows it. Links with <c>rel="nofollow"</c>, <c>data-no-prefetch</c> or <c>download</c> are left alone. Only
