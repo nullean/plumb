@@ -469,6 +469,27 @@ public sealed partial record NoteSearch
 
 `?cursor=garbage` is then a `400` that names `cursor`, and a cursor past the end is still an empty page.
 
+### Keeping answers on the server
+
+`CacheControl` saves a client's bandwidth. `Cache` saves the service call and the rendering, with ASP.NET Core's output cache:
+
+```csharp
+f.List.Cache(TimeSpan.FromMinutes(5));
+f.Show.Cache(TimeSpan.FromMinutes(5));
+```
+
+```csharp
+app.UseAuthorization();
+app.UseOutputCache();   // after authorization; Plumb says once in the log if it is missing
+```
+
+A create, update, patch, delete or action of the module evicts what it made stale before it answers: the list, and the item it
+names (or every item, for an action on the collection). The lifetime is only a limit for what changes outside Plumb. An answer is
+kept for each `Accept`, `HX-Request` and query it was asked with. Only a `200` JSON answer to a request with no identity (no
+`Authorization` header, no cookie, no signed-in user) is kept, so a page, which holds the visitor's antiforgery token and notices,
+and anything per user is never shared. Eviction is in this process: several instances need a shared output cache store
+(`AddOutputCache` takes one) to evict for each other. It is not yet checked under NativeAOT.
+
 ### A query in a body
 
 A list with several filters, or a long search, does not always fit an address, and a URL is written into logs. A list that has a

@@ -67,7 +67,7 @@ internal sealed partial class ModuleMapper<T, TId, TService>
 			}
 			if (outcome.Value is T changed)
 				Tag(context, changed);
-			Publish(context, ChangeKind.Updated, Format(id), outcome.Value as T);
+			await Publish(context, ChangeKind.Updated, Format(id), outcome.Value as T).ConfigureAwait(false);
 			await representation.WriteAsync(context, new Reply<T>.Changed(outcome.Value, target.Action, [.. violations, .. outcome.Notices])).ConfigureAwait(
 				false
 			);
