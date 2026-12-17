@@ -27,6 +27,12 @@ var refused = await PlumbAssert.RefusedAsync(() => notes.CreateAsync(new Note { 
 refused.ShouldHaveStatus(HttpStatusCode.BadRequest).ShouldHaveError("title", "A note needs a title.");
 ```
 
+## Jobs
+
+`host.Jobs` starts jobs by the typed key of their module, and `await host.RunJobsAsync()` fires what is due and runs what may start, then waits for it, so a test
+says when work happens. Say `AddJobs(o => o.Run = false)` in the test app so that no worker races it, and replace `TimeProvider` with a `FakeTimeProvider` to
+move time.
+
 ## One module
 
 `PlumbHost.StartAsync` takes the services and the mapping, written as `Program.cs` writes them, so a test registers only

@@ -9,6 +9,10 @@
     <NoWarn>$(NoWarn);RS2008</NoWarn>
   </PropertyGroup>
   <ItemGroup>
+    <!-- the cron grammar is read here too, so a literal that is wrong stops the build -->
+    <Compile Include="../Nullean.Plumb/CronSyntax.cs" Link="CronSyntax.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" />
   </ItemGroup>
 </Project>

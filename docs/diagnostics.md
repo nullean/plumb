@@ -28,6 +28,9 @@ is the thing to fix.
 | [`PLMB020`](#plmb020) | error | A page folder that is no module's | Rename the folder or the module |
 | [`PLMB021`](#plmb021) | error | Two composers for one model | Keep one |
 | [`PLMB022`](#plmb022) | error | Two static files with one name | Rename one, or give it another path with `Link` |
+| [`PLMB023`](#plmb023) | error | A job name is not a plain literal | A string literal of lower-case words and dashes |
+| [`PLMB024`](#plmb024) | error | A job declared twice in a module | Keep one, or name them apart |
+| [`PLMB025`](#plmb025) | error | A cron expression that cannot be read | Fix the field the message names |
 
 ## PLMB001
 
@@ -145,3 +148,21 @@ Two composers for one model. Keep one. See [HTML](html.md).
 
 Two embedded static files whose generated names are the same (`a-b.css` and `a_b.css` would both be `Static.ABCss`). Rename one, or
 give it another path with `Link`. See [Assets](assets.md).
+
+## PLMB023
+
+The name of `f.Schedule`, `f.FireAndForget` or `f.Background` is not a string literal of lower-case words, digits and dashes starting
+with a letter (`"purge"`, `"export-file"`). The generator reads the name to write the typed key (`NoteJobsKeys.ExportFile`), which a
+name it cannot see at build time would leave without one. See [Jobs](jobs.md).
+
+## PLMB024
+
+Two jobs of one module have the same name. A job's name is its identity: its runs are recorded by it, and its typed key is made of it,
+so the second would replace the first. See [Jobs](jobs.md).
+
+## PLMB025
+
+A cron expression written as a literal (`f.Schedule("purge", "0 3 * * *")`, or `CronExpression.Parse("...")`) that
+`CronExpression` cannot read. The message names the field and why: a number outside its range, a name that is not a month or a day,
+the wrong number of fields, or `?`, `L`, `W` and `#`, which Plumb does not read. A cron that is not a literal is checked when the
+app starts instead, and the error names the job. See [Jobs](jobs.md#schedules).

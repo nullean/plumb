@@ -31,6 +31,8 @@ if (github is not null)
 		o.ClientSecret = builder.Configuration["GitHub:ClientSecret"]!;
 	}));
 }
+// the nightly purge of archived notes (Modules/Notes/NoteJobs.cs); a run is kept for a week
+modules.AddJobs();
 builder.Services.AddForwarding();
 
 var app = builder.Build();
