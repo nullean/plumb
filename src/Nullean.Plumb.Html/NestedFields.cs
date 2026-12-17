@@ -78,7 +78,9 @@ internal static class FieldRendering
 				field.Chosen?.Invoke(owner),
 				context.MayBeBlank || (field.Kind == InputKind.Password && context.Existing),
 				attributes,
-				context.Htmx
+				context.Htmx,
+				field.Help,
+				field.Prompt
 			);
 	}
 

@@ -135,22 +135,26 @@ internal static class Markup
 		IReadOnlyList<string>? chosen,
 		bool mayBeBlank,
 		Attributes? own = null,
-		FormEnhancement? htmx = null
+		FormEnhancement? htmx = null,
+		string? help = null,
+		string? prompt = null
 	)
 	{
 		var id = Id(name);
+		var described = help is { Length: > 0 } ? $"{id}-error {id}-help" : $"{id}-error";
+		var hint = help is { Length: > 0 } ? $"<small id=\"{id}-help\" class=\"field-help\">{Encode(help)}</small>" : "";
 		// datetime-local takes a clock time and nothing else
 		if (kind == InputKind.DateTime && value is { Length: > 19 } && value[19] is '+' or '-')
 			value = value[..19];
 		if (kind is InputKind.Radio or InputKind.CheckboxGroup)
-			return Choices(name, label, kind == InputKind.Radio, value, chosen, options ?? [], messages, own, htmx);
+			return Choices(name, label, kind == InputKind.Radio, value, chosen, options ?? [], messages, own, htmx, help);
 		var invalid = messages is { Count: > 0 };
 		(string, string?)[] common =
 		[
 			("id", id),
 			("name", name),
 			("aria-invalid", invalid ? "true" : "false"),
-			("aria-describedby", $"{id}-error"),
+			("aria-describedby", described),
 			("aria-required", required ? "true" : null),
 			.. htmx?.Check(name) ?? []
 		];
@@ -164,7 +168,11 @@ internal static class Markup
 			("maxlength", Number(rules?.MaxLength)),
 			("min", rules?.Min),
 			("max", rules?.Max),
-			("pattern", rules?.Pattern)
+			("pattern", rules?.Pattern),
+			("placeholder", prompt is { Length: > 0 } &&
+				kind is not (InputKind.Select or InputKind.Checkbox or InputKind.Range or InputKind.Date or InputKind.DateTime or InputKind.Time)
+				? prompt
+				: null)
 		];
 		var control = kind switch
 		{
@@ -185,7 +193,7 @@ internal static class Markup
 				$"<input{Attributes.Write(own, [("type", Type(kind)), ("step", Step(kind, rules)), .. enforced, ("value", value ?? ""), ("autocomplete", "off")])}>"
 		};
 		return new HtmlString(
-			$"<p><label for=\"{id}\">{Encode(label)}</label>{control}" +
+			$"<p><label for=\"{id}\">{Encode(label)}</label>{control}{hint}" +
 				$"<span id=\"{id}-error\" class=\"field-error\" role=\"alert\">{Encode(string.Join(" ", messages ?? []))}</span></p>"
 		);
 	}
@@ -200,14 +208,18 @@ internal static class Markup
 		IReadOnlyList<string> options,
 		IReadOnlyList<string>? messages,
 		Attributes? own,
-		FormEnhancement? htmx
+		FormEnhancement? htmx,
+		string? help
 	)
 	{
 		var id = Id(name);
+		var described = help is { Length: > 0 } ? $"{id}-error {id}-help" : $"{id}-error";
 		var text = new List<string>
 		{
-			$"<fieldset{Attributes.Write(own, [("id", id), ("class", "choices"), ("aria-describedby", $"{id}-error")])}><legend>{Encode(label)}</legend>"
+			$"<fieldset{Attributes.Write(own, [("id", id), ("class", "choices"), ("aria-describedby", described)])}><legend>{Encode(label)}</legend>"
 		};
+		if (help is { Length: > 0 })
+			text.Add($"<small id=\"{id}-help\" class=\"field-help\">{Encode(help)}</small>");
 		// an unchecked box sends nothing, so this says the group was on the form: none checked is none chosen, not a field never sent
 		if (!one)
 			text.Add($"<input type=\"hidden\" name=\"{Encode(name)}\" value=\"\">");

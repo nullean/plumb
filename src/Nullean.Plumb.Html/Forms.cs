@@ -193,8 +193,22 @@ public class FormScope<T> : IDisposable where T : class
 	public IHtmlContent Fields()
 	{
 		var all = new HtmlContentBuilder();
+		string? open = null;
 		foreach (var field in _fields)
+		{
+			// neighbours that name the same group share a fieldset
+			if (field.Group != open)
+			{
+				if (open is not null)
+					_ = all.AppendHtml("</fieldset>");
+				if (field.Group is { Length: > 0 } group)
+					_ = all.AppendHtml($"<fieldset class=\"group\"><legend>{Markup.Encode(group)}</legend>");
+				open = field.Group is { Length: > 0 } ? field.Group : null;
+			}
 			_ = all.AppendHtml(FieldRendering.Render(field, _value, _name, _path, Context.Rendering, null, null));
+		}
+		if (open is not null)
+			_ = all.AppendHtml("</fieldset>");
 		return all;
 	}
 

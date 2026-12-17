@@ -302,12 +302,14 @@ public sealed class PlumbHtmlGenerator : IIncrementalGenerator
 			var full = Discovery.Full(type);
 			var fields = new StringBuilder();
 			var assignments = new List<string>();
-			foreach (var property in Properties(type))
+			// [Display(Order = n)] puts a field earlier or later; the rest keep the order they are declared in (OrderBy is stable)
+			foreach (var property in Properties(type).OrderBy(p => Display(p, "Order") is int order ? order : 10000))
 			{
+				var mark = fields.Length;
 				if (property.Name == "Id" || property.SetMethod is not { DeclaredAccessibility: Accessibility.Public } || ReadOnly(property))
 					continue;
 				var name = property.Name;
-				var label = Attribute(property, "DisplayAttribute")?.NamedArguments.FirstOrDefault(a => a.Key == "Name").Value.Value as string ?? Words(name);
+				var label = Display(property, "Name") as string ?? Words(name);
 				var requiredAttribute = Attribute(property, "RequiredAttribute");
 				var required = requiredAttribute is not null ? "true" : "false";
 				var field = $"new global::Nullean.Plumb.Html.FieldInfo<{full}>({Literal(name)}, {Literal(label)}, global::Nullean.Plumb.Html.InputKind.";
@@ -397,6 +399,17 @@ public sealed class PlumbHtmlGenerator : IIncrementalGenerator
 							property.Type.ToDisplayString()
 						)
 					);
+				}
+				if (
+					fields.Length > mark &&
+					(Display(property, "Description") as string, Display(property, "Prompt") as string, Display(property, "GroupName") as
+						string) is var (help, prompt, group) && (help ?? prompt ?? group) is not null
+				)
+				{
+					// the field is the one line the branch above wrote: `new FieldInfo...,`
+					var line = fields.ToString(mark, fields.Length - mark).TrimEnd('\r', '\n').TrimEnd(',');
+					fields.Length = mark;
+					fields.AppendLine($"{line}.Described({Nullable(help)}, {Nullable(prompt)}, {Nullable(group)}),");
 				}
 			}
 
@@ -662,6 +675,12 @@ public sealed class PlumbHtmlGenerator : IIncrementalGenerator
 		);
 
 	private static string Literal(string value) => SymbolDisplay.FormatLiteral(value, quote: true);
+
+	private static string Nullable(string? value) => value is null ? "null" : Literal(value);
+
+	// one named argument of [Display], or null when it is not given
+	private static object? Display(IPropertySymbol property, string argument) =>
+		Attribute(property, "DisplayAttribute")?.NamedArguments.FirstOrDefault(a => a.Key == argument).Value.Value;
 
 	private static string Escape(string name) => SyntaxFacts.GetKeywordKind(name) == SyntaxKind.None ? name : "@" + name;
 
