@@ -51,6 +51,7 @@ await using var host = await PlumbHost.StartAsync(
 | `host.Service<T>()` | a service of the app, to arrange a test with and to check what it did |
 | `host.SendAsync(...)`, `host.PageAsync(...)` | a request, or a page as a browser asks for it |
 | `host.PostFormAsync(path, from, fields)` | reads the form at `from`, posts it to `path` with its antiforgery token and cookie |
+| `host.Jobs`, `host.RunJobsAsync()` | starts [jobs](jobs.md#testing), and runs what is due and waits for it; nothing runs between calls |
 
 ## Assertions
 

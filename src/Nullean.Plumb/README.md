@@ -27,6 +27,12 @@ app.MapModules();
 Nothing is matched by name: an operation that is not declared is not mapped. The entity is a `record` with an `Id`.
 [Nullean.Plumb.Html](https://www.nuget.org/packages/Nullean.Plumb.Html) serves the same modules as HTML.
 
+## Jobs
+
+A module with no record, `Module<TService>`, declares work no request starts: on a schedule (`f.Schedule("purge", CronExpression.Daily(hour: 3))`), or that code
+starts (`f.FireAndForget(...)`, `f.Background<TIn, TOut>(...)`) and follows through its status to its result. `AddModules().AddJobs()` runs them one run at a
+time across instances over an `IJobStore`, with retries, timeouts and telemetry. See [Jobs](https://plumb.nullean.net/jobs).
+
 ## Overriding
 
 Each level owns more of the request.

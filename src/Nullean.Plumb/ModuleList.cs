@@ -39,12 +39,15 @@ public sealed class ModuleList
 }
 
 /// <summary>Tells the app at start when its modules were registered and their routes never mapped.</summary>
-internal sealed class MappingCheck(PlumbOptions options, ILoggerFactory logs) : IHostedService
+internal sealed class MappingCheck(PlumbOptions options, ILoggerFactory logs, IEnumerable<ServiceModuleRegistration> services) : IHostedService
 {
 	public Task StartAsync(CancellationToken cancellationToken)
 	{
+		var log = logs.CreateLogger("Nullean.Plumb");
 		if (!options.Mapped)
-			logs.CreateLogger("Nullean.Plumb").LogWarning("AddModules() was called but MapModules() never was: no module has a route. Call app.MapModules().");
+			log.LogWarning("AddModules() was called but MapModules() never was: no module has a route. Call app.MapModules().");
+		if (!options.JobsAdded && services.SelectMany(s => s.Module.Describe().Jobs).Any())
+			log.LogWarning("A module declares jobs and AddJobs() was never called: no job runs. Call AddModules().AddJobs().");
 		return Task.CompletedTask;
 	}
 

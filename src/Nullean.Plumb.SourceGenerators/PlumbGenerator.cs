@@ -81,6 +81,20 @@ public sealed class PlumbGenerator : IIncrementalGenerator
 		"'{0}' is registered as scoped but keeps '{1}', which is lost with every request: mark it [PlumbService(PlumbLifetime.Singleton)], or [PlumbService(PlumbLifetime.Scoped)] if that is meant"
 	);
 
+	public static readonly DiagnosticDescriptor JobName = Error(
+		"PLMB023",
+		"A job name must be a literal",
+		"The name of a job must be a string literal of lower-case words and dashes, so its typed key can be written"
+	);
+
+	public static readonly DiagnosticDescriptor DuplicateJob = Error(
+		"PLMB024",
+		"A job declared twice",
+		"'{0}' is declared twice in this module: a job's name is its identity, so the second would replace the first"
+	);
+
+	public static readonly DiagnosticDescriptor CronLiteral = Error("PLMB025", "A cron expression that cannot be read", "{0}");
+
 	private static DiagnosticDescriptor Error(string id, string title, string message) =>
 		new(id, title, message, "Nullean.Plumb", DiagnosticSeverity.Error, isEnabledByDefault: true);
 
@@ -103,6 +117,22 @@ public sealed class PlumbGenerator : IIncrementalGenerator
 				spc.ReportDiagnostic(Diagnostic.Create(KeyShape, Where(module.Module), module.Id.ToDisplayString()));
 			else
 				modules.Add(module);
+		}
+
+		var serviceModules = JobDiscovery.Modules(compilation);
+		var jobTypes = new List<(ITypeSymbol Type, string Module)>();
+		foreach (var module in serviceModules.Where(m => SymbolEqualityComparer.Default.Equals(m.Module.ContainingAssembly, compilation.Assembly)))
+		{
+			var jobs = JobDiscovery.Jobs(
+				compilation,
+				module,
+				at => spc.ReportDiagnostic(Diagnostic.Create(JobName, at)),
+				(at, name) => spc.ReportDiagnostic(Diagnostic.Create(DuplicateJob, at, name)),
+				(at, error) => spc.ReportDiagnostic(Diagnostic.Create(CronLiteral, at, error))
+			);
+			if (jobs.Count > 0)
+				Add(spc, "PlumbJobKeys." + JobDiscovery.HintName(module) + ".g.cs", JobDiscovery.Keys(module, jobs));
+			jobTypes.AddRange(jobs.SelectMany(j => j.Types).Distinct<ITypeSymbol>(SymbolEqualityComparer.Default).Select(t => (t, module.Module.Name)));
 		}
 
 		var routes = new StringBuilder();
@@ -176,8 +206,8 @@ public sealed class PlumbGenerator : IIncrementalGenerator
 		}
 
 		inputs.AddRange(queries);
-		Registrations(spc, compilation, modules, inputs, binders);
-		JsonTypes(spc, compilation, modules);
+		Registrations(spc, compilation, modules, serviceModules, inputs, binders);
+		JsonTypes(spc, compilation, modules, jobTypes);
 	}
 
 	private static void Add(SourceProductionContext spc, string name, string body) =>
@@ -375,6 +405,7 @@ public sealed class PlumbGenerator : IIncrementalGenerator
 		SourceProductionContext spc,
 		Compilation compilation,
 		List<ModuleInfo> modules,
+		List<ServiceModuleInfo> serviceModules,
 		List<ITypeSymbol> inputs,
 		List<string> binders
 	)
@@ -385,6 +416,14 @@ public sealed class PlumbGenerator : IIncrementalGenerator
 		var own2 = Registered(compilation);
 		foreach (var module in modules)
 			Register(spc, compilation, own2, module.Service, module.Service.ContainingAssembly, services, seen);
+		foreach (var module in serviceModules)
+		{
+			Register(spc, compilation, own2, module.Service, module.Service.ContainingAssembly, services, seen);
+			services.Add(
+				$"if (select.Includes(typeof({Discovery.Full(module.Module)}))) global::Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddSingleton(services, " +
+					$"new global::Nullean.Plumb.ServiceModuleRegistration(new {Discovery.Full(module.Module)}()));"
+			);
+		}
 		foreach (var type in modules.Select(m => (ITypeSymbol)m.Entity).Concat(inputs).Distinct(own).OfType<ITypeSymbol>().Where(HasRules))
 			services.Add(
 				$"global::Nullean.Entities.Extensions.DependencyInjection.ConstraintServiceCollectionExtensions.AddConstraints<{Discovery.Full(type)}>(services);"
@@ -428,7 +467,10 @@ public sealed class PlumbGenerator : IIncrementalGenerator
 			"\t\tpublic static global::Microsoft.AspNetCore.Routing.RouteGroupBuilder MapModules(this global::Microsoft.AspNetCore.Routing.IEndpointRouteBuilder app, string prefix = \"\")"
 		);
 		source.AppendLine("\t\t{");
-		var known = modules.Select(m => $"typeof({Discovery.Full(m.Module)})").Concat(slices.Select(s => $"typeof({Discovery.Full(s)})"));
+		var known = modules
+			.Select(m => $"typeof({Discovery.Full(m.Module)})")
+			.Concat(serviceModules.Select(m => $"typeof({Discovery.Full(m.Module)})"))
+			.Concat(slices.Select(s => $"typeof({Discovery.Full(s)})"));
 		source.AppendLine($"\t\t\tvar chosen = global::Nullean.Plumb.ModuleMapping.Selection(app{string.Concat(known.Select(k => ", " + k))});");
 		source.AppendLine("\t\t\tvar all = global::Nullean.Plumb.ModuleMapping.MapModuleGroup(app, prefix);");
 		foreach (var module in modules)
@@ -635,7 +677,12 @@ public sealed class PlumbGenerator : IIncrementalGenerator
 		) || assembly == "netstandard" || assembly == "mscorlib";
 	}
 
-	private static void JsonTypes(SourceProductionContext spc, Compilation compilation, List<ModuleInfo> modules)
+	private static void JsonTypes(
+		SourceProductionContext spc,
+		Compilation compilation,
+		List<ModuleInfo> modules,
+		List<(ITypeSymbol Type, string Module)> jobTypes
+	)
 	{
 		var exposesJson = compilation.SyntaxTrees.Any(
 			tree => tree.GetRoot(spc.CancellationToken).DescendantNodes().OfType<MemberAccessExpressionSyntax>().Any(a => a.Name.Identifier.Text == "AddJson")
@@ -665,6 +712,11 @@ public sealed class PlumbGenerator : IIncrementalGenerator
 				if (type is not null && !listed.Contains(Discovery.Full(type)))
 					missing.Add((type, module.Module.Name));
 			}
+		}
+		foreach (var (type, module) in jobTypes)
+		{
+			if (!listed.Contains(Discovery.Full(type)) && !missing.Any(m => SymbolEqualityComparer.Default.Equals(m.Type, type)))
+				missing.Add((type, module));
 		}
 		// each report carries every type missing from the context, so one quick fix adds them all
 		var all = string.Join("|", missing.Select(m => m.Type.ToDisplayString()).Distinct());

@@ -37,7 +37,7 @@ public class DiagnosticIdTests
 	[Test]
 	public async Task Every_diagnostic_is_found()
 	{
-		All().Select(d => d.Id).Distinct().Count().Should().BeGreaterThanOrEqualTo(22);
+		All().Select(d => d.Id).Distinct().Count().Should().BeGreaterThanOrEqualTo(25);
 		await Task.CompletedTask;
 	}
 }

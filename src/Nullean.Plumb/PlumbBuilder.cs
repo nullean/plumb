@@ -41,7 +41,9 @@ public sealed class PlumbBuilder
 			services.AddSingleton<DescribedTypes>();
 			services.AddProblemDetails();
 			// the app's singletons are all registered by the time the host starts, so the check waits for that
-			services.AddSingleton<IHostedService>(sp => new MappingCheck(options, sp.GetRequiredService<ILoggerFactory>()));
+			services.AddSingleton<IHostedService>(
+				sp => new MappingCheck(options, sp.GetRequiredService<ILoggerFactory>(), sp.GetServices<ServiceModuleRegistration>())
+			);
 			services.AddSingleton<IHostedService>(sp => new ServiceLifetimeCheck(services, sp.GetRequiredService<IHostEnvironment>()));
 			AdaptChallenges(services);
 			// appended after the app's own configuration, so replacing the resolver does not lose the problem types
@@ -110,6 +112,57 @@ public sealed class PlumbBuilder
 		return this;
 	}
 
+	/// <summary>
+	/// Runs the jobs of the app's <see cref="Module{TService}"/> modules: schedules at their times and jobs when code starts them, by the built-in engine
+	/// over an <see cref="IJobStore"/> (in memory unless the app registers one). An instance that only starts jobs, and leaves running them to another,
+	/// says <c>o.Run = false</c>. Jobs are checked when the app starts, and a job that is declared wrongly stops it.
+	/// </summary>
+	/// <param name="configure">Workers, how often to look for work, leases and retention.</param>
+	public PlumbBuilder AddJobs(Action<JobOptions>? configure = null)
+	{
+		var options = new JobOptions();
+		configure?.Invoke(options);
+		options.Check();
+		if (_options.JobsAdded)
+			return this;
+		_options.JobsAdded = true;
+		Services.TryAddSingleton(options);
+		Services.TryAddSingleton(TimeProvider.System);
+		Services.TryAddSingleton<InMemoryJobStore>();
+		Services.TryAddSingleton<IJobStore>(sp => sp.GetRequiredService<InMemoryJobStore>());
+		Services.TryAddSingleton<ILeasingJobStore>(
+			sp => sp.GetRequiredService<IJobStore>() as ILeasingJobStore ??
+				throw new InvalidOperationException(
+					$"{sp.GetRequiredService<IJobStore>().GetType().Name} is the app's IJobStore and does not implement ILeasingJobStore, which the built-in job engine needs to hold a run."
+				)
+		);
+		Services.TryAddSingleton<JobRegistry>();
+		Services.TryAddSingleton(
+			sp => new InProcessJobEngine(
+				sp.GetRequiredService<JobRegistry>(),
+				sp.GetRequiredService<ILeasingJobStore>(),
+				sp.GetRequiredService<IServiceScopeFactory>(),
+				sp.GetRequiredService<JobOptions>(),
+				sp.GetRequiredService<TimeProvider>(),
+				sp.GetRequiredService<ILoggerFactory>()
+			)
+		);
+		Services.TryAddSingleton<IJobEngine>(sp => sp.GetRequiredService<InProcessJobEngine>());
+		Services.TryAddSingleton<IJobs>(
+			sp => new JobClient(
+				sp.GetRequiredService<JobRegistry>(),
+				sp.GetRequiredService<IJobStore>(),
+				sp.GetRequiredService<IJobEngine>(),
+				sp.GetRequiredService<TimeProvider>(),
+				sp.GetRequiredService<JobOptions>()
+			)
+		);
+		Services.AddSingleton<IHostedService>(sp => new JobStartup(sp.GetRequiredService<JobRegistry>(), sp.GetRequiredService<IJobEngine>()));
+		if (options.Run)
+			Services.AddSingleton<IHostedService>(sp => new JobWorker(sp.GetRequiredService<InProcessJobEngine>()));
+		return this;
+	}
+
 	/// <summary>Conventions this host adds to one module, on top of what the module declares.</summary>
 	public PlumbBuilder Group<TModule>(Action<RouteGroupBuilder> configure)
 	{
@@ -125,6 +178,8 @@ internal sealed class PlumbOptions
 	public bool Mapped { get; set; }
 
 	public bool ValidateRoutes { get; set; }
+
+	public bool JobsAdded { get; set; }
 
 	public List<(Type Module, Action<RouteGroupBuilder> Configure)> Groups { get; } = [];
 }
