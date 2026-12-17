@@ -19,7 +19,9 @@ public abstract class Operation
 	internal bool Once;
 	internal Deprecation? Retirement;
 	// the Cache-Control of a success
-	internal string? Cache;
+	internal string? CacheControlValue;
+	// how long the server keeps an answer
+	internal TimeSpan? Stored;
 
 	internal Func<object, RequestContext, bool>? Allows
 	{
@@ -77,12 +79,24 @@ public sealed partial class ListOperation<T, TService> : Operation where T : cla
 	internal override bool HasCall => Call is not null || Stream is not null;
 
 	/// <summary>
+	/// Keeps the answer on the server for <paramref name="lifetime"/>, with ASP.NET Core's output cache (call <c>app.UseOutputCache()</c> after
+	/// <c>UseAuthorization()</c>). A create, update, patch, delete or action of this module evicts what it made stale, so the lifetime is
+	/// only a limit. Only a JSON answer to a request with no user's identity (no <c>Authorization</c> header, no cookie) is kept, and one
+	/// is kept for each <c>Accept</c> and query it was asked with.
+	/// </summary>
+	public ListOperation<T, TService> Cache(TimeSpan lifetime)
+	{
+		Stored = lifetime;
+		return this;
+	}
+
+	/// <summary>
 	/// The <c>Cache-Control</c> of a success of this operation, and of nothing else: an error answers none. Plumb never sets one itself, and does
 	/// not know whether the answer is for one user: when it is, say <c>private</c> and add a <c>Vary</c> for what tells users apart (<c>Cookie</c>, <c>Authorization</c>).
 	/// </summary>
 	public ListOperation<T, TService> CacheControl(string directives)
 	{
-		Cache = Directives(directives);
+		CacheControlValue = Directives(directives);
 		return this;
 	}
 
@@ -215,12 +229,24 @@ public sealed partial class ShowOperation<T, TId, TService> : Operation where T 
 	}
 
 	/// <summary>
+	/// Keeps the answer on the server for <paramref name="lifetime"/>, with ASP.NET Core's output cache (call <c>app.UseOutputCache()</c> after
+	/// <c>UseAuthorization()</c>). A create, update, patch, delete or action of this module evicts what it made stale, so the lifetime is
+	/// only a limit. Only a JSON answer to a request with no user's identity (no <c>Authorization</c> header, no cookie) is kept, and one
+	/// is kept for each <c>Accept</c> and query it was asked with.
+	/// </summary>
+	public ShowOperation<T, TId, TService> Cache(TimeSpan lifetime)
+	{
+		Stored = lifetime;
+		return this;
+	}
+
+	/// <summary>
 	/// The <c>Cache-Control</c> of a success of this operation, and of nothing else: an error answers none. Plumb never sets one itself, and does
 	/// not know whether the answer is for one user: when it is, say <c>private</c> and add a <c>Vary</c> for what tells users apart (<c>Cookie</c>, <c>Authorization</c>).
 	/// </summary>
 	public ShowOperation<T, TId, TService> CacheControl(string directives)
 	{
-		Cache = Directives(directives);
+		CacheControlValue = Directives(directives);
 		return this;
 	}
 

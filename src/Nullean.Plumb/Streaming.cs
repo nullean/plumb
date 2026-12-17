@@ -233,7 +233,7 @@ public sealed class DownloadOperation<T, TId, TService>(string name) : Operation
 	/// </summary>
 	public DownloadOperation<T, TId, TService> CacheControl(string directives)
 	{
-		Cache = Directives(directives);
+		CacheControlValue = Directives(directives);
 		return this;
 	}
 

@@ -310,7 +310,7 @@ internal sealed partial class ModuleMapper<T, TId, TService>(
 					}
 					var location = ModulePath(context) + _key.Item(shape.Id(created));
 					Tag(context, created);
-					Publish(context, ChangeKind.Created, Format(shape.Id(created)), created);
+					await Publish(context, ChangeKind.Created, Format(shape.Id(created)), created).ConfigureAwait(false);
 					await representation.WriteAsync(context, new Reply<T>.Created(created, location, [.. violations, .. outcome.Notices])).ConfigureAwait(
 						false
 					);
@@ -373,7 +373,7 @@ internal sealed partial class ModuleMapper<T, TId, TService>(
 			}
 			if (outcome.Value is T changed)
 				Tag(context, changed);
-			Publish(context, ChangeKind.Updated, Format(id), outcome.Value as T);
+			await Publish(context, ChangeKind.Updated, Format(id), outcome.Value as T).ConfigureAwait(false);
 			await representation.WriteAsync(context, new Reply<T>.Changed(outcome.Value, target.Action, [.. violations, .. outcome.Notices])).ConfigureAwait(
 				false
 			);
@@ -467,7 +467,7 @@ internal sealed partial class ModuleMapper<T, TId, TService>(
 				await NotFound(context, representation).ConfigureAwait(false);
 				return;
 			}
-			Publish(context, ChangeKind.Deleted, Format(id), null);
+			await Publish(context, ChangeKind.Deleted, Format(id), null).ConfigureAwait(false);
 			await representation.WriteAsync(context, new Reply<T>.Removed(ModulePath(context))).ConfigureAwait(false);
 		});
 		Described(
@@ -627,10 +627,14 @@ internal sealed partial class ModuleMapper<T, TId, TService>(
 	private static string Format(TId id) => Convert.ToString(id, System.Globalization.CultureInfo.InvariantCulture) ?? "";
 
 	// after a write that succeeded: told to whoever watches this module's changes
-	private static void Publish(HttpContext context, ChangeKind kind, string? id, T? item, string? action = null) =>
+	private static async ValueTask Publish(HttpContext context, ChangeKind kind, string? id, T? item, string? action = null)
+	{
+		// first, so the next read is not answered from what this write changed
+		await ServerCache.Evict(context, typeof(T).FullName ?? typeof(T).Name, id).ConfigureAwait(false);
 		context.RequestServices.GetService<ChangeFeeds>()?.Publish(
 			new Change<T>(kind, id, item, action, context.User, (context.RequestServices.GetService<TimeProvider>() ?? TimeProvider.System).GetUtcNow())
 		);
+	}
 
 	private static async Task Complete(
 		HttpContext context,
@@ -659,7 +663,7 @@ internal sealed partial class ModuleMapper<T, TId, TService>(
 			return;
 		}
 		var value = outcome.Value is true ? null : outcome.Value;
-		Publish(context, ChangeKind.Acted, id, value as T, action);
+		await Publish(context, ChangeKind.Acted, id, value as T, action).ConfigureAwait(false);
 		await representation.WriteAsync(context, new Reply<T>.Changed(value, location, outcome.Notices)).ConfigureAwait(false);
 	}
 
@@ -919,7 +923,7 @@ internal sealed partial class ModuleMapper<T, TId, TService>(
 
 	private static void Cached(HttpContext context, Operation operation)
 	{
-		if (operation.Cache is { } directives)
+		if (operation.CacheControlValue is { } directives)
 			context.Response.Headers.CacheControl = directives;
 	}
 
@@ -1144,7 +1148,18 @@ internal sealed partial class ModuleMapper<T, TId, TService>(
 		if (operation.Retirement is { } retirement)
 			called = Retiring(called, retirement);
 		called = Observed(operation, method, template, called);
+		if (operation.Stored is not null)
+		{
+			var inner = called;
+			called = context =>
+			{
+				ServerCache.CheckMiddleware(context);
+				return inner(context);
+			};
+		}
 		var endpoint = group.MapMethods(template, [method], called);
+		if (operation.Stored is { } lifetime && method == HttpMethods.Get)
+			_ = endpoint.WithMetadata(new ModuleCachePolicy(lifetime, typeof(T).FullName ?? typeof(T).Name, ReferenceEquals(operation, _f.Show)));
 		// the same answer without the body: for what is read, not for the pages of a form or the stream of events
 		if (
 			method == HttpMethods.Get &&

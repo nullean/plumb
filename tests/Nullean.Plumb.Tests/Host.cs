@@ -14,6 +14,8 @@ namespace Nullean.Plumb.Tests;
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, UseStringEnumConverter = true)]
 [JsonSerializable(typeof(Widget))]
+[JsonSerializable(typeof(Folio))]
+[JsonSerializable(typeof(IReadOnlyList<Folio>))]
 [JsonSerializable(typeof(Article))]
 [JsonSerializable(typeof(IReadOnlyList<Article>))]
 [JsonSerializable(typeof(Profile))]
@@ -113,6 +115,8 @@ public sealed partial class Host(WebApplication app) : IAsyncDisposable
 {
 	public HttpClient Client { get; } = app.GetTestClient();
 
+	public FolioStore Folios => app.Services.GetRequiredService<FolioStore>();
+
 	public ArticleStore Articles => app.Services.GetRequiredService<ArticleStore>();
 
 	public TickerStore Tickers => app.Services.GetRequiredService<TickerStore>();
@@ -165,6 +169,7 @@ public sealed partial class Host(WebApplication app) : IAsyncDisposable
 		builder.Services.AddSingleton<WidgetService>();
 		builder.Services.AddSingleton<TickerStore>();
 		builder.Services.AddSingleton<ArticleStore>();
+		builder.Services.AddSingleton<FolioStore>();
 		builder.Services.AddSingleton<ProfileStore>();
 		builder.Services.AddSingleton<OrderStore>();
 		builder.Services.AddSingleton<MeetingStore>();
@@ -240,6 +245,7 @@ public sealed partial class Host(WebApplication app) : IAsyncDisposable
 			_ = app.UsePathBase(pathBase);
 		app.UseAuthentication();
 		app.UseAuthorization();
+		app.UseOutputCache();
 		app.MapModules(prefix).Traced("all");
 		if (also is not null)
 			_ = app.MapModules(also);
