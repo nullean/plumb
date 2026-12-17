@@ -23,6 +23,9 @@ public partial class SignInTests
 
 		public FakeProvider Provider => provider;
 
+		/// <summary>Every <c>Set-Cookie</c> the app has sent, as it was sent.</summary>
+		public List<string> CookieHeaders { get; } = [];
+
 		public HttpClient Client => _client;
 
 		public static async Task<Site> Start(bool oidc = true, bool github = false, Action<AuthBuilder>? also = null)
@@ -107,6 +110,7 @@ public partial class SignInTests
 			{
 				foreach (var cookie in set)
 				{
+					CookieHeaders.Add(cookie);
 					var pair = cookie.Split(';')[0].Split('=', 2);
 					if (pair[1].Length == 0)
 						_ = _cookies.Remove(pair[0]);
@@ -245,6 +249,53 @@ public partial class SignInTests
 		(forged.StatusCode, still.StatusCode).Should().Be((HttpStatusCode.BadRequest, HttpStatusCode.OK));
 		signedOut.Headers.Location!.ToString().Should().Be("/");
 		gone.StatusCode.Should().Be(HttpStatusCode.Redirect);
+	}
+
+	[Test]
+	public async Task Signing_out_sends_Clear_Site_Data_when_asked_and_not_otherwise()
+	{
+		await using var asked = await Site.Start(also: auth => auth.ClearSiteDataOnSignOut());
+		await using var some = await Site.Start(also: auth => auth.ClearSiteDataOnSignOut("cache"));
+		await using var plain = await Site.Start();
+
+		var header = async (Site site) =>
+		{
+			await site.SignIn("/login");
+			using var page = await site.Get("/button");
+			var token = Token().Match(await page.Content.ReadAsStringAsync()).Groups[1].Value;
+			using var response = await site.Send(HttpMethod.Post, "/logout", new FormUrlEncodedContent([new("__RequestVerificationToken", token)]));
+			return response.Headers.TryGetValues("Clear-Site-Data", out var v) ? string.Join(",", v) : null;
+		};
+
+		(await header(asked)).Should().Be("\"cache\", \"cookies\", \"storage\"");
+		(await header(some)).Should().Be("\"cache\"");
+		(await header(plain)).Should().BeNull();
+	}
+
+	[Test]
+	public async Task The_session_cookie_can_be_a_host_cookie()
+	{
+		await using var site = await Site.Start(also: auth => auth.HostCookie());
+
+		await site.SignIn("/login");
+		using var response = await site.Get("/me");
+
+		site.CookieHeaders.Should().Contain(c => c.StartsWith("__Host-plumb=", StringComparison.Ordinal));
+		site
+			.CookieHeaders
+			.Single(c => c.StartsWith("__Host-plumb=", StringComparison.Ordinal))
+			.ToLowerInvariant()
+			.Should()
+			.Contain("; secure")
+			.And
+			.Contain("; httponly")
+			.And
+			.Contain("; samesite=lax")
+			.And
+			.Contain("; path=/")
+			.And
+			.NotContain("domain=");
+		response.StatusCode.Should().Be(HttpStatusCode.OK);
 	}
 
 	[Test]

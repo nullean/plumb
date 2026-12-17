@@ -63,6 +63,22 @@ In a layout:
 It ends this app's session, not the one at the provider. To end that too, call
 `HttpContext.SignOutAsync("entra")` from a handler of your own.
 
+## Hardening the session cookie
+
+```csharp
+.AddAuth(auth =>
+{
+    auth.OpenIdConnect(...);
+    auth.HostCookie();               // __Host-plumb: Secure, HttpOnly, SameSite=Lax, Path=/, no Domain
+    auth.ClearSiteDataOnSignOut();   // Clear-Site-Data: "cache", "cookies", "storage" when the user signs out
+})
+```
+
+`HostCookie()` is what makes a browser refuse to let a sibling subdomain or a plain-HTTP page set or replace the session
+cookie. It needs HTTPS (a browser takes `localhost` as secure) and an app that is not under a `PathBase`, so it is not the
+default. `ClearSiteDataOnSignOut()` takes the directives to ask for; name fewer (`"cache"`) to keep local storage. A browser
+honours the header over HTTPS only.
+
 ## Claims
 
 Whoever signed the user in, the claims are called the same (`SignInClaims`):

@@ -91,6 +91,8 @@ public static class SignInRoutes
 			return;
 		}
 		await context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme).ConfigureAwait(false);
+		if (context.RequestServices.GetService<SignOutHeaders>() is { } headers)
+			context.Response.Headers["Clear-Site-Data"] = headers.ClearSiteData;
 		context.Response.StatusCode = StatusCodes.Status303SeeOther;
 		context.Response.Headers.Location = Local(context, context.Request.Query["returnUrl"].ToString());
 	}
