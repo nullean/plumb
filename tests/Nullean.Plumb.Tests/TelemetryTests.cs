@@ -8,6 +8,7 @@ using Microsoft.Extensions.Logging;
 namespace Nullean.Plumb.Tests;
 
 /// <summary>What an observer of <c>Nullean.Plumb</c> sees: spans, metrics and the log lines of a refusal.</summary>
+[NotInParallel("csp-meter")]
 public class TelemetryTests
 {
 	private sealed record Log(LogLevel Level, string Message);
