@@ -83,6 +83,11 @@ public static class ContentExtensions
 			await Answer(context, page.Title, Body(page), page, raw).ConfigureAwait(false);
 		});
 #pragma warning restore ASP0018
+		// found by /sitemap.xml when the app has one, with the page's date as its lastmod
+		app.AddToSitemap([
+			(root.Length == 0 ? "/" : root + "/", null),
+			.. pages.Select(p => (p.Url, p.Date is { } d ? (DateTimeOffset?)new DateTimeOffset(d.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero) : null))
+		]);
 		return new ContentSection(pages, group);
 	}
 
