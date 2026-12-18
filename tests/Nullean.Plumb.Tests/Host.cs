@@ -28,6 +28,9 @@ namespace Nullean.Plumb.Tests;
 [JsonSerializable(typeof(IReadOnlyList<Bill>))]
 [JsonSerializable(typeof(Nullean.Plumb.Auth.ApiKeyInfo))]
 [JsonSerializable(typeof(IReadOnlyList<Nullean.Plumb.Auth.ApiKeyInfo>))]
+[JsonSerializable(typeof(Flake))]
+[JsonSerializable(typeof(Shard))]
+[JsonSerializable(typeof(IReadOnlyList<Shard>))]
 [JsonSerializable(typeof(Trinket))]
 [JsonSerializable(typeof(IReadOnlyList<Trinket>))]
 [JsonSerializable(typeof(Strongbox))]
@@ -206,6 +209,7 @@ public sealed partial class Host(WebApplication app) : IAsyncDisposable
 		builder.Services.AddSingleton<BookingStore>();
 		builder.Services.AddSingleton<MechanismStore>();
 		builder.Services.AddSingleton<SprocketStore>();
+		builder.Services.AddSingleton(Shards.NewStore());
 		builder.Services.AddSingleton(new MemoryStore<Trinket, int>(t => t.Id, (t, id) => t with { Id = id }));
 		builder.Services.AddSingleton(new MemoryStore<Strongbox, int>(t => t.Id, (t, id) => t with { Id = id }));
 		builder.Services.AddSingleton<BrokenStore>();

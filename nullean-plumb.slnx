@@ -29,6 +29,7 @@
     <Project Path="src/Nullean.Plumb.Proxy/Nullean.Plumb.Proxy.csproj" />
     <Project Path="src/Nullean.Plumb.Auth/Nullean.Plumb.Auth.csproj" />
     <Project Path="src/Nullean.Plumb.Content/Nullean.Plumb.Content.csproj" />
+    <Project Path="src/Nullean.Plumb.Sqlite/Nullean.Plumb.Sqlite.csproj" />
     <Project Path="src/Nullean.Plumb.Testing/Nullean.Plumb.Testing.csproj" />
     <Project Path="src/Nullean.Plumb.Templates/Nullean.Plumb.Templates.csproj" />
   </Folder>

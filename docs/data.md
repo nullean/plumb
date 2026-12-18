@@ -38,6 +38,27 @@ What the example shows, and why:
 Tests start the app with the store pointed at a temporary file, with `PlumbHost.ForApp<LedgerMarker>(services => services.AddSingleton(new EntryStore(file)))`, or swap in
 `MemoryStore` when the database is not what is being tested (see [modules](modules.md)).
 
+## A store for plain CRUD: `Nullean.Plumb.Sqlite`
+
+When a module has nothing else to say about its data, you do not have to write the store. `SqliteStore<T, TId>` keeps each entity as a JSON document in a table of a SQLite
+file, written with the serializer the app already has, so there is still no reflection and it publishes NativeAOT:
+
+```csharp
+builder.Services.AddSingleton(new SqliteStore<Note, int>("notes.db", "notes", AppJson.Default.Note, (n, id) => n with { Id = id }));
+
+public sealed class NotesModule : Module<Note, int, SqliteStore<Note, int>>
+{
+	protected override void Configure(ModuleBuilder<Note, int, SqliteStore<Note, int>> f) => f.UseStore();   // list, show, create, update, delete
+}
+```
+
+`UseStore()` is what `UseMemoryStore()` is, over any `IEntityStore<T, TId>`, so a module written against `MemoryStore` on the first day moves to the file by changing its
+service type. Ids of `int` and `long` are counted by the database and not reused after a delete; a `Guid` is a version 7 and a `string` a Guid without dashes. The table is made
+when it is not there, and its name must be plain (letters, digits, underscores): it is the one thing written into SQL, and anything else is refused. Every value is a parameter.
+
+What it is not: there is no query other than "all", no index on a property, and no version compare, so a module that needs a lost update refused writes its own statement, as above.
+The documents are plain JSON in a `json` column, so `json_extract(json, '$.name')` reads them from a service of your own over the same file. It is one file for one instance.
+
 ## Other databases
 
 Not tried here, so not claimed: Postgres through Npgsql, and EF Core or Marten as the store. Nothing about the module changes (the store is the same four or five methods); what
