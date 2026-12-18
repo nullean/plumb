@@ -158,4 +158,60 @@ public sealed class TenancyTests
 			resolve(other).Should().BeNull();
 		});
 	}
+
+	private static async Task<HttpResponseMessage> Post(PlumbHost host, string tenant, string text)
+	{
+		using var request = new HttpRequestMessage(HttpMethod.Post, "/parchments")
+		{
+			Content = new StringContent($"{{\"text\":\"{text}\"}}", System.Text.Encoding.UTF8, "application/json")
+		};
+		request.Headers.Accept.ParseAdd("application/json");
+		request.Headers.Add("X-Tenant", tenant);
+		return await host.Client.SendAsync(request);
+	}
+
+	[Test]
+	public async Task A_change_says_whose_it_was_and_a_tenants_feed_has_only_its_own()
+	{
+		await using var host = await Start(TenantFrom.Header("X-Tenant"));
+		using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+		var feed = host.Service<ChangeFeeds>().For<Parchment>();
+		await using var all = feed.Watch(stop.Token).GetAsyncEnumerator(stop.Token);
+		await using var globex = feed.Watch("globex", stop.Token).GetAsyncEnumerator(stop.Token);
+
+		using var a = await Post(host, "acme", "first");
+		using var g = await Post(host, "globex", "second");
+
+		(await all.MoveNextAsync()).Should().BeTrue();
+		all.Current.Tenant.Should().Be("acme");
+		(await all.MoveNextAsync()).Should().BeTrue();
+		all.Current.Tenant.Should().Be("globex");
+		(await globex.MoveNextAsync()).Should().BeTrue();
+		globex.Current.Item!.Text.Should().Be("second");
+	}
+
+	[Test]
+	public async Task The_events_stream_of_a_tenant_carries_its_own_changes_and_nobody_elses()
+	{
+		await using var host = await Start(TenantFrom.Header("X-Tenant"));
+		using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+		using var request = new HttpRequestMessage(HttpMethod.Get, "/parchments/events");
+		request.Headers.Accept.ParseAdd("text/event-stream");
+		request.Headers.Add("X-Tenant", "acme");
+		using var stream = await host.Client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, stop.Token);
+		using var reader = new StreamReader(await stream.Content.ReadAsStreamAsync(stop.Token));
+
+		using var other = await Post(host, "globex", "not-for-acme");
+		using var own = await Post(host, "acme", "for-acme");
+		string? data = null;
+		while (await reader.ReadLineAsync(stop.Token) is { } line)
+		{
+			if (!line.StartsWith("data:", StringComparison.Ordinal))
+				continue;
+			data = line;
+			break;
+		}
+
+		data.Should().Contain("for-acme").And.NotContain("not-for-acme");
+	}
 }

@@ -72,19 +72,20 @@ public sealed class EventsOperation<T, TService> : Operation where T : class whe
 
 	/// <summary>
 	/// The stream is what this module changes: each item that is created, updated, patched or returned by an action, as it happens, with no
-	/// code in the service. A deleted item has none to send. Changes of this process only; see <see cref="IChangeFeed{T}"/>.
+	/// code in the service. A deleted item has none to send. With tenants (<c>WithTenants</c>) a request sees the changes of its own tenant only. Changes of this process only; see <see cref="IChangeFeed{T}"/>.
 	/// </summary>
 	public EventsOperation<T, TService> Changes()
 	{
-		Call = static (_, request) => Items(request.Services!.GetRequiredService<ChangeFeeds>().For<T>().Watch(request.Cancellation));
+		Call = static (_, request) => Items(request.Services!.GetRequiredService<ChangeFeeds>().For<T>().Watch(request.Cancellation), request.Tenant);
 		return this;
 	}
 
-	private static async IAsyncEnumerable<T> Items(IAsyncEnumerable<Change<T>> changes)
+	// a tenant's stream has its own changes and nobody else's: for an app without tenants both are null
+	private static async IAsyncEnumerable<T> Items(IAsyncEnumerable<Change<T>> changes, string? tenant)
 	{
 		await foreach (var change in changes.ConfigureAwait(false))
 		{
-			if (change.Item is { } item)
+			if (change.Item is { } item && string.Equals(change.Tenant, tenant, StringComparison.Ordinal))
 				yield return item;
 		}
 	}

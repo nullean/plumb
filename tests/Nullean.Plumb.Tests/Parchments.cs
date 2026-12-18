@@ -40,5 +40,6 @@ public sealed class ParchmentsModule : Module<Parchment, int, ParchmentStore>
 		f.List.Use((s, request) => s.All(request.Tenant));
 		f.Show.Use((s, id, request) => s.Find(id, request.Tenant));
 		f.Create.Use((s, folio, request) => s.Add(folio, request.Tenant)).Idempotent();
+		f.Events.Changes();
 	}
 }
