@@ -30,6 +30,8 @@ public static class SignInRoutes
 		_ = app.MapPost(Logout, SignOut).AllowAnonymous();
 		_ = app.MapGet(Denied, context => Say(context, "You may not do that.", StatusCodes.Status403Forbidden)).AllowAnonymous();
 		_ = app.MapGet(Failed, context => Say(context, "Signing in did not work.", StatusCodes.Status400BadRequest)).AllowAnonymous();
+		if (app.ServiceProvider.GetService<AccountOptions>() is { } accounts)
+			Accounts.Map(app, accounts);
 		return app;
 	}
 
@@ -53,11 +55,12 @@ public static class SignInRoutes
 		var providers = (await context.RequestServices.GetRequiredService<IAuthenticationSchemeProvider>().GetAllSchemesAsync().ConfigureAwait(false)).Where(
 			s => !string.IsNullOrEmpty(s.DisplayName)
 		).ToArray();
-		if (providers.Length == 0)
+		var local = context.RequestServices.GetService<AccountOptions>() is not null;
+		if (providers.Length == 0 && !local)
 			throw new InvalidOperationException("Nothing to sign in with: add a provider in AddAuth, such as auth.GitHub(…).");
 
 		var asked = context.Request.Query["provider"].ToString();
-		var chosen = providers.Length == 1 ? providers[0] : providers.FirstOrDefault(s => s.Name == asked);
+		var chosen = providers.Length == 1 && !local ? providers[0] : providers.FirstOrDefault(s => s.Name == asked);
 		if (chosen is not null)
 		{
 			// htmx (a boosted link too) would follow the redirect to the provider inside its own request, which the browser blocks
@@ -71,6 +74,8 @@ public static class SignInRoutes
 		}
 
 		var page = new HtmlContentBuilder().AppendHtml("<main id=\"main\"><h1>Sign in</h1>");
+		if (local)
+			_ = page.AppendHtml(Accounts.LoginForm(context, back, null));
 		foreach (var provider in providers)
 		{
 			var link = context.Request.PathBase + Login + QueryString.Create(new KeyValuePair<string, string?>[]
@@ -98,6 +103,8 @@ public static class SignInRoutes
 	}
 
 	/// <summary>Only a path of this app: anything a browser would read as another site is the app's root.</summary>
+	internal static string LocalUrl(HttpContext context, string url) => Local(context, url);
+
 	private static string Local(HttpContext context, string url) =>
 		url.Length > 0 && url[0] == '/' && (url.Length == 1 || (url[1] != '/' && url[1] != '\\')) && !url.Any(char.IsControl)
 			? url
