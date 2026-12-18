@@ -20,5 +20,6 @@ toc:
   - file: auth.md
   - file: content.md
   - file: security.md
+  - file: recipes.md
   - file: testing.md
   - file: diagnostics.md
