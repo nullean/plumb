@@ -115,5 +115,16 @@ characters of quotes, control characters, lone surrogates (`\ud800`), right-to-l
 objects nested up to 40 deep. The seed is fixed by default, so the suite does not fail on some days only; a failure names it (`… answered 500 (seed 20260101)`), and a new number looks
 further. `ModuleConformance.Made(seed, count)` is the list, for your own tests. Adding these found a real bug in Plumb: a PATCH whose string held a lone surrogate was a `500`
 (System.Text.Json throws an `InvalidOperationException`, not a `JsonException`, when such a string is read); it is a `400` now, and so is it on the routes that read a body by hand (bulk actions, `QUERY`, MCP, CSP reports and web vitals), where it was a `500` too. `Protected` is for a module that is entirely behind a policy: test one that is
-only partly with your own requests. It does not yet run the module's own rules with adversarial values from `Nullean.Entities.CsCheck`: that needs the module's declarations,
-which the host does not expose to a test, and a patch is not checked for the value it makes, only that it does not fail.
+only partly with your own requests. The conformance run does not generate values from your entity's own rules, because the test host does not hand it the module's declarations; a patch is not checked for the value it makes, only that it does not fail. For the rules, write the property in your own test with [`Nullean.Entities.CsCheck`](https://github.com/nullean/entities): a value of the entity made from its type, sent to the module, and the answer held against the same `ConstraintSet` the app validates with.
+
+```csharp
+await GenAuto.Of<Widget>(AutoMode.Mixed).SampleAsync(async widget =>
+{
+	var errors = host.Service<ConstraintSet<Widget>>().Validate(widget, TimeProvider.System).Count(v => v.Severity == Severity.Error);
+	using var response = await host.Client.PostAsJsonAsync("/widgets", widget, Json.Default.Widget);
+
+	response.StatusCode.Should().Be(errors == 0 ? HttpStatusCode.Created : HttpStatusCode.BadRequest);
+}, iter: 150, threads: 1);   // threads: 1, because the host's store is shared
+```
+
+Take the set from the host, not from a `static` on the type: the app's set also holds the rules its attributes declare. `AutoMode.Mixed` makes both kinds of value, so assert that the sample held both (this repo's `RuleFuzzTests` does).
