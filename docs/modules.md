@@ -550,7 +550,7 @@ Every one done is published to the change feed. The default list page gets a che
 ### Seeding a development database
 
 ```csharp
-f.Seed(50, i => new Note { Title = $"Note {i}", Body = Lorem.Sentence(i) });
+f.Seed(50, i => new Note { Title = Seed.Text(i, 4), Author = Seed.Name(i), Email = Seed.Email(i) });
 ```
 
 ```csharp
@@ -564,6 +564,12 @@ first and a seed that breaks one stops the run with the rule's message. Nothing 
 Make the value from the index and the same rows come every time; sampling a CsCheck generator with a seed taken from the index
 (`gen.Sample(seed: ...)`) gives plausible data from the same constraints the module validates with. Seeding twice makes the rows twice,
 so seed an empty database.
+
+`Seed` has the small things a seed needs, each made from the index alone (no randomness, so the same rows on every machine and run, and nothing
+to install): `Seed.Name(i)`, `Seed.Email(i)` (unique for each index, on `example.com`), `Seed.Text(i, words)`, `Seed.Number(i, min, max)`,
+`Seed.Moment(i, from, to)` and `Seed.Pick(list, i)` for a list of your own, with a `salt` to tell two properties of one row apart. Values are
+fixed once released: a change to them would change everybody's development data. Generating a whole entity from its rules is not offered in
+Plumb itself, since that needs the reflection-based `Nullean.Entities.CsCheck`, a test-time package, in an app that is trimmed and AOT-clean.
 
 ### Seeing what was mapped
 
