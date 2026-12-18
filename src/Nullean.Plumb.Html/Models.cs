@@ -73,6 +73,9 @@ public abstract record PageModel(CsrfToken Csrf)
 
 public sealed record ListModel<T>(IReadOnlyList<T> Items, CsrfToken Csrf) : PageModel(Csrf)
 {
+	/// <summary>What this user may do with each item, in the order of <see cref="Items"/>; empty when the page does not offer a menu on its rows.</summary>
+	public IReadOnlyList<ModuleOperations> Rows { get; init; } = [];
+
 	/// <summary>The link to the next page of a paged list; null on the last.</summary>
 	public string? NextPage { get; init; }
 

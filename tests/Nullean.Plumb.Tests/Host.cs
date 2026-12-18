@@ -20,6 +20,8 @@ namespace Nullean.Plumb.Tests;
 [JsonSerializable(typeof(IReadOnlyList<Prefs>))]
 [JsonSerializable(typeof(Hit))]
 [JsonSerializable(typeof(IReadOnlyList<Hit>))]
+[JsonSerializable(typeof(Issue))]
+[JsonSerializable(typeof(IReadOnlyList<Issue>))]
 [JsonSerializable(typeof(Article))]
 [JsonSerializable(typeof(IReadOnlyList<Article>))]
 [JsonSerializable(typeof(Profile))]
@@ -175,6 +177,7 @@ public sealed partial class Host(WebApplication app) : IAsyncDisposable
 		builder.Services.AddSingleton<WidgetService>();
 		builder.Services.AddSingleton<TickerStore>();
 		builder.Services.AddSingleton<ArticleStore>();
+		builder.Services.AddSingleton<IssueStore>();
 		builder.Services.AddSingleton<HitStore>();
 		builder.Services.AddSingleton<PrefsStore>();
 		builder.Services.AddSingleton<FolioStore>();

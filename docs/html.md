@@ -686,3 +686,12 @@ app.MapLlmsTxt("Acme shop", "Products and orders of the Acme shop.");
 file never names something a stranger cannot fetch; a policy that is decided per item (`Authorize` on `Show`) is still listed, as the endpoint
 itself is open. The `/new`, `/edit` and `/delete` forms and the validation and inspector routes are left out. Each page of a module is also
 available as markdown with `Accept: text/markdown` or the `.md` extension. Title and summary must be one line, and the call throws when they are not.
+
+## Row actions menu
+
+A list page with something to do to a row (edit, an action, delete) ends each row with a button that opens a popover menu, with no script:
+`Escape`, a click outside and focus on closing come from the platform, and a browser without popovers shows the menu in the cell, which still
+works. Each row offers what its own item allows: an action whose `When` refuses that row, or a policy the user does not meet, is not in its menu,
+so the page never offers what the endpoint would refuse. That asks the question once for each row of the page, which is why only the default
+list page does it; a list page of your own reads `model.Rows` (what is allowed for each item, in the order of `model.Items`) or `model.Allowed`. A delete in the menu is a link to the confirm page, so it is never one click from a list. A list with
+nothing to do to its rows has no menu column.
