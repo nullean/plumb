@@ -43,6 +43,9 @@ public sealed record ModuleOperations(bool Create, bool Update, bool Delete, IRe
 	/// <summary>The item actions that can be asked of several rows at once.</summary>
 	public IReadOnlyList<string> BulkActions { get; init; } = [];
 
+	/// <summary>The actions that take an input record, by name, with the type of the record. A page does not offer them; an agent can call them.</summary>
+	public IReadOnlyDictionary<string, Type> InputActions { get; init; } = new Dictionary<string, Type>();
+
 	/// <summary>The uploads of an item: each takes a file, so a page offers a form with a file input.</summary>
 	public IReadOnlyList<string> Uploads { get; init; } = [];
 }

@@ -117,6 +117,10 @@ internal sealed partial class ModuleMapper<T, TId, TService>(
 		)
 		{
 			BulkActions = [.. _f.Actions.OfType<ItemAction<T, TId, TService>>().Where(a => a.IsBulk && a.Call is not null).Select(a => a.Name)],
+			InputActions = _f
+				.Actions
+				.Where(a => a.InputParameter is not null && a is not UploadAction<T, TId, TService>)
+				.ToDictionary(a => a.Name, a => a.InputParameter!.ParameterType),
 			Uploads = [.. _f.Actions.OfType<UploadAction<T, TId, TService>>().Where(a => a.Call is not null && a.OffersForm).Select(a => a.Name)]
 		};
 		var query = Replaced(_f.List) || !_f.List.HasCall ? [] : _f.List.Parameters?.Invoke(services) ?? [];
