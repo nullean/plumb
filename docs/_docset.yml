@@ -17,6 +17,7 @@ toc:
   - file: proxy.md
   - file: assets.md
   - file: auth.md
+  - file: content.md
   - file: security.md
   - file: testing.md
   - file: diagnostics.md

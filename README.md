@@ -41,6 +41,7 @@ dotnet run --project Acme.Notes/Acme.Notes.Web
 | [Nullean.Plumb.Proxy](src/Nullean.Plumb.Proxy/README.md) | forwarding to another HTTP service |
 | [Nullean.Plumb.Assets](src/Nullean.Plumb.Assets/README.md) | a Vite or other frontend build, embedded and served |
 | [Nullean.Plumb.Auth](src/Nullean.Plumb.Auth/README.md) | sign-in with OpenID Connect and GitHub, the login and logout routes |
+| [Nullean.Plumb.Content](src/Nullean.Plumb.Content/README.md) | a folder of Markdown files as pages, in the app's layout |
 | [Nullean.Plumb.Testing](src/Nullean.Plumb.Testing/README.md) | starting the app or a module in memory, and assertions on problem details and `422` forms |
 | [Nullean.Plumb.Templates](src/Nullean.Plumb.Templates/README.md) | the `dotnet new plumb` template |
 

@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Pages that are only content for Nullean.Plumb apps: a folder of Markdown files with front matter, served in the app's layout, as Markdown on request, with a catalog for navigation. Trim and NativeAOT clean.</Description>
+    <PackageTags>aspnetcore markdown content docs aot</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Markdig" />
+    <ProjectReference Include="../Nullean.Plumb.Html/Nullean.Plumb.Html.csproj" PrivateAssets="contentfiles;build" />
+  </ItemGroup>
+</Project>

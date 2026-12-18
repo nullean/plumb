@@ -1,0 +1,231 @@
+using System.Globalization;
+using System.Net;
+using System.Security.Cryptography;
+using System.Text;
+using Markdig;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Net.Http.Headers;
+using Nullean.Plumb.Html;
+
+namespace Nullean.Plumb.Content;
+
+/// <summary>One page of content: its front matter, its Markdown as written and its HTML.</summary>
+public sealed record ContentPage(string Slug, string Title, string? Description, DateOnly? Date, int Order, string Url, string Markdown, string Html);
+
+public sealed class ContentOptions
+{
+	/// <summary>The heading of the index page.</summary>
+	public string Title { get; set; } = "Pages";
+
+	/// <summary>
+	/// Whether HTML written in a file reaches the page. Off by default: a file is text, and what it says is escaped, so a page cannot carry a
+	/// script because somebody who may edit a file (or a pull request) put one there.
+	/// </summary>
+	public bool AllowHtml { get; set; }
+}
+
+/// <summary>The pages of one folder, for a menu or a list in a layout: what <c>MapContent</c> found, in order.</summary>
+public sealed class ContentSection(IReadOnlyList<ContentPage> pages, IEndpointConventionBuilder routes) : IEndpointConventionBuilder
+{
+	/// <summary>By <c>order</c> in the front matter, then newest first for those with a date, then by title. Drafts are not here.</summary>
+	public IReadOnlyList<ContentPage> Pages { get; } = pages;
+
+	public void Add(Action<EndpointBuilder> convention) => routes.Add(convention);
+
+	public void Finally(Action<EndpointBuilder> finallyConvention) => routes.Finally(finallyConvention);
+}
+
+public static class ContentExtensions
+{
+	private const string Index = "index";
+
+	/// <summary>
+	/// Serves the <c>.md</c> files of <paramref name="files"/> under <paramref name="pattern"/>: <c>/docs/</c> lists them, <c>/docs/intro</c> is
+	/// <c>intro.md</c> in the app's layout (the same one a module's pages use), <c>/docs/intro.md</c> or <c>Accept: text/markdown</c> is the Markdown
+	/// as written, and a file named <c>index.md</c> is shown above the list. Files are read when this is called, so a change is seen after a restart.
+	/// A file may start with front matter between <c>---</c> lines: <c>title</c>, <c>description</c>, <c>date</c> (<c>2026-01-31</c>),
+	/// <c>order</c> and <c>draft: true</c>. A page is an <c>ETag</c>ged, revalidated response.
+	/// </summary>
+	public static ContentSection MapContent(this IEndpointRouteBuilder app, string pattern, IFileProvider files, Action<ContentOptions>? configure = null)
+	{
+		var options = new ContentOptions();
+		configure?.Invoke(options);
+		var pipeline = Pipeline(options);
+		var root = pattern.TrimEnd('/');
+		var found = new List<ContentPage>();
+		string? intro = null;
+		Read(files, "", root, pipeline, found, ref intro);
+		var pages = found
+			.OrderBy(p => p.Order)
+			.ThenByDescending(p => p.Date ?? DateOnly.MinValue)
+			.ThenBy(p => p.Title, StringComparer.OrdinalIgnoreCase)
+			.ToArray();
+		var bySlug = pages.ToDictionary(p => p.Slug, StringComparer.Ordinal);
+		var group = app.MapGroup(root);
+
+		_ = group.MapGet("/", context => Answer(context, options.Title, Listing(options, pages, intro, pipeline, context), null, null));
+		// the slug is read from the route values, not bound: a RequestDelegate is what stays clear of reflection
+#pragma warning disable ASP0018
+		_ = group.MapGet("/{**slug}", async context =>
+		{
+			var slug = (string?)context.Request.RouteValues["slug"] ?? "";
+			var raw = slug.EndsWith(".md", StringComparison.Ordinal);
+			if (raw)
+				slug = slug[..^3];
+			if (!bySlug.TryGetValue(slug, out var page))
+			{
+				context.Response.StatusCode = StatusCodes.Status404NotFound;
+				return;
+			}
+			await Answer(context, page.Title, Body(page), page, raw).ConfigureAwait(false);
+		});
+#pragma warning restore ASP0018
+		return new ContentSection(pages, group);
+	}
+
+	private static MarkdownPipeline Pipeline(ContentOptions options)
+	{
+		var builder = new MarkdownPipelineBuilder().UsePipeTables().UseAutoIdentifiers().UseTaskLists().UseAutoLinks();
+		return (options.AllowHtml ? builder : builder.DisableHtml()).Build();
+	}
+
+	private static void Read(IFileProvider files, string folder, string root, MarkdownPipeline pipeline, List<ContentPage> into, ref string? intro)
+	{
+		foreach (var entry in files.GetDirectoryContents(folder).OrderBy(e => e.Name, StringComparer.Ordinal))
+		{
+			var path = folder.Length == 0 ? entry.Name : $"{folder}/{entry.Name}";
+			if (entry.IsDirectory)
+			{
+				Read(files, path, root, pipeline, into, ref intro);
+				continue;
+			}
+			if (!entry.Name.EndsWith(".md", StringComparison.OrdinalIgnoreCase))
+				continue;
+			using var stream = entry.CreateReadStream();
+			using var reader = new StreamReader(stream, Encoding.UTF8);
+			var (front, markdown) = Split(reader.ReadToEnd());
+			var slug = Slug(path[..^3]);
+			if (slug.Length == 0 || front.GetValueOrDefault("draft") == "true")
+				continue;
+			if (slug == Index)
+			{
+				intro = markdown;
+				continue;
+			}
+			var title = front.GetValueOrDefault("title") is { Length: > 0 } t ? t : FirstHeading(markdown) ?? Humanize(slug[(slug.LastIndexOf('/') + 1)..]);
+			into.Add(
+				new ContentPage(
+					slug,
+					title,
+					front.GetValueOrDefault("description"),
+					DateOnly.TryParseExact(front.GetValueOrDefault("date"), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
+						? date
+						: null,
+					int.TryParse(front.GetValueOrDefault("order"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var order) ? order : int.MaxValue,
+					$"{root}/{slug}",
+					markdown,
+					Markdown.ToHtml(markdown, pipeline)
+				)
+			);
+		}
+	}
+
+	/// <summary>The front matter's <c>key: value</c> lines, and what follows it. A file that does not start with <c>---</c> has no front matter.</summary>
+	internal static (Dictionary<string, string> Front, string Markdown) Split(string text)
+	{
+		var front = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+		var lines = text.ReplaceLineEndings("\n").Split('\n');
+		if (lines.Length == 0 || lines[0].TrimEnd() != "---")
+			return (front, text.ReplaceLineEndings("\n"));
+		var end = Array.FindIndex(lines, 1, l => l.TrimEnd() == "---");
+		if (end < 0)
+			return (front, text.ReplaceLineEndings("\n"));
+		foreach (var line in lines[1..end])
+		{
+			var colon = line.IndexOf(':', StringComparison.Ordinal);
+			if (colon <= 0)
+				continue;
+			var value = line[(colon + 1)..].Trim();
+			if (value.Length >= 2 && value[0] == value[^1] && value[0] is '"' or '\'')
+				value = value[1..^1];
+			front[line[..colon].Trim()] = value;
+		}
+		return (front, string.Join('\n', lines[(end + 1)..]).TrimStart('\n'));
+	}
+
+	/// <summary>A file's address: lower case, words and dashes, so no file name can be read as anything but a name.</summary>
+	internal static string Slug(string path) =>
+		string.Join(
+			'/',
+			path
+				.Split('/')
+				.Select(s => new string([.. s.ToLowerInvariant().Select(c => char.IsAsciiLetterOrDigit(c) || c == '-' ? c : '-')]).Trim('-'))
+				.Where(s => s.Length > 0)
+		);
+
+	private static string? FirstHeading(string markdown) => markdown.Split('\n').FirstOrDefault(l => l.StartsWith("# ", StringComparison.Ordinal))?[2..].Trim();
+
+	private static string Humanize(string slug) => slug.Length == 0 ? slug : char.ToUpperInvariant(slug[0]) + slug[1..].Replace('-', ' ');
+
+	private static string Body(ContentPage page) => $"<main id=\"main\"><article>{page.Html}</article></main>";
+
+	private static string Listing(ContentOptions options, ContentPage[] pages, string? intro, MarkdownPipeline pipeline, HttpContext context)
+	{
+		var text = new StringBuilder("<main id=\"main\">");
+		_ = text.Append("<h1>").Append(WebUtility.HtmlEncode(options.Title)).Append("</h1>");
+		if (intro is not null)
+			_ = text.Append("<article>").Append(Markdown.ToHtml(intro, pipeline)).Append("</article>");
+		_ = text.Append("<ul>");
+		foreach (var page in pages)
+		{
+			_ = text
+				.Append("<li><a href=\"")
+				.Append(WebUtility.HtmlEncode(context.Request.PathBase + page.Url))
+				.Append("\">")
+				.Append(WebUtility.HtmlEncode(page.Title))
+				.Append("</a>");
+			if (page.Description is { Length: > 0 })
+				_ = text.Append(" &mdash; ").Append(WebUtility.HtmlEncode(page.Description));
+			_ = text.Append("</li>");
+		}
+		return text.Append("</ul></main>").ToString();
+	}
+
+	private static async Task Answer(HttpContext context, string title, string body, ContentPage? page, bool? raw)
+	{
+		var response = context.Response;
+		response.Headers.Vary = HeaderNames.Accept;
+		var markdown = page is not null && (raw == true || WantsMarkdown(context.Request));
+		var tag = $"\"{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes((markdown ? "m" : "h") + (page?.Markdown ?? body))))[..16]}\"";
+		response.Headers.ETag = tag;
+		response.Headers.CacheControl = "no-cache";
+		if (context.Request.Headers.IfNoneMatch.ToString() == tag)
+		{
+			response.StatusCode = StatusCodes.Status304NotModified;
+			return;
+		}
+		if (markdown)
+		{
+			response.ContentType = "text/markdown; charset=utf-8";
+			await response.WriteAsync(page!.Markdown, context.RequestAborted).ConfigureAwait(false);
+			return;
+		}
+		if (page is not null)
+			response.Headers.Append("Link", $"<{context.Request.PathBase}{page.Url}.md>; rel=\"alternate\"; type=\"text/markdown\"");
+		await context.WriteHtmlPageAsync(title, new Microsoft.AspNetCore.Html.HtmlString(body)).ConfigureAwait(false);
+	}
+
+	// markdown only when it is asked for ahead of html; */* is a page
+	internal static bool WantsMarkdown(HttpRequest request)
+	{
+		var accept = request.GetTypedHeaders().Accept;
+
+		double Quality(string type) =>
+			accept.Where(a => a.MediaType.Equals(type, StringComparison.OrdinalIgnoreCase)).Select(a => a.Quality ?? 1).DefaultIfEmpty(0).Max();
+
+		return Quality("text/markdown") > Quality("text/html");
+	}
+}
