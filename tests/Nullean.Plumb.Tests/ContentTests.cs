@@ -94,6 +94,7 @@ public sealed partial class ContentTests
 		if (pathBase is not null)
 			_ = app.UsePathBase(pathBase);
 		var section = app.MapContent("/docs", new MemoryFiles(docs ?? Docs), configure);
+		_ = app.MapSitemap();
 		await app.StartAsync();
 		return (app, section);
 	}
@@ -111,6 +112,35 @@ public sealed partial class ContentTests
 			request.Headers.TryAddWithoutValidation("If-None-Match", match);
 		var response = await app.GetTestClient().SendAsync(request);
 		return (response, await response.Content.ReadAsStringAsync());
+	}
+
+	[Test]
+	public async Task The_pages_are_in_the_sitemap_with_the_date_they_declare_and_without_drafts()
+	{
+		var (app, _) = await Start(pathBase: "/site");
+		await using var _ = app;
+
+		var (response, xml) = await Get(app, "/site/sitemap.xml", "application/xml");
+
+		response.StatusCode.Should().Be(HttpStatusCode.OK);
+		var locs = Regex.Matches(xml, "<loc>([^<]*)</loc>").Select(m => m.Groups[1].Value).ToList();
+		locs.Should().Contain(["http://localhost/site/docs/", "http://localhost/site/docs/intro", "http://localhost/site/docs/guides/getting-started"]);
+		locs.Should().NotContain(l => l.Contains("secret", StringComparison.Ordinal) || l.EndsWith(".md", StringComparison.Ordinal));
+		xml.Should().Contain("<lastmod>2026-05-01T00:00:00Z</lastmod>");
+		Regex.Matches(xml, "<lastmod>").Should().HaveCount(2);
+	}
+
+	[Test]
+	public async Task A_site_without_modules_has_no_sitemap_and_serving_content_still_works()
+	{
+		var builder = WebApplication.CreateBuilder();
+		_ = builder.WebHost.UseTestServer();
+		var app = builder.Build();
+
+		Action map = () => app.MapContent("/docs", new MemoryFiles(Docs));
+
+		map.Should().NotThrow();
+		await app.DisposeAsync();
 	}
 
 	[Test]

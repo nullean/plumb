@@ -39,7 +39,12 @@ Markdown with tables, task lists, heading ids and bare links. **HTML in a file i
 not put a script in a page. If the files are yours alone, `o.AllowHtml = true` lets it through. Only the address is taken from a file name, and addresses are
 only ever looked up in what was read, never opened, so `..` and the like find nothing.
 
+## The sitemap
+
+When the app has `app.MapSitemap()` (see [modules](modules.md)), the section's list page and each page, drafts left out, are in `/sitemap.xml` by themselves, as absolute addresses
+from the request's host and path base. A page with a `date` in its front matter gets that as its `lastmod`; a page without one has none. Pages of your own that are not a module's
+or a content folder's can join with `app.AddToSitemap([("/about", null)])`.
+
 ## What it does not do
 
-No code highlighting, no sitemap or feed entries and no search: `Pages` has what is needed to write them, and the feed and sitemap of modules are not
-shared with it yet. Pages are not translated by `WithTexts`; write them in the language they are for.
+No code highlighting, no feed entries and no search: `Pages` has what is needed to write them. Pages are not translated by `WithTexts`; write them in the language they are for.
