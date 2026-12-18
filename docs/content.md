@@ -48,7 +48,7 @@ or a content folder's can join with `app.AddToSitemap([("/about", null)])`.
 ## The feed
 
 Pages that have a `date` are an Atom feed (RFC 4287) at `{section}/feed.atom`, newest first, at most the latest 50: each entry is titled by the page, dated by its `date`, summarised
-by its `description`, and linked by an absolute address from the request's host and path base. A folder with no dated page has no feed (a `404`). Subscribe to it as is;
+by its `description`, and linked by an absolute address from the request's host and path base. A folder with no dated page has no feed (a `404`). Its pages say so in their `<head>` (`<link rel="alternate" type="application/atom+xml">`), so a feed reader finds it from any page. Subscribe to it as is;
 for a feed of your own pages, `AtomFeed.Render(title, selfUrl, entries)` writes one from `AtomEntry` records, with text escaped and what XML cannot hold dropped.
 
 ## What it does not do

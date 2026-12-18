@@ -69,6 +69,22 @@ public static class HtmlPages
 	internal static bool IsFragment(HttpRequest request) =>
 		request.Headers.ContainsKey("HX-Request") && !request.Headers.ContainsKey("HX-Boosted") && !request.Headers.ContainsKey("HX-History-Restore-Request");
 
+	private const string LinksKey = "Nullean.Plumb.Html.HeadLinks";
+
+	/// <summary>
+	/// Adds <c>&lt;link rel="alternate" type="application/atom+xml" href="/feed.atom"&gt;</c> or the like to the <c>&lt;head&gt;</c> of the page this request is answered with.
+	/// The address is written as given (include the path base); the values are encoded, and an address that is not a path from the root or an <c>http(s)</c> one is refused.
+	/// </summary>
+	public static void AddHeadLink(this HttpContext context, string rel, string type, string href, string? title = null)
+	{
+		ArgumentNullException.ThrowIfNull(context);
+		if (!Pickers.Safe(href))
+			throw new ArgumentException("A head link is to a path from the root or an http(s) address.", nameof(href));
+		if (context.Items[LinksKey] is not List<(string, string, string, string?)> links)
+			context.Items[LinksKey] = links = [];
+		links.Add((rel, type, href, title));
+	}
+
 	// what goes in every page's <head>, for this request
 	internal static IHtmlContent Head(HttpContext context, IEnumerable<IHeadContent> head, PageMeta? meta = null)
 	{
@@ -77,6 +93,13 @@ public static class HtmlPages
 			_ = content.AppendHtml(meta.Render());
 		foreach (var more in head)
 			_ = content.AppendHtml(more.Render(context));
+		if (context.Items[LinksKey] is List<(string Rel, string Type, string Href, string? Title)> links)
+		{
+			foreach (var (rel, type, href, title) in links)
+				_ = content.AppendHtml(
+					$"<link rel=\"{Markup.Encode(rel)}\" type=\"{Markup.Encode(type)}\" href=\"{Markup.Encode(href)}\"{(title is null ? "" : $" title=\"{Markup.Encode(title)}\"")}>"
+				);
+		}
 		return content;
 	}
 }
