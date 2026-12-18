@@ -258,3 +258,38 @@ mail.Send(new Mail("ada@example.com", "Confirm your address", "Follow this link:
   server, so what goes over the wire is read, not assumed.
 
 Not done: mail bodies as Razor slices (write the HTML with what the app already renders pages with, and pass it as `html`), and a durable outbox that survives a restart.
+
+## Accounts of your own
+
+When the app has its own users, not a provider's:
+
+```csharp
+builder.Services.AddModules().AddJson().AddHtml()
+	.AddMail(o => o.Smtp("smtp.example.com", 587, user, password))   // the links go by mail
+	.AddAuth(auth => auth.LocalAccounts(o => o.BaseUrl = "https://example.com"));
+
+builder.Services.AddSingleton<IAccountStore, MyAccountStore>();       // over your database; o.InMemory() for development
+app.MapSignIn();
+```
+
+`MapSignIn()` then also maps `/register`, `/confirm`, `/forgot`, `/reset`, `POST /password` (change it, signed in) and puts a password form on `/login`, next to any
+provider. Pages are in the app's layout, forms carry the antiforgery token, and every `returnUrl` stays a path of the app.
+
+What it decides for you:
+
+- **Passwords** are PBKDF2-HMAC-SHA256 with 600,000 rounds and a salt of their own, written as `v1.rounds.salt.hash`, compared in constant time, and made again
+  on the next sign-in when the rounds were fewer. A password is 10 to 128 characters and not the address (`MinPasswordLength`, `MaxPasswordLength`); length is what
+  makes one strong, so no mix of characters is asked for.
+- **An address is confirmed** by a link in mail before it can sign in. Links are data-protection tokens with a lifetime (2 days to confirm, 1 hour to reset) and carry the
+  account's security stamp, so using one, or changing the password, ends every link sent before it. Following a reset link confirms the address too.
+- **Nothing says which addresses have accounts.** Registering, asking for a reset, and a wrong password give the same answer and the same cost whether the account exists,
+  is locked or is unconfirmed (an unknown address is hashed against a decoy). Nothing is mailed to an address that is taken.
+- **Lockout**: 5 wrong passwords in a row lock the account for 15 minutes (`MaxFailedAttempts`, `LockoutFor`); a right one clears the count.
+- **A new password ends the old sessions.** The session cookie carries the stamp and every request checks it against the store, so someone who had the old password is
+  signed out when it is reset or changed (one store lookup a request; cache it in your `IAccountStore` if that matters).
+- **`BaseUrl` is required** and is what links start with: a request's `Host` is whatever the sender wrote, so building links from it lets anyone have a reset link
+  for your user pointed at their own site. The app does not start without it, without `AddMail`, or without a store.
+
+What it does not do, and the app must: limit requests by address (one password tried on many accounts is not one account's lockout), keep the data-protection
+keys where every instance can read them (the links are protected with them), second factors (TOTP, passkeys), and roles: add them with `auth.Claims(...)` from your own
+data. A custom `IAccountStore` must make `CreateAsync` atomic, so two sign-ups with one address cannot both win.
