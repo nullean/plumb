@@ -183,7 +183,7 @@ internal static class Markup
 			// a key the person picks by name: the blank is there so that nothing is chosen for them
 			InputKind.Select when picks is not null && search is not null && htmx is not null =>
 				// a box that narrows the select: what it finds replaces the options, and the choice the record has stays the first of them. It is outside the form's fields, so it posts nothing
-				$"<input type=\"search\" name=\"q\" form=\"{Encode(id)}-search\" id=\"{Encode(id)}-search\" maxlength=\"100\" autocomplete=\"off\" aria-label=\"{Encode(label)}\" " +
+				$"<input type=\"search\" name=\"q\" form=\"{Encode(id)}-search\" id=\"{Encode(id)}-search\" maxlength=\"100\" autocomplete=\"off\" enterkeyhint=\"search\" aria-label=\"{Encode(label)}\" " +
 					$"hx-get=\"{Encode(search)}\" hx-trigger=\"input changed delay:250ms, search\" hx-target=\"#{Encode(id)}\" hx-swap=\"innerHTML\" hx-vals=\"{Encode($"{{\"keep\":\"{System.Text.Json.JsonEncodedText.Encode(value ?? "")}\"}}")}\">" +
 					$"<select{Attributes.Write(own, enforced)}><option value=\"\"{(string.IsNullOrEmpty(value) ? " selected" : "")}></option>" + string.Concat(
 					picks.Select(c => $"<option value=\"{Encode(c.Value)}\"{(c.Value == value ? " selected" : "")}>{Encode(c.Label)}</option>")
