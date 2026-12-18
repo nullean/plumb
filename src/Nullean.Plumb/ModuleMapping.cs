@@ -158,6 +158,7 @@ internal sealed partial class ModuleMapper<T, TId, TService>(
 		MapEvents();
 		MapSitemap();
 		MapSeed();
+		MapPersonalData();
 		foreach (var custom in _f.CustomRoutes)
 			custom(group);
 	}
