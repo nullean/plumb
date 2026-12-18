@@ -118,9 +118,22 @@ internal static class Tenancy
 	{
 		if (context.RequestServices.GetService<TenantResolver>() is not { } resolver)
 			return true;
+		// a call made for another request (an MCP tool) arrives with the tenant of the one that made it
+		if (context.Items.ContainsKey(Key))
+			return true;
 		if (resolver.Resolve(context) is not { Length: > 0 } tenant)
 			return false;
 		context.Items[Key] = tenant;
+		return true;
+	}
+
+	/// <summary>Resolves the tenant of a request for a call that is made on its behalf, and hands it to that call. False when the app has tenants and the request has none.</summary>
+	public static bool Lend(HttpContext from, HttpContext to)
+	{
+		if (!TryEnter(from))
+			return false;
+		if (Of(from) is { } tenant)
+			to.Items[Key] = tenant;
 		return true;
 	}
 
