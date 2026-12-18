@@ -31,6 +31,19 @@ public sealed class ConformanceOptions
 	/// </summary>
 	public bool Protected { get; set; }
 
+	/// <summary>
+	/// How many made-up values each property is sent besides the fixed hostile ones: strings of every length up to 70,000 characters, made of quotes, control
+	/// characters, lone surrogates, right-to-left marks and combining marks, numbers at the edges of every type, and arrays and objects nested up to 40 deep. The
+	/// default is 25; 0 sends only the fixed ones.
+	/// </summary>
+	public int Generated { get; set; } = 25;
+
+	/// <summary>
+	/// Seeds the made-up values, so a failure can be run again: a failure names the seed. The default is the same every run, because a suite that fails on some days only is not
+	/// one to trust; set it to a new number to look further.
+	/// </summary>
+	public int Seed { get; set; } = 20260101;
+
 	/// <summary>The module has a version (<c>f.Version(...)</c>): an update with a stale <c>If-Match</c> is refused with a <c>412</c>.</summary>
 	public bool Versioned { get; set; }
 }
@@ -76,6 +89,112 @@ public static class ModuleConformance
 		"\"<script>alert(1)</script>\"",
 		"\"' OR 1=1 --\""
 	];
+
+	private static readonly string[] Pieces =
+	[
+		"a",
+		"Z",
+		" ",
+		"0",
+		"é",
+		"日本",
+		"😀",
+		"\\u0000",
+		"\\u0001",
+		"\\u001f",
+		"\\ud800",
+		"\\udfff",
+		"\\u202e",
+		"\\u2028",
+		"\\u0301",
+		"\\\"",
+		"\\\\",
+		"\\/",
+		"\\n",
+		"\\t",
+		"<",
+		">",
+		"&",
+		"'",
+		"%",
+		"{",
+		"}",
+		"../",
+		"${x}",
+		"{{x}}",
+		"%s",
+		"\\ufeff"
+	];
+
+	private static readonly string[] Edges =
+	[
+		"0",
+		"-0",
+		"1",
+		"-1",
+		"127",
+		"128",
+		"255",
+		"256",
+		"32767",
+		"32768",
+		"65535",
+		"2147483647",
+		"-2147483648",
+		"2147483648",
+		"4294967295",
+		"9223372036854775807",
+		"-9223372036854775808",
+		"9223372036854775808",
+		"18446744073709551616",
+		"0.1",
+		"1e-400",
+		"1e308",
+		"1.7976931348623157e308",
+		"-1e400",
+		"123456789012345678901234567890"
+	];
+
+	/// <summary>The made-up JSON values <see cref="ConformanceOptions.Generated"/> sends, as JSON text: the same seed is the same values, so a failure can be run again.</summary>
+	/// <param name="seed">The seed, <see cref="ConformanceOptions.Seed"/>.</param>
+	/// <param name="count">How many.</param>
+	public static IEnumerable<string> Made(int seed, int count)
+	{
+		var random = new Random(seed);
+		for (var i = 0; i < count; i++)
+		{
+			switch (random.Next(4))
+			{
+				case 0:
+					var length = random.Next(8) == 0 ? random.Next(1000, 70_000) : random.Next(0, 40);
+					var text = new StringBuilder("\"");
+					for (var c = 0; c < length; c++)
+						_ = text.Append(Pieces[random.Next(Pieces.Length)]);
+					yield return text.Append('"').ToString();
+					break;
+				case 1:
+					yield return Edges[random.Next(Edges.Length)];
+					break;
+				case 2:
+					var depth = random.Next(1, 41);
+					var kind = random.Next(2);
+					yield return string.Concat(Enumerable.Repeat(kind == 0 ? "[" : "{\"a\":", depth)) + "1" + string.Concat(
+						Enumerable.Repeat(kind == 0 ? "]" : "}", depth)
+					);
+					break;
+				default:
+					yield return random.Next(3) switch
+					{
+						0 => "[" + string.Join(",", Enumerable.Range(0, random.Next(0, 50)).Select(_ => Edges[random.Next(Edges.Length)])) + "]",
+						1 => "{\"" + Pieces[random.Next(Pieces.Length)] + "\":" + Edges[random.Next(Edges.Length)] + "}",
+						_ => random.Next(2) == 0 ? "true" : "null"
+					};
+					break;
+			}
+		}
+	}
+
+	private static string Shown(string value) => value.Length <= 80 ? value : value[..80] + $"… ({value.Length} characters)";
 
 	/// <summary>
 	/// Runs every check against the module at <paramref name="path"/> and throws <see cref="PlumbTestException"/> listing each that failed.
@@ -205,12 +324,28 @@ public static class ModuleConformance
 				var before = JsonNode.Parse(await read.Content.ReadAsStringAsync().ConfigureAwait(false));
 				foreach (var property in node.Select(p => p.Key))
 				{
-					foreach (var value in Hostile)
+					foreach (var value in Hostile.Concat(Made(options.Seed, options.Generated)))
 					{
 						using var response = await Send(host, HttpMethod.Patch, location, $"{{\"{property}\":{value}}}", patch: true).ConfigureAwait(false);
 						if ((int)response.StatusCode >= 500)
-							return $"{property}: {value} answered {(int)response.StatusCode}";
+							return $"{property}: {Shown(value)} answered {(int)response.StatusCode} (seed {options.Seed})";
 					}
+				}
+				// a patch is a merge patch: what is not one is refused or read as one, never a 5xx, and what is not JSON at all is a 4xx
+				foreach (var (type, mustRefuse) in new[]
+				{
+					("application/json", false),
+					("application/xml", true),
+					("text/plain", true),
+					("application/x-www-form-urlencoded", true)
+				})
+				{
+					using var request = new HttpRequestMessage(HttpMethod.Patch, location) { Content = new StringContent("{}", Encoding.UTF8, type) };
+					request.Headers.Accept.ParseAdd("application/json");
+					using var response = await host.Client.SendAsync(request).ConfigureAwait(false);
+					var status = (int)response.StatusCode;
+					if (status >= 500 || (mustRefuse && status is not (>= 400 and < 500)))
+						return $"a patch sent as {type} answered {status}";
 				}
 				return before is null ? "the item could not be read back" : null;
 			}).ConfigureAwait(false);
@@ -252,19 +387,22 @@ public static class ModuleConformance
 			{
 				await Check($"no value of '{property}' makes a 5xx, and a refusal says so as problem details", async () =>
 				{
-					foreach (var value in Hostile)
+					foreach (var value in Hostile.Concat(Made(options.Seed, options.Generated)))
 					{
-						var changed = (JsonObject)node.DeepClone();
-						changed[property] = JsonNode.Parse(value);
-						using var response = await Send(host, HttpMethod.Post, path, changed.ToJsonString()).ConfigureAwait(false);
+						// as text, because a value that is not valid text (a lone surrogate) cannot be written by a JSON node
+						var changed = "{" + string.Join(
+							",",
+							node.Select(p => $"\"{JsonEncodedText.Encode(p.Key)}\":{(p.Key == property ? value : p.Value?.ToJsonString() ?? "null")}")
+						) + "}";
+						using var response = await Send(host, HttpMethod.Post, path, changed).ConfigureAwait(false);
 						var status = (int)response.StatusCode;
 						if (status >= 500)
-							return $"{value} answered {status}";
+							return $"{Shown(value)} answered {status} (seed {options.Seed})";
 						if (
 							status is >= 400 and < 500 &&
 							response.Content.Headers.ContentType?.MediaType is not ("application/problem+json" or "application/json")
 						)
-							return $"{value} was refused with {status} and no problem details ({response.Content.Headers.ContentType?.MediaType ?? "no content type"})";
+							return $"{Shown(value)} was refused with {status} (seed {options.Seed}) and no problem details ({response.Content.Headers.ContentType?.MediaType ?? "no content type"})";
 					}
 					return null;
 				}).ConfigureAwait(false);

@@ -191,6 +191,22 @@ public class PatchTests
 	}
 
 	[Test]
+	[Arguments("\\ud800")]
+	[Arguments("a\\udfffb")]
+	[Arguments("\\udc00\\ud800")]
+	public async Task A_string_that_is_not_text_is_a_400_and_changes_nothing(string text)
+	{
+		await using var host = await Host.Start();
+
+		// valid JSON, and a lone surrogate that no string can hold: System.Text.Json throws an InvalidOperationException for it, not a JsonException
+		using var response = await Patch(host, $$"""{"name":"{{text}}"}""");
+
+		response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+		response.Content.Headers.ContentType!.MediaType.Should().Be("application/problem+json");
+		host.Parcels.Stored.Name.Should().Be("books");
+	}
+
+	[Test]
 	[Arguments("")]
 	[Arguments("{")]
 	[Arguments("[1]")]

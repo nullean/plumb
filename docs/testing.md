@@ -101,13 +101,19 @@ one. It throws `PlumbTestException` listing each check that failed (`CheckAsync`
 | `Accept` | a type it cannot answer is a `406` |
 | a missing id | a `404` (`o.MissingId` says which id) |
 | bodies that are not JSON | not JSON, broken and empty bodies are each refused with a 4xx |
-| hostile values | each property in turn sent `null`, `""`, blank, `-1`, `0`, a number past `int`, `1e400`, a fraction, a boolean, arrays, an object, a NUL, markup and SQL: never a `5xx` (not an answer, not an exception the server lets through), and a refusal is problem details |
+| hostile values | each property in turn sent `null`, `""`, blank, `-1`, `0`, a number past `int`, `1e400`, a fraction, a boolean, arrays, an object, a NUL, markup and SQL, **and 25 made-up values** (below): never a `5xx` (not an answer, not an exception the server lets through), and a refusal is problem details |
 | stale `If-Match` | with `Versioned`, an update with a stale version is a `412` |
 | `Idempotency-Key` | with `Idempotent`, the same key twice makes one item |
-| `PATCH` | an empty merge patch is accepted (a versioned module's `428` is too), and no value of any property makes a `5xx`; skipped when the module has no patch |
+| `PATCH` | an empty merge patch is accepted (a versioned module's `428` is too), no value of any property makes a `5xx`, and a patch sent as `application/json` is no `5xx` while one sent as XML, plain text or a form is a `4xx`; skipped when the module has no patch |
 | a policy | with `Protected`, the host's client is not signed in and create, list, read, replace, change and delete must each be a `401` or `403` |
 
 A module with no create has what depends on it listed as skipped, not failed. The values are made from your sample as JSON, so nothing looks inside the
-type and it stays trim and AOT clean. `Protected` is for a module that is entirely behind a policy: test one that is
+type and it stays trim and AOT clean.
+
+**Made-up values.** Besides the fixed ones, `ConformanceOptions.Generated` (25 by default, 0 for none) sends each property values made from `ConformanceOptions.Seed`: strings up to 70,000
+characters of quotes, control characters, lone surrogates (`\ud800`), right-to-left marks and combining marks, numbers at the edge of every integer and float type, and arrays and
+objects nested up to 40 deep. The seed is fixed by default, so the suite does not fail on some days only; a failure names it (`… answered 500 (seed 20260101)`), and a new number looks
+further. `ModuleConformance.Made(seed, count)` is the list, for your own tests. Adding these found a real bug in Plumb: a PATCH whose string held a lone surrogate was a `500`
+(System.Text.Json throws an `InvalidOperationException`, not a `JsonException`, when such a string is read); it is a `400` now. `Protected` is for a module that is entirely behind a policy: test one that is
 only partly with your own requests. It does not yet run the module's own rules with adversarial values from `Nullean.Entities.CsCheck`: that needs the module's declarations,
 which the host does not expose to a test, and a patch is not checked for the value it makes, only that it does not fail.
