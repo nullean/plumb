@@ -734,7 +734,11 @@ app.MapMcp("/mcp", o =>
   app with `WithTenants` tells a subscriber of its own tenant's writes only), and a session belongs to the user who started it; an unknown session is a `404`, which makes a client start again. `DELETE`
   ends a session. A notice carries the address and no data, so the client reads again. With several instances a client has to stay on one (as for a change feed); a slow client loses the oldest notices.
 
-Without `Subscriptions()` there are no sessions and no server-sent events (the transport allows a server that only answers), and no prompts. A tool call in an app with tenants is for the tenant of the request that makes it, and for none without one. Not tools yet: uploads, downloads and
+- **Prompts** are ready-made instructions a client shows its user, which the app declares: `o.Prompt("summarize", "Summarize a widget.", [new McpPromptArgument("id", "The widget's id.")], a => $"Summarize widget {a["id"]}.")`
+  (`prompts/list`, `prompts/get`; without arguments, `o.Prompt(name, description, () => text)`). The answer is one user message; a missing required argument or an unknown prompt is `-32602`. A prompt is text the
+  app wrote, not a route: nothing is read for it and no policy is applied, so put in it only what any client may see. The server says it has prompts only when it has some.
+
+Without `Subscriptions()` there are no sessions and no server-sent events (the transport allows a server that only answers). A tool call in an app with tenants is for the tenant of the request that makes it, and for none without one. Not tools yet: uploads, downloads and
 streams. I wrote the small JSON-RPC handler instead of taking `ModelContextProtocol.AspNetCore`: it keeps the library trim and NativeAOT clean without a dependency to check,
 at the cost of what that SDK has beyond tools. It has not been run with a real agent.
 
