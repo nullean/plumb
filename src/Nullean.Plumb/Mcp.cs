@@ -250,8 +250,10 @@ internal sealed partial class McpTool
 			("PUT", 1) when item => ("update", ""),
 			("PATCH", 1) when item => ("patch", ""),
 			("DELETE", 1) when item => ("delete", ""),
-			("POST", 1) when !item && module.Operations.CollectionActions.Contains(segments[0]) => ("action", segments[0]),
-			("POST", 2) when segments[0].StartsWith('{') && module.Operations.ItemActions.Contains(segments[1]) => ("action", segments[1]),
+			("POST", 1) when !item && (module.Operations.CollectionActions.Contains(segments[0]) || module.Operations.InputActions.ContainsKey(segments[0])) =>
+				("action", segments[0]),
+			("POST", 2) when segments[0].StartsWith('{') &&
+				(module.Operations.ItemActions.Contains(segments[1]) || module.Operations.InputActions.ContainsKey(segments[1])) => ("action", segments[1]),
 			_ => null
 		};
 	}
@@ -272,7 +274,9 @@ internal sealed partial class McpTool
 			_ => $"{shape.Subject.Replace('-', ' ')}: an action on {subject}."
 		};
 		var parameters = Parameter().Matches(raw).Select(m => m.Groups[1].Value).ToArray();
-		var body = shape.Verb is "create" or "update" or "patch" ? EntityOf(module.Module) : null;
+		var body = shape.Verb is "create" or "update" or "patch"
+			? EntityOf(module.Module)
+			: shape.Verb == "action" && module.Operations.InputActions.TryGetValue(shape.Subject, out var input) ? input : null;
 		return new McpTool(name, description, method, endpoint, parameters, body, shape.Verb == "list");
 	}
 

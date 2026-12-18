@@ -117,6 +117,25 @@ public sealed class McpTests
 	}
 
 	[Test]
+	public async Task An_action_that_takes_a_record_is_a_tool_with_the_schema_of_that_record()
+	{
+		await using var host = await Start(o => o.Include<DraftsModule>());
+
+		var tools = (await Rpc(host, "tools/list")).Body!["result"]!["tools"]!.AsArray();
+		var retitle = tools.Single(t => t!["name"]!.ToString() == "drafts_retitle")!["inputSchema"]!;
+		var done = await Call(host, "drafts_retitle", """{"id":"1","body":{"title":"Renamed"}}""");
+		var invalid = await Call(host, "drafts_retitle", """{"id":"1","body":{"title":""}}""");
+		var viaRoute = await (await host.SendAsync(HttpMethod.Get, "/drafts/1")).Content.ReadAsStringAsync();
+
+		retitle["properties"]!["body"]!["properties"]!["title"].Should().NotBeNull();
+		retitle["required"]!.AsArray().Select(r => r!.ToString()).Should().Contain(["id", "body"]);
+		done["isError"].Should().BeNull();
+		invalid["isError"]!.GetValue<bool>().Should().BeTrue();
+		invalid["content"]![0]!["text"]!.ToString().Should().Contain("A draft needs a title.");
+		viaRoute.Should().Contain("Renamed");
+	}
+
+	[Test]
 	public async Task An_action_without_input_is_a_tool()
 	{
 		await using var host = await Start();
