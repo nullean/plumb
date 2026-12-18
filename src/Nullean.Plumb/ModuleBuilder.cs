@@ -37,6 +37,9 @@ public sealed partial class ModuleBuilder<T, TId, TService> where T : class wher
 
 	public EventsOperation<T, TService> Events { get; } = new();
 
+	/// <summary>Many rows in one request, as CSV or newline-delimited JSON: <c>POST /{route}/import</c>. See <see cref="ImportOperation{T, TService}"/>. Needs Create.</summary>
+	public ImportOperation<T, TService> Import { get; } = new();
+
 	/// <summary>
 	/// What <c>app.MapSitemap()</c> lists of this module: its list page, and the page of each item <c>Use</c> yields. Only a module whose route has no
 	/// parameters of its own can be in the sitemap.
