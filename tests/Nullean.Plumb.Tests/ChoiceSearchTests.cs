@@ -52,7 +52,7 @@ public sealed class ChoiceSearchTests
 			.And
 			.Contain("hx-trigger=\"input changed delay:250ms, search\"");
 		// the box posts nothing: it belongs to a form that is not there
-		html.Should().MatchRegex("<input[^>]*type=\"search\"[^>]*form=\"[^\"]*-search\"");
+		html.Should().MatchRegex("<input[^>]*type=\"search\"[^>]*form=\"[^\"]*-search\"[^>]*enterkeyhint=\"search\"");
 		html.Should().Contain("&quot;keep&quot;:&quot;2&quot;");
 	}
 

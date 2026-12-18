@@ -82,7 +82,7 @@ internal sealed record Listing(string Path, IReadOnlyList<QueryParameter> Query,
 			) + "</select>"
 			: type == typeof(bool)
 				? $"<input type=\"checkbox\" id=\"{id}\" name=\"{name}\" value=\"true\"{(value.Contains("true", StringComparison.Ordinal) ? " checked" : "")}>"
-				: $"<input type=\"{Type(type)}\" id=\"{id}\" name=\"{name}\" value=\"{Markup.Encode(value)}\">";
+				: $"<input type=\"{Type(type)}\" id=\"{id}\" name=\"{name}\" value=\"{Markup.Encode(value)}\"{(type == typeof(string) ? " enterkeyhint=\"search\"" : "")}>";
 		return new HtmlString($"<label for=\"{id}\">{Markup.Encode(Markup.Humanize(parameter.Name))}</label>{control}");
 	}
 

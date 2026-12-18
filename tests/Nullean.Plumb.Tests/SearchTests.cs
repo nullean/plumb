@@ -25,7 +25,7 @@ public class SearchTests
 
 		page.Should().Contain("<form class=\"search\" method=\"get\" action=\"/books\" role=\"search\" hx-get=\"/books\" hx-target=\"#plumb-results\"");
 		page.Should().Contain("hx-push-url=\"true\"").And.Contain("<div id=\"plumb-results\">");
-		page.Should().Contain("<input type=\"search\" id=\"search-q\" name=\"Q\" value=\"&lt;dune&gt;\">");
+		page.Should().Contain("<input type=\"search\" id=\"search-q\" name=\"Q\" value=\"&lt;dune&gt;\" enterkeyhint=\"search\">");
 		page.Should().Contain("<input type=\"number\" id=\"search-size\" name=\"Size\"").And.Contain("<select id=\"search-shelf\" name=\"Shelf\">");
 		page.Should().Contain("<option value=\"Green\" selected>");
 		page.Should().NotContain("name=\"Cursor\"").And.NotContain("name=\"Tag\"");

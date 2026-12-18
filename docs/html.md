@@ -215,7 +215,7 @@ their content (`field-sizing`), headings balance their lines (`text-wrap`), and 
 
 Inputs tell the browser what they are: `autocomplete` is `email` or `url` for those kinds, and for a property named
 `FirstName`, `LastName`, `Phone`, `Username`, `PostalCode`, `City`, `Country`, `Organization` and a few others the token
-that goes with it (otherwise `off`); a number gets `inputmode="numeric"` when it is whole and `"decimal"` when it is not.
+that goes with it (otherwise `off`); a number gets `inputmode="numeric"` when it is whole and `"decimal"` when it is not. A search box (a list's text filter and a picker's search) is `type="search"` with `enterkeyhint="search"`, so a phone's keyboard says "search".
 
 To have none:
 
