@@ -173,5 +173,10 @@ never is; give `UseTenantPath` a function when the app has pages of its own, suc
 the tenant is the same `request.Tenant`, idempotency key scope and cache key as for a host or a header. Call it after `UsePathBase` if there is one, and before `UseRouting()`.
 A path is the client's to choose, so as with a header, check in the service that the signed-in user may use the tenant it names (a `Claim("tenant")` policy or a `Claim` resolver).
 
-Not done: a typed route or client that carries the tenant for you, and change feeds keyed by tenant. Until then, put the tenant in the base address of the
+### Change feeds by tenant
+
+A `Change<T>` carries `Tenant`, the tenant of the request that made it (null in an app without tenants). `f.Events.Changes()` streams a request's own tenant's changes and nobody else's, with nothing to
+write; a consumer that lives as long as the host takes one tenant with `feed.Watch("acme", token)`, or all of them with `feed.Watch(token)` and reads `change.Tenant`.
+
+Not done: a typed route or client that carries the tenant for you. Until then, put the tenant in the base address of the
 client (a host per tenant is the simplest), and have a feed's service filter by `request.Tenant`.

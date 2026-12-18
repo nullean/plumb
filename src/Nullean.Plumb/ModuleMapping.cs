@@ -645,9 +645,15 @@ internal sealed partial class ModuleMapper<T, TId, TService>(
 	{
 		// first, so the next read is not answered from what this write changed
 		await ServerCache.Evict(context, typeof(T).FullName ?? typeof(T).Name, id).ConfigureAwait(false);
-		context.RequestServices.GetService<ChangeFeeds>()?.Publish(
-			new Change<T>(kind, id, item, action, context.User, (context.RequestServices.GetService<TimeProvider>() ?? TimeProvider.System).GetUtcNow())
-		);
+		context.RequestServices.GetService<ChangeFeeds>()?.Publish(new Change<T>(
+			kind,
+			id,
+			item,
+			action,
+			context.User,
+			(context.RequestServices.GetService<TimeProvider>() ?? TimeProvider.System).GetUtcNow()
+		)
+		{ Tenant = Tenancy.Of(context) });
 	}
 
 	private static async Task Complete(

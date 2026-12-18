@@ -19,7 +19,27 @@ public enum ChangeKind
 /// A write Plumb performed for a module, published once it succeeded. <see cref="Item"/> is what the call returned (the stored item for
 /// a create, update or patch), and <c>null</c> for a delete or an action that returns nothing.
 /// </summary>
-public sealed record Change<T>(ChangeKind Kind, string? Id, T? Item, string? Action, ClaimsPrincipal User, DateTimeOffset At) where T : class;
+public sealed record Change<T>(ChangeKind Kind, string? Id, T? Item, string? Action, ClaimsPrincipal User, DateTimeOffset At) where T : class
+{
+	/// <summary>Whose change it was, when the app has tenants (<c>WithTenants</c>): the tenant of the request that made it. Null for an app without them.</summary>
+	public string? Tenant { get; init; }
+}
+
+public static class ChangeFeedExtensions
+{
+	/// <summary>The changes of one tenant only, from now on: what a consumer that serves a tenant (a search index per customer, a webhook) wants of a feed that carries all of them.</summary>
+	public static IAsyncEnumerable<Change<T>> Watch<T>(this IChangeFeed<T> feed, string tenant, CancellationToken cancellation = default) where T : class =>
+		Only(feed.Watch(cancellation), tenant); // watching begins here, as for the feed itself, and not when the first change is read
+
+	private static async IAsyncEnumerable<Change<T>> Only<T>(IAsyncEnumerable<Change<T>> changes, string tenant) where T : class
+	{
+		await foreach (var change in changes.ConfigureAwait(false))
+		{
+			if (string.Equals(change.Tenant, tenant, StringComparison.Ordinal))
+				yield return change;
+		}
+	}
+}
 
 /// <summary>
 /// Every change Plumb makes for the module of <typeparamref name="T"/>, in this process: <c>await foreach (var change in feed.Watch(token))</c>
