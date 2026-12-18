@@ -46,7 +46,7 @@ internal static class DefaultPages
 				);
 			for (var i = 0; i < columns.Length; i++)
 			{
-				var text = Markup.Encode(columns[i].Value(item));
+				var text = Markup.Encode(FieldRendering.Display(columns[i], item));
 				// the first column is the way in to the item
 				var cell = i == 0 && link(item) is { } href ? $"<a href=\"{Markup.Encode(href)}\">{(text.Length == 0 ? "(untitled)" : text)}</a>" : text;
 				_ = page.AppendHtml($"<td>{cell}</td>");

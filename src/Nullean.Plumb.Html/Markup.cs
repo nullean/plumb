@@ -137,7 +137,8 @@ internal static class Markup
 		Attributes? own = null,
 		FormEnhancement? htmx = null,
 		string? help = null,
-		string? prompt = null
+		string? prompt = null,
+		IReadOnlyList<Choice>? picks = null
 	)
 	{
 		var id = Id(name);
@@ -177,6 +178,11 @@ internal static class Markup
 		var control = kind switch
 		{
 			InputKind.TextArea => $"<textarea{Attributes.Write(own, [.. enforced, ("rows", "5")])}>{Encode(value)}</textarea>",
+			// a key the person picks by name: the blank is there so that nothing is chosen for them
+			InputKind.Select when picks is not null =>
+				$"<select{Attributes.Write(own, enforced)}><option value=\"\"{(string.IsNullOrEmpty(value) ? " selected" : "")}></option>" + string.Concat(
+					picks.Select(c => $"<option value=\"{Encode(c.Value)}\"{(c.Value == value ? " selected" : "")}>{Encode(c.Label)}</option>")
+				) + "</select>",
 			InputKind.Select =>
 				$"<select{Attributes.Write(own, enforced)}>" + string.Concat(
 					(options ?? []).Select(o => $"<option value=\"{Encode(o)}\"{(o == value ? " selected" : "")}>{Encode(o)}</option>")

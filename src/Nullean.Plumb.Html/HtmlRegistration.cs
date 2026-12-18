@@ -77,6 +77,25 @@ public static class HtmlRegistration
 	}
 
 	/// <summary>
+	/// What a property of <typeparamref name="T"/> may be, read from wherever the app keeps it: the form shows a <c>&lt;select&gt;</c> of the labels
+	/// instead of a box for a key to type, and the show and list pages the label instead of the key. It works without script. It is how a foreign key
+	/// is picked: <c>WithChoices&lt;Order&gt;(nameof(Order.CustomerId), async (services, ct) =&gt; (await services.GetRequiredService&lt;CustomerStore&gt;().All(ct)).Select(c =&gt; new Choice($"{c.Id}", c.Name)).ToList())</c>.
+	/// The select only offers what is there: the module still checks, in its own rules, that what arrives is one of them.
+	/// </summary>
+	/// <param name="builder">The builder of <c>AddModules()</c>.</param>
+	/// <param name="property">The property, by <c>nameof</c>.</param>
+	/// <param name="load">Runs for each page that shows the property, with the app's services; keep it cheap, or cache what it reads.</param>
+	public static PlumbBuilder WithChoices<T>(
+		this PlumbBuilder builder,
+		string property,
+		Func<IServiceProvider, CancellationToken, ValueTask<IReadOnlyList<Choice>>> load
+	) where T : class
+	{
+		_ = builder.Services.AddSingleton(new ChoiceSource(typeof(T), property, load));
+		return builder;
+	}
+
+	/// <summary>
 	/// Makes the app installable: a web app manifest (<c>/manifest.webmanifest</c>) from <paramref name="configure"/>, a service worker (<c>/sw.js</c>)
 	/// that shows an offline page when a page cannot be reached, and the <c>&lt;link rel="manifest"&gt;</c>, theme colour and registering script in the
 	/// head of every page. Nothing but the offline page is cached, so a page is never served stale. Give it icons (192x192 and 512x512) for browsers to

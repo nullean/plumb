@@ -64,12 +64,13 @@ internal static class FieldRendering
 	{
 		var name = namePrefix + field.Name;
 		var path = pathPrefix + field.Name;
+		var picks = Pickers.Of(typeof(T), field.Name);
 		return field.Nested is { } nested
 			? nested.Render(owner, name, path, Texts.T(label ?? field.Label), context)
 			: Markup.Field(
 				name,
 				Texts.T(label ?? field.Label),
-				kind ?? field.Kind,
+				picks is null ? kind ?? field.Kind : InputKind.Select,
 				field.Required,
 				field.Value(owner),
 				field.Options,
@@ -80,7 +81,8 @@ internal static class FieldRendering
 				attributes,
 				context.Htmx,
 				field.Help,
-				field.Prompt
+				field.Prompt,
+				picks
 			);
 	}
 
@@ -107,7 +109,8 @@ internal static class FieldRendering
 		return nested.Descend(owner, namePrefix + first, pathPrefix + first, member[(dot + 1)..], label, kind, context, attributes);
 	}
 
-	public static string? Display<T>(FieldInfo<T> field, T owner) => field.Nested is { } nested ? nested.Display(owner) : field.Value(owner);
+	public static string? Display<T>(FieldInfo<T> field, T owner) =>
+		field.Nested is { } nested ? nested.Display(owner) : Pickers.Label(typeof(T), field.Name, field.Value(owner));
 }
 
 /// <summary>A record inside the value: its own fields, in a group.</summary>
