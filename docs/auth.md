@@ -232,6 +232,8 @@ rather than redirected.
 
 Passkeys and two-factor sign-in are not part of this package. ASP.NET Core Identity covers them.
 
+> The sign-in cookie, antiforgery tokens and account links are protected with keys that are lost on a restart unless you say where to keep them: see [Data Protection keys](security.md#data-protection-keys).
+
 ## Sending mail
 
 Confirmations, resets and invitations need mail. `AddMail` gives the app an outbox that returns at once and a background service that sends:

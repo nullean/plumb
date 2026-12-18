@@ -137,6 +137,34 @@ rule that stops a delete in the app's screens is not a reason to keep a person's
 logs are yours to deal with; whether a row may be kept for a legal duty (an invoice) is for you to decide, not for a library. This is a
 mechanism, not legal advice.
 
+## Data Protection keys
+
+Several things Plumb does are signed or encrypted with ASP.NET Core Data Protection: the **antiforgery token** in every form, the **flash notices** that survive a redirect, the **sign-in cookie** (`AddCookie`), and the one-use links of
+**local accounts** (email confirmation and password reset). All of them are only as lasting as the key ring. If the keys are lost, or two instances do not share them, a form someone has open is refused (`400`), a notice is not
+shown, a signed-in user is signed out and a link in an email stops working.
+
+Where the keys go by default is ASP.NET Core's choice (see its [key management](https://learn.microsoft.com/aspnet/core/security/data-protection/configuration/default-settings) page): Azure App Service keeps them in
+`%HOME%\ASP.NET\DataProtection-Keys`, an app with a user profile in `%LOCALAPPDATA%\ASP.NET\DataProtection-Keys` (`~/.aspnet/DataProtection-Keys` elsewhere), IIS in the registry, and **otherwise they are kept in memory and lost when the
+process stops**. A container that runs as a non-root user with no home folder is that last case, and so is a second copy of the app behind a load balancer: each makes its own keys. A restart or a deploy then signs everyone out.
+The startup log says so: look for `Using an in-memory repository`. I have not run the template's image to see which case it falls into; check its log.
+
+Say where the keys go, once, before `AddModules()`:
+
+```csharp
+// a folder that outlives the container: a mounted volume
+builder.Services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo("/data/keys")).SetApplicationName("acme-notes");
+
+// several instances: one store they all read
+builder.Services.AddDataProtection().PersistKeysToDbContext<AppDb>();                 // Microsoft.AspNetCore.DataProtection.EntityFrameworkCore
+builder.Services.AddDataProtection().PersistKeysToStackExchangeRedis(redis, "dpkeys"); // Microsoft.AspNetCore.DataProtection.StackExchangeRedis
+builder.Services.AddDataProtection().PersistKeysToAzureBlobStorage(blobUri);          // Azure.Extensions.AspNetCore.DataProtection.Blobs
+```
+
+`SetApplicationName` has to be the same on every instance that should read each other's data. Pointing the keys at a store switches off ASP.NET Core's encryption of them at rest, so protect the folder or the table
+(`ProtectKeysWithCertificate`, or the store's own encryption). Keep old keys: deleting one makes what it protected unreadable. Keys last 90 days and are renewed on their own.
+
+In a Docker run of the template, mount a volume and persist to it: `docker run -v acme-keys:/data/keys ...`, with the folder writable by the image's user.
+
 ## Tenants
 
 An app for several customers says whose each request is, once:
