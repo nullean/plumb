@@ -190,6 +190,18 @@ public sealed class McpTests
 		(await Rpc(host, "resources/read", $$"""{"uri":"{{uri}}"}""", headers)).Body;
 
 	[Test]
+	public async Task An_id_with_a_NUL_in_it_is_a_refusal_for_a_tool_and_a_resource()
+	{
+		await using var host = await Start();
+
+		var tool = await Call(host, "widgets_get", """{"id":"\u0000"}""");
+		var resource = await Read(host, "plumb://widgets/%00");
+
+		tool["isError"]!.GetValue<bool>().Should().BeTrue();
+		resource!["error"]!["code"]!.GetValue<int>().Should().Be(-32002);
+	}
+
+	[Test]
 	public async Task The_server_says_it_has_resources()
 	{
 		await using var host = await Start();

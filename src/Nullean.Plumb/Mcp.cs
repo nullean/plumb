@@ -378,7 +378,15 @@ internal sealed partial class McpTool
 		request.Scheme = caller.Request.Scheme;
 		request.Host = caller.Request.Host;
 		request.PathBase = caller.Request.PathBase;
-		request.Path = path;
+		try
+		{
+			request.Path = path;
+		}
+		catch (InvalidOperationException)
+		{
+			// a NUL in an id ("%00") is no path: the request would be refused, so the call is
+			return McpExtensions.Failure("An id is not valid.");
+		}
 		request.Headers.Accept = "application/json";
 		if (_list && arguments["query"] is JsonObject query)
 			request.QueryString = QueryString.Create(
