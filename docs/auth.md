@@ -285,11 +285,15 @@ What it decides for you:
 - **Nothing says which addresses have accounts.** Registering, asking for a reset, and a wrong password give the same answer and the same cost whether the account exists,
   is locked or is unconfirmed (an unknown address is hashed against a decoy). Nothing is mailed to an address that is taken.
 - **Lockout**: 5 wrong passwords in a row lock the account for 15 minutes (`MaxFailedAttempts`, `LockoutFor`); a right one clears the count.
+- **Requests are limited by address**: 20 posts to these routes from one address in a minute, then a `429` with `Retry-After` (`MaxRequestsPerAddress`, `RateWindow`; 0 turns
+  it off). That is what stops one password being tried on many accounts, which a lockout of each account does not see. The address is the connection's, so behind a proxy
+  call `UseForwardedHeaders` or every visitor shares the proxy's. A mailbox is sent at most 3 reset links an hour (`MaxResetMailsPerHour`), and the page says the same either way.
+  Counts are kept in memory by each instance: with several, the limits are each one's. `/password` is limited once the visitor is signed in, since anonymous requests do not reach it.
 - **A new password ends the old sessions.** The session cookie carries the stamp and every request checks it against the store, so someone who had the old password is
   signed out when it is reset or changed (one store lookup a request; cache it in your `IAccountStore` if that matters).
 - **`BaseUrl` is required** and is what links start with: a request's `Host` is whatever the sender wrote, so building links from it lets anyone have a reset link
   for your user pointed at their own site. The app does not start without it, without `AddMail`, or without a store.
 
-What it does not do, and the app must: limit requests by address (one password tried on many accounts is not one account's lockout), keep the data-protection
+What it does not do, and the app must: limit requests across instances, keep the data-protection
 keys where every instance can read them (the links are protected with them), second factors (TOTP, passkeys), and roles: add them with `auth.Claims(...)` from your own
 data. A custom `IAccountStore` must make `CreateAsync` atomic, so two sign-ups with one address cannot both win.
