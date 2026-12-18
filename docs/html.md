@@ -710,3 +710,33 @@ works. Each row offers what its own item allows: an action whose `When` refuses 
 so the page never offers what the endpoint would refuse. That asks the question once for each row of the page, which is why only the default
 list page does it; a list page of your own reads `model.Rows` (what is allowed for each item, in the order of `model.Items`) or `model.Allowed`. A delete in the menu is a link to the confirm page, so it is never one click from a list. A list with
 nothing to do to its rows has no menu column.
+
+## An installable app
+
+```csharp
+plumb.WithInstallable(o =>
+{
+    o.Name = "Jot notes";
+    o.ShortName = "Jot";
+    o.ThemeColor = "#0b5fff";
+    o.Icons.Add(new AppIcon("/icons/192.png", "192x192"));
+    o.Icons.Add(new AppIcon("/icons/512.png", "512x512") { Maskable = true });
+});
+```
+
+This serves `/manifest.webmanifest` (name, start URL and scope under the app's path base, colours, display mode, icons), a service worker at
+`/sw.js` and the file that registers it, and puts `<link rel="manifest">`, the theme colour and the registering script into the head of every
+page. A browser then offers to install the app, and it opens in its own window.
+
+The worker does one thing: it keeps a small **offline page** (`/_plumb/offline`, the app's name and `OfflineMessage`, translated by `WithTexts`)
+and shows it when a page cannot be reached. It caches nothing else, on purpose: a page or an API answer is never served stale, and there is no
+cache to invalidate. Offline use of the app's own data is a different feature that this does not claim to be. The worker file is `no-cache`, so a
+new one is picked up on the next visit, and the offline cache is named after the message so a change drops the old one.
+
+Browsers want icons of 192x192 and 512x512 before they offer the install; Plumb cannot make PNGs, so without icons you get the colours and
+the offline page but no prompt. A service worker needs HTTPS, except on `localhost`. A mistake in the options (no name, a colour that is not
+`#rrggbb`, an icon on another scheme or host, a display mode the manifest does not know) stops the app when it starts, since a browser would
+silently ignore the manifest.
+
+Not part of this: passkeys (#153 asks for them next to local accounts, and a WebAuthn verifier is not something to write without a vetted
+library) and Web Push.
