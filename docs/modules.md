@@ -697,6 +697,27 @@ a record together with a file, and the generated client, are not part of this.
 
 Nothing here copies the body into memory on the way through. Deserialized strings are still allocated.
 
+## A store with nothing to write
+
+For the first day of an app, and for tests, plain CRUD needs no service at all:
+
+```csharp
+builder.Services.AddSingleton(new MemoryStore<Note, int>(n => n.Id, (n, id) => n with { Id = id }).Seed(new Note { Id = 1, Title = "First" }));
+
+public sealed class NotesModule : Module<Note, int, MemoryStore<Note, int>>
+{
+	protected override void Configure(ModuleBuilder<Note, int, MemoryStore<Note, int>> f) => f.UseMemoryStore();
+}
+```
+
+`UseMemoryStore()` declares list, show, create, update and delete over the store; what is declared after it adds to those or replaces them (`f.Update.When(...)`,
+an action, a policy). The store keeps insertion order, gives a new item an id of its own (it counts for `int` and `long`, makes a version 7 `Guid` and a
+`string` of a Guid without dashes; any other id type takes a `newId`), ignores an id sent in the body, and is safe to share between requests. Register it
+as a singleton: nothing is kept past the process.
+
+It is the in-memory half of what #137 asks for. A store over SQLite or Postgres that writes its own table is not part of Plumb: it needs a data layer, a
+migration story and a NativeAOT check of the driver on every platform, and is a decision for the project. When the data moves, give the module a service of its own.
+
 ## Services
 
 `AddModules()` registers each module's service and, where there is exactly one implementation, what it takes, as scoped.
