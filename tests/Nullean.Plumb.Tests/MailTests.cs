@@ -47,7 +47,7 @@ internal sealed class FakeSmtp : IAsyncDisposable
 				}
 			}
 		}
-		catch (Exception e) when (e is ObjectDisposedException or SocketException or OperationCanceledException) { }
+		catch (Exception e) when (e is ObjectDisposedException or SocketException or OperationCanceledException or InvalidOperationException) { }
 	}
 
 	private async Task Talk(TcpClient client)
@@ -105,6 +105,19 @@ public sealed class MailTests
 			},
 			app => app.MapModules()
 		);
+
+	[Test]
+	public async Task The_fake_smtp_server_can_be_stopped_at_any_moment_without_its_loop_failing()
+	{
+		// the accept loop may be between two connections when the listener stops: a flake of the other tests when it was not allowed for
+		for (var i = 0; i < 300; i++)
+		{
+			var smtp = new FakeSmtp();
+			if (i % 3 == 0)
+				await Task.Yield();
+			await smtp.DisposeAsync();
+		}
+	}
 
 	[Test]
 	public async Task Mail_is_sent_after_the_request_that_asked_for_it_has_returned()
