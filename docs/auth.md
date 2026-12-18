@@ -248,8 +248,13 @@ mail.Send(new Mail("ada@example.com", "Confirm your address", "Follow this link:
 ```
 
 - **A request never waits for a mail server.** `Send` queues; a failed send is tried again after each of `o.RetryDelays` (5 s, 30 s, 5 min), then given up on:
-  logged with its subject (never the address, which is a person's) and kept in `IMailOutbox.Failed` for a page or a metric. What is queued when the app stops is lost:
-  call `await outbox.DeliverAsync()` at shutdown if that matters, or use your own `IMailSender` over a durable queue.
+  logged with its subject (never the address, which is a person's) and kept in `IMailOutbox.Failed` for a page or a metric. What is queued when the app stops is lost unless
+  the outbox keeps a spool (next point), or you use your own `IMailSender` over a durable queue.
+- **`o.Spool("/var/lib/app/mail")` keeps each mail as a file from the moment it is asked for until it has gone**, so a restart, a crash or a deploy loses nothing: what is
+  left is sent when the app starts. A file is written whole and renamed, so a crash leaves a complete one or none. A mail given up on moves to `failed/` there (and one
+  that cannot be read, to `failed/` with `.unreadable`) instead of being tried at every start. It is *at least once*: a mail that went just before a crash is sent again.
+  If the file cannot be written, `Send` throws, so the request fails rather than losing the mail quietly. The directory holds personal data (addresses and links): give it
+  the permissions of any other secret, and one directory to one instance; several instances need a queue of their own, behind an `IMailSender`.
 - **It needs a transport, or the app does not start**: `o.Smtp(...)` (with `o.From`), `o.Memory()` for development and tests, or your own `IMailSender` (an API
   such as a provider's HTTP endpoint) registered in the services. Mail is never silently dropped.
 - **`Mail` refuses what makes a header say more than it should**: an address that is not one plain address (no display name, no line break) and a subject
@@ -257,7 +262,7 @@ mail.Send(new Mail("ada@example.com", "Confirm your address", "Follow this link:
 - **Tests**: `AddMail(o => { o.Memory(); o.Run = false; })`, then `host.DeliverMailAsync()` and `host.Mail.Sent` in `Nullean.Plumb.Testing`. The SMTP path is tested against an in-process
   server, so what goes over the wire is read, not assumed.
 
-Not done: mail bodies as Razor slices (write the HTML with what the app already renders pages with, and pass it as `html`), and a durable outbox that survives a restart.
+Not done: mail bodies as Razor slices (write the HTML with what the app already renders pages with, and pass it as `html`), and a spool shared by several instances.
 
 ## Accounts of your own
 
