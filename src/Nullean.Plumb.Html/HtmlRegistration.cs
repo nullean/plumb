@@ -65,6 +65,18 @@ public static class HtmlRegistration
 	}
 
 	/// <summary>
+	/// Translates the words of the default pages: <c>New</c>, <c>Edit</c>, <c>Delete {0}?</c> (with the item's name where the blank is), <c>Cancel</c>,
+	/// the labels of fields and the names of actions, as the English text of each. <paramref name="translate"/> gets the request and that
+	/// text and returns the text in the language of the request, or null to leave it. Messages of the app's own (a rule's <c>ErrorMessage</c>) are not
+	/// passed through it: they are yours to localise where they are written. Pair it with <see cref="WithLanguage(PlumbBuilder, Func{HttpContext, string?})"/>.
+	/// </summary>
+	public static PlumbBuilder WithTexts(this PlumbBuilder builder, Func<HttpContext, string, string?> translate)
+	{
+		_ = builder.Services.AddSingleton(new HtmlTexts(translate));
+		return builder;
+	}
+
+	/// <summary>
 	/// Has a browser that supports speculation rules (Chrome, Edge) fetch the page a link leads to when the pointer rests on it, so the click
 	/// is nearly instant. It is a <c>Speculation-Rules</c> header on every page and a small file Plumb serves, not an inline script, so a policy
 	/// of <c>script-src 'self'</c> allows it. Links with <c>rel="nofollow"</c>, <c>data-no-prefetch</c> or <c>download</c> are left alone. Only

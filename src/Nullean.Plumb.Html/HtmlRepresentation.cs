@@ -49,6 +49,7 @@ internal sealed class HtmlRepresentation(HtmlViews views, IEnumerable<IHeadConte
 	public async Task WriteAsync<T>(HttpContext context, Reply<T> reply) where T : class
 	{
 		using (zone?.Enter(context))
+		using (Texts.Enter(context))
 			await WriteWithin(context, reply).ConfigureAwait(false);
 	}
 

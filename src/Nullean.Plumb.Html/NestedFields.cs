@@ -65,10 +65,10 @@ internal static class FieldRendering
 		var name = namePrefix + field.Name;
 		var path = pathPrefix + field.Name;
 		return field.Nested is { } nested
-			? nested.Render(owner, name, path, label ?? field.Label, context)
+			? nested.Render(owner, name, path, Texts.T(label ?? field.Label), context)
 			: Markup.Field(
 				name,
-				label ?? field.Label,
+				Texts.T(label ?? field.Label),
 				kind ?? field.Kind,
 				field.Required,
 				field.Value(owner),

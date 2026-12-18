@@ -238,8 +238,23 @@ plumb.WithLanguage(c => c.Request.Cookies["lang"]);         // for each request;
 ```
 
 It sets `<html lang>` in the default layout (a layout of your own writes `<html lang="@this.Language()">`), which a screen reader
-pronounces by and a browser offers to translate by. Translated labels and culture-aware parsing are not offered: a number a person
-types into a text field in a locale that is not invariant is an error they are told about, not a guess.
+pronounces by and a browser offers to translate by. Culture-aware parsing is not offered: a number a person types into a text field in
+a locale that is not invariant is an error they are told about, not a guess.
+
+### Translating the words of the default pages
+
+```csharp
+plumb.WithLanguage(c => c.Request.Cookies["lang"])
+     .WithTexts((context, english) => Dutch.For(context).Get(english));   // null leaves the English
+```
+
+`WithTexts` is asked for each fixed word of the default pages by its English text: `New`, `Edit`, `Delete`, `Cancel`, `Save`, `All`,
+`Back`, `Nothing here yet.`, `This cannot be undone.`, the headings of the forms, a list's title, the labels of fields and the
+names of actions (`Close`, `Mark done`). Two have a blank, `{0}`, that Plumb fills in with the name: `Delete {0}?`, `New {0}` and `Edit {0}`. You
+bring the lookup (a resource file, a dictionary, `IStringLocalizer`), so nothing in Plumb reads resources by reflection. Null or an empty answer
+leaves the English; an answer is encoded like any text. The messages of your own rules and problems are yours to write where you write them, and the
+markdown, CSV and JSON representations keep the field names. A page of your own (`ListPage`, `ShowPage`, a composer) writes its own
+words.
 
 ## Markdown for agents and terminals
 
