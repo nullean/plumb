@@ -45,6 +45,12 @@ When the app has `app.MapSitemap()` (see [modules](modules.md)), the section's l
 from the request's host and path base. A page with a `date` in its front matter gets that as its `lastmod`; a page without one has none. Pages of your own that are not a module's
 or a content folder's can join with `app.AddToSitemap([("/about", null)])`.
 
+## The feed
+
+Pages that have a `date` are an Atom feed (RFC 4287) at `{section}/feed.atom`, newest first, at most the latest 50: each entry is titled by the page, dated by its `date`, summarised
+by its `description`, and linked by an absolute address from the request's host and path base. A folder with no dated page has no feed (a `404`). Subscribe to it as is;
+for a feed of your own pages, `AtomFeed.Render(title, selfUrl, entries)` writes one from `AtomEntry` records, with text escaped and what XML cannot hold dropped.
+
 ## What it does not do
 
-No code highlighting, no feed entries and no search: `Pages` has what is needed to write them. Pages are not translated by `WithTexts`; write them in the language they are for.
+No code highlighting and no search: `Pages` has what is needed to write them. Pages are not translated by `WithTexts`; write them in the language they are for.

@@ -23,6 +23,39 @@ public sealed partial class ListOperation<T, TService>
 	}
 }
 
+/// <summary>One entry of an Atom feed. <paramref name="Url"/> is absolute and is the entry's id too.</summary>
+public sealed record AtomEntry(string Title, string Url, DateTimeOffset Updated, string? Summary = null);
+
+/// <summary>Writes an Atom feed (RFC 4287) for pages that are not a module's list, such as <c>MapContent</c>'s.</summary>
+public static class AtomFeed
+{
+	/// <summary>The feed at the absolute address <paramref name="self"/>, with the newest entry's date as its <c>updated</c>. Text is escaped and what XML cannot hold is dropped.</summary>
+	public static string Render(string title, string self, IReadOnlyList<AtomEntry> entries)
+	{
+		var updated = entries.Count == 0 ? DateTimeOffset.UnixEpoch : entries.Max(e => e.Updated);
+		var text = new StringBuilder("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<feed xmlns=\"http://www.w3.org/2005/Atom\">\n");
+		_ = text.Append("<title>").Append(AtomRepresentation.Encode(title)).Append("</title>\n");
+		_ = text.Append("<id>").Append(AtomRepresentation.Encode(self)).Append("</id>\n");
+		_ = text.Append("<link rel=\"self\" type=\"application/atom+xml\" href=\"").Append(AtomRepresentation.Encode(self)).Append("\"/>\n");
+		_ = text.Append("<updated>").Append(AtomRepresentation.Time(updated)).Append("</updated>\n");
+		foreach (var entry in entries)
+		{
+			_ = text.Append("<entry>\n<title>").Append(AtomRepresentation.Encode(entry.Title)).Append("</title>\n");
+			_ = text
+				.Append("<id>")
+				.Append(AtomRepresentation.Encode(entry.Url))
+				.Append("</id>\n<link href=\"")
+				.Append(AtomRepresentation.Encode(entry.Url))
+				.Append("\"/>\n");
+			_ = text.Append("<updated>").Append(AtomRepresentation.Time(entry.Updated)).Append("</updated>\n");
+			if (entry.Summary is { Length: > 0 } summary)
+				_ = text.Append("<summary>").Append(AtomRepresentation.Encode(summary)).Append("</summary>\n");
+			_ = text.Append("</entry>\n");
+		}
+		return text.Append("</feed>\n").ToString();
+	}
+}
+
 // `application/atom+xml`, for a list that said how with `Feed`. Anything else asked for as Atom is answered as JSON would answer it.
 internal sealed class AtomRepresentation(IServiceProvider services) : IRepresentation
 {
@@ -61,26 +94,23 @@ internal sealed class AtomRepresentation(IServiceProvider services) : IRepresent
 	{
 		var origin = $"{context.Request.Scheme}://{context.Request.Host}";
 		var self = origin + module.Path(context);
-		var updated = items.Count == 0 ? DateTimeOffset.UnixEpoch : items.Max(feed.Updated);
-		var text = new StringBuilder("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<feed xmlns=\"http://www.w3.org/2005/Atom\">\n");
-		_ = text.Append("<title>").Append(Encode(feed.Title)).Append("</title>\n");
-		_ = text.Append("<id>").Append(Encode(self)).Append("</id>\n");
-		_ = text.Append("<link rel=\"self\" type=\"application/atom+xml\" href=\"").Append(Encode(self)).Append("\"/>\n");
-		_ = text.Append("<updated>").Append(Time(updated)).Append("</updated>\n");
-		foreach (var item in items)
-		{
-			var link = module.ItemPath(context, item) is { } path ? origin + path : self;
-			_ = text.Append("<entry>\n<title>").Append(Encode(feed.EntryTitle(item))).Append("</title>\n");
-			_ = text.Append("<id>").Append(Encode(link)).Append("</id>\n<link href=\"").Append(Encode(link)).Append("\"/>\n");
-			_ = text.Append("<updated>").Append(Time(feed.Updated(item))).Append("</updated>\n");
-			if (feed.Summary?.Invoke(item) is { Length: > 0 } summary)
-				_ = text.Append("<summary>").Append(Encode(summary)).Append("</summary>\n");
-			_ = text.Append("</entry>\n");
-		}
-		return text.Append("</feed>\n").ToString();
+		return AtomFeed.Render(
+			feed.Title,
+			self,
+			[
+				.. items.Select(
+					item => new AtomEntry(
+						feed.EntryTitle(item),
+						module.ItemPath(context, item) is { } path ? origin + path : self,
+						feed.Updated(item),
+						feed.Summary?.Invoke(item)
+					)
+				)
+			]
+		);
 	}
 
-	private static string Time(DateTimeOffset value) =>
+	internal static string Time(DateTimeOffset value) =>
 		value.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture);
 
 	// markup characters, and the control characters XML 1.0 has no way to write
