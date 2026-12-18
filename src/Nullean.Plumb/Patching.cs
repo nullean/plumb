@@ -166,6 +166,11 @@ internal static class Patching
 			var path = e.Path is null or "$" ? "" : e.Path.TrimStart('$').TrimStart('.');
 			return (null, Problems.Validation(new Dictionary<string, string[]> { [path] = ["The value has the wrong type."] }));
 		}
+		catch (InvalidOperationException)
+		{
+			// a string that is not text (a lone surrogate, "\ud800") is JSON that reads and cannot be read as a string: System.Text.Json says so with this and not a JsonException
+			return (null, Problems.BadRequest("The body has a string that is not valid text.", null));
+		}
 	}
 
 	private static bool Same(string a, string b, bool ignoreCase) => a.Equals(b, ignoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);

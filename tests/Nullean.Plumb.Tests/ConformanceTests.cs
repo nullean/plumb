@@ -1,6 +1,7 @@
 using AwesomeAssertions;
 using CsCheck;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Nullean.Plumb.Testing;
 
@@ -141,6 +142,106 @@ public sealed class ConformanceTests
 		});
 
 		report.Passed.Should().Contain("the same Idempotency-Key makes one item");
+	}
+
+	// a module of its own routes that is fine until a value is long, or until a patch is not JSON
+	private static Task<PlumbHost> StartOdd() =>
+		PlumbHost.StartAsync(builder =>
+		{
+			Host.Services(builder);
+			_ = builder.Services.AddModules().AddJson();
+		}, app =>
+		{
+			string? stored = null;
+			_ = app.MapPost("/odd", async context =>
+			{
+				using var reader = new StreamReader(context.Request.Body);
+				var body = await reader.ReadToEndAsync();
+				if (body.Length > 1000)
+				{
+					context.Response.StatusCode = 500;
+					return;
+				}
+				stored ??= body;
+				context.Response.StatusCode = 201;
+				context.Response.Headers.Location = "/odd/1";
+			});
+			_ = app.MapGet("/odd/1", async context =>
+			{
+				context.Response.ContentType = "application/json";
+				await context.Response.WriteAsync(stored ?? "{}");
+			});
+			_ = app.MapMethods("/odd/1", ["PATCH"], context =>
+			{
+				context.Response.StatusCode = context.Request.ContentType?.Contains("json", StringComparison.Ordinal) == true ? 200 : 500;
+				return Task.CompletedTask;
+			});
+		});
+
+	[Test]
+	public async Task A_value_the_module_cannot_take_is_found_among_the_made_up_ones_and_the_seed_is_named()
+	{
+		await using var host = await StartOdd();
+
+		var made = await ModuleConformance.CheckAsync(host, "/odd", new Sprocket { Name = "Loom", Levers = 4 }, o => o.Seed = 1);
+		var fixedOnly = await ModuleConformance.CheckAsync(host, "/odd", new Sprocket { Name = "Loom", Levers = 4 }, o => o.Generated = 0);
+
+		made
+			.Failed
+			.Should()
+			.Contain(
+				f => f.StartsWith("no value of 'name' makes a 5xx", StringComparison.Ordinal) && f.Contains("answered 500 (seed 1)", StringComparison.Ordinal)
+			);
+		fixedOnly.Failed.Should().NotContain(f => f.StartsWith("no value of", StringComparison.Ordinal));
+	}
+
+	[Test]
+	public void The_made_up_values_are_the_same_for_a_seed_and_cover_the_awkward_ones()
+	{
+		var again = ModuleConformance.Made(5, 400).SequenceEqual(ModuleConformance.Made(5, 400));
+		var other = ModuleConformance.Made(6, 400).SequenceEqual(ModuleConformance.Made(5, 400));
+		var all = ModuleConformance.Made(5, 400).ToArray();
+
+		again.Should().BeTrue();
+		other.Should().BeFalse();
+		all.Should().OnlyContain(v => v.Length > 0);
+		// every one is JSON a server has to read, whatever it makes of it
+		all.Should().OnlyContain(v => IsJson(v));
+		all.Should().Contain(v => v.Length > 1000);
+		all.Should().Contain(v => v.Contains("\\ud800", StringComparison.Ordinal));
+		all.Should().Contain(v => v.StartsWith("[[[[", StringComparison.Ordinal) || v.StartsWith("{\"a\":{\"a\":", StringComparison.Ordinal));
+		all.Should().Contain(v => v.Contains("9223372036854775808", StringComparison.Ordinal));
+	}
+
+	private static bool IsJson(string value)
+	{
+		try
+		{
+			using var _ = System.Text.Json.JsonDocument.Parse(value, new System.Text.Json.JsonDocumentOptions { MaxDepth = 64 });
+			return true;
+		}
+		catch (System.Text.Json.JsonException)
+		{
+			return false;
+		}
+	}
+
+	[Test]
+	public async Task A_patch_sent_as_something_that_is_not_json_that_a_module_cannot_take_is_found()
+	{
+		await using var host = await StartOdd();
+
+		var report = await ModuleConformance.CheckAsync(host, "/odd", new Sprocket { Name = "Loom", Levers = 4 }, o => o.Generated = 0);
+
+		report
+			.Failed
+			.Should()
+			.Contain(
+				f => f.StartsWith("a merge patch of nothing", StringComparison.Ordinal) && f.Contains(
+					"a patch sent as application/xml answered 500",
+					StringComparison.Ordinal
+				)
+			);
 	}
 
 	[Test]
