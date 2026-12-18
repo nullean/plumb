@@ -114,6 +114,6 @@ type and it stays trim and AOT clean.
 characters of quotes, control characters, lone surrogates (`\ud800`), right-to-left marks and combining marks, numbers at the edge of every integer and float type, and arrays and
 objects nested up to 40 deep. The seed is fixed by default, so the suite does not fail on some days only; a failure names it (`… answered 500 (seed 20260101)`), and a new number looks
 further. `ModuleConformance.Made(seed, count)` is the list, for your own tests. Adding these found a real bug in Plumb: a PATCH whose string held a lone surrogate was a `500`
-(System.Text.Json throws an `InvalidOperationException`, not a `JsonException`, when such a string is read); it is a `400` now. `Protected` is for a module that is entirely behind a policy: test one that is
+(System.Text.Json throws an `InvalidOperationException`, not a `JsonException`, when such a string is read); it is a `400` now, and so is it on the routes that read a body by hand (bulk actions, `QUERY`, MCP, CSP reports and web vitals), where it was a `500` too. `Protected` is for a module that is entirely behind a policy: test one that is
 only partly with your own requests. It does not yet run the module's own rules with adversarial values from `Nullean.Entities.CsCheck`: that needs the module's declarations,
 which the host does not expose to a test, and a patch is not checked for the value it makes, only that it does not fail.

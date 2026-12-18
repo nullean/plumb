@@ -50,9 +50,13 @@ internal static class QueryBody
 						values[property.Name] = flat;
 				}
 			}
-			catch (JsonException e)
+			// an InvalidOperationException is a string that is not text (a lone surrogate): valid JSON that System.Text.Json cannot read as a string
+			catch (Exception e) when (e is JsonException or InvalidOperationException)
 			{
-				await Problems.WriteAsync(context, Problems.BadRequest("The query could not be read.", e.Message)).ConfigureAwait(false);
+				await Problems.WriteAsync(
+					context,
+					Problems.BadRequest("The query could not be read.", e is JsonException ? e.Message : "A string is not valid text.")
+				).ConfigureAwait(false);
 				return;
 			}
 			request.Query = new QueryCollection(values);

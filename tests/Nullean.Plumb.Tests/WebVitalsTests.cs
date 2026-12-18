@@ -27,6 +27,17 @@ public sealed class WebVitalsTests
 		client.PostAsync("/_plumb/vitals", new StringContent(json, Encoding.UTF8, "application/json"));
 
 	[Test]
+	public async Task A_string_that_is_not_text_is_a_400_and_not_a_500()
+	{
+		var (app, client) = await Start();
+		await using var _ = app;
+
+		var response = await Post(client, "{\"name\":\"\\ud800\",\"value\":1}");
+
+		response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+	}
+
+	[Test]
 	public async Task A_value_is_recorded_under_its_metric()
 	{
 		var taken = new ConcurrentQueue<(double Value, object? Metric)>();

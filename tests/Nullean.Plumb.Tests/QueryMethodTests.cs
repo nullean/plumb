@@ -34,6 +34,19 @@ public sealed class QueryMethodTests
 	private static string Plain(string body) => System.Text.RegularExpressions.Regex.Replace(body, ",\"traceId\":\"[^\"]*\"", "");
 
 	[Test]
+	[Arguments("{\"sort\":\"\\ud800\"}")]
+	[Arguments("{\"\\ud800\":1}")]
+	[Arguments("{\"sort\":[\"\\udfff\"]}")]
+	public async Task A_string_that_is_not_text_is_a_400_not_a_500(string json)
+	{
+		await using var host = await Host.Start(html: false);
+
+		var (response, _) = await Ask(host, json);
+
+		((int)response.StatusCode).Should().BeInRange(400, 499);
+	}
+
+	[Test]
 	public async Task A_body_is_the_query_record_and_answers_as_get_does()
 	{
 		await using var host = await Host.Start(html: false);

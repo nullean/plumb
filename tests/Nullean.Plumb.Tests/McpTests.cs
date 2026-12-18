@@ -47,6 +47,26 @@ public sealed class McpTests
 		(await Rpc(host, "tools/call", $$"""{"name":"{{tool}}","arguments":{{arguments}}}""", headers)).Body!["result"]!;
 
 	[Test]
+	public async Task A_string_that_is_not_text_is_an_error_answer_and_never_a_500()
+	{
+		await using var host = await Start();
+
+		foreach (var body in new[]
+		{
+			"""{"jsonrpc":"2.0","id":1,"method":"\ud800"}""",
+			"""{"jsonrpc":"2.0","id":"\ud800","method":"tools/list"}""",
+			"""{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"\ud800","arguments":{}}}""",
+			"""{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"widgets_create","arguments":{"name":"\ud800","quantity":1}}}""",
+			"""{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"widgets_get","arguments":{"id":"\ud800"}}}"""
+		})
+		{
+			var (response, _) = await Post(host, body);
+
+			((int)response.StatusCode).Should().BeLessThan(500, body);
+		}
+	}
+
+	[Test]
 	public async Task A_client_introduces_itself_and_is_told_what_the_server_offers()
 	{
 		await using var host = await Start(o =>

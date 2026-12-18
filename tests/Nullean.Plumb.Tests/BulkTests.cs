@@ -31,6 +31,17 @@ public sealed class BulkTests
 	}
 
 	[Test]
+	public async Task An_id_that_is_not_text_is_a_400_not_a_500()
+	{
+		await using var host = await Host.Start();
+
+		// a lone surrogate is valid JSON and cannot be read as a string
+		var (response, _) = await Bulk(host, "{\"ids\":[\"\\ud800\"]}");
+
+		((int)response.StatusCode).Should().BeInRange(400, 499);
+	}
+
+	[Test]
 	public async Task Each_id_is_done_and_the_ones_that_are_not_there_are_said()
 	{
 		await using var host = await Host.Start();

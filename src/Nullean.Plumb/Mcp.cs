@@ -101,8 +101,10 @@ public static partial class McpExtensions
 		try
 		{
 			message = await JsonNode.ParseAsync(context.Request.Body, cancellationToken: context.RequestAborted).ConfigureAwait(false);
+			// a string that is not text (a lone surrogate) parses and cannot be read as a string later: writing it out says so here, once, for the whole message
+			_ = message?.ToJsonString();
 		}
-		catch (JsonException)
+		catch (Exception e) when (e is JsonException or InvalidOperationException)
 		{
 			await Reply(context, Error(null, -32700, "Parse error")).ConfigureAwait(false);
 			return;
