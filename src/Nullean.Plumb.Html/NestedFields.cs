@@ -65,6 +65,7 @@ internal static class FieldRendering
 		var name = namePrefix + field.Name;
 		var path = pathPrefix + field.Name;
 		var picks = Pickers.Of(typeof(T), field.Name);
+		var search = Pickers.SearchUrl(typeof(T), field.Name);
 		return field.Nested is { } nested
 			? nested.Render(owner, name, path, Texts.T(label ?? field.Label), context)
 			: Markup.Field(
@@ -82,7 +83,8 @@ internal static class FieldRendering
 				context.Htmx,
 				field.Help,
 				field.Prompt,
-				picks
+				picks,
+				search
 			);
 	}
 

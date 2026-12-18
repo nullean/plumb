@@ -135,10 +135,26 @@ internal sealed class HtmlRepresentation(HtmlViews views, IEnumerable<IHeadConte
 	}
 
 	// only a reply that is a page has fields to show
-	private static ValueTask<Dictionary<(Type, string), IReadOnlyList<Choice>>?> ChoicesFor<T>(HttpContext context, Reply<T> reply) where T : class =>
-		reply is Reply<T>.Listed or Reply<T>.Streamed or Reply<T>.Shown or Reply<T>.Editing or Reply<T>.Rejected or Reply<T>.Checked
-			? Pickers.LoadAsync(context, typeof(T))
-			: default;
+	private ValueTask<LoadedChoices?> ChoicesFor<T>(HttpContext context, Reply<T> reply) where T : class
+	{
+		if (reply is not (Reply<T>.Listed or Reply<T>.Streamed or Reply<T>.Shown or Reply<T>.Editing or Reply<T>.Rejected or Reply<T>.Checked))
+			return default;
+		var records = reply switch
+		{
+			Reply<T>.Listed l => l.Items,
+			Reply<T>.Shown s => [s.Item],
+			Reply<T>.Editing { Item: { } item } => [item],
+			Reply<T>.Rejected { Attempted: { } attempted } => [attempted],
+			Reply<T>.Checked c => [c.Value],
+			_ => []
+		};
+		var fields = views.Find<T>()?.Fields;
+		return Pickers.LoadAsync(
+			context,
+			typeof(T),
+			property => fields?.FirstOrDefault(f => f.Name == property) is { } field ? records.Select(r => field.Value(r)).OfType<string>() : []
+		);
+	}
 
 	private async Task WriteWithin<T>(HttpContext context, Reply<T> reply) where T : class
 	{
