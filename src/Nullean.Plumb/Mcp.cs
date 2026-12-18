@@ -24,6 +24,7 @@ public sealed class McpOptions
 	internal readonly HashSet<Type> Modules = [];
 	internal bool All;
 	internal bool Subscribe;
+	internal readonly List<McpPrompt> Prompts = [];
 
 	/// <summary>What the server calls itself to a client.</summary>
 	public string ServerName { get; set; } = "plumb";
@@ -60,6 +61,25 @@ public sealed class McpOptions
 		return this;
 	}
 
+	/// <summary>
+	/// Offers a prompt: a ready-made instruction the client shows its user (<c>prompts/list</c>, <c>prompts/get</c>), such as "summarise this widget". <paramref name="text"/>
+	/// is given the arguments the client sent, by name, and answers the message; a required argument that is missing is refused before it is called. Nothing is read
+	/// for the prompt, so put into the text only what a user may see: a prompt is not a route, and its policies are not applied.
+	/// </summary>
+	public McpOptions Prompt(
+		string name,
+		string description,
+		IReadOnlyList<McpPromptArgument> arguments,
+		Func<IReadOnlyDictionary<string, string>, string> text
+	)
+	{
+		Prompts.Add(new McpPrompt(name, description, arguments, text));
+		return this;
+	}
+
+	/// <summary>A prompt without arguments.</summary>
+	public McpOptions Prompt(string name, string description, Func<string> text) => Prompt(name, description, [], _ => text());
+
 	/// <summary>Offers every module's operations.</summary>
 	public McpOptions IncludeAll()
 	{
@@ -67,6 +87,16 @@ public sealed class McpOptions
 		return this;
 	}
 }
+
+/// <summary>An argument of a prompt, which the client asks its user for.</summary>
+public sealed record McpPromptArgument(string Name, string Description, bool Required = true);
+
+internal sealed record McpPrompt(
+	string Name,
+	string Description,
+	IReadOnlyList<McpPromptArgument> Arguments,
+	Func<IReadOnlyDictionary<string, string>, string> Text
+);
 
 public static partial class McpExtensions
 {
@@ -82,7 +112,7 @@ public static partial class McpExtensions
 	/// key or a bearer token, as for the routes).
 	/// </summary>
 	/// <remarks>
-	/// Tools and read-only resources (<c>plumb://notes</c> is the list, <c>plumb://notes/{id}</c> one item, each by the module's own list and show routes and rules), not prompts; no sessions and no server-sent events unless <c>Subscriptions()</c> is asked for. Actions that take an input
+	/// Tools and read-only resources (<c>plumb://notes</c> is the list, <c>plumb://notes/{id}</c> one item, each by the module's own list and show routes and rules), and prompts the app declares; no sessions and no server-sent events unless <c>Subscriptions()</c> is asked for. Actions that take an input
 	/// record, uploads, downloads and streams are not tools yet.
 	/// </remarks>
 	public static IEndpointConventionBuilder MapMcp(this IEndpointRouteBuilder app, string pattern = "/mcp", Action<McpOptions>? configure = null)
@@ -177,12 +207,49 @@ public static partial class McpExtensions
 			"resources/list" => Result(id, new JsonObject { ["resources"] = await Resources.ListAsync(context, tools.Value).ConfigureAwait(false) }),
 			"resources/templates/list" =>
 				Result(id, new JsonObject { ["resourceTemplates"] = await Resources.TemplatesAsync(context, tools.Value).ConfigureAwait(false) }),
+			"prompts/list" when options.Prompts.Count > 0 => Result(id, new JsonObject { ["prompts"] = Prompts(options) }),
+			"prompts/get" when options.Prompts.Count > 0 => Prompt(id, args, options),
 			"resources/read" => await Resources.ReadAsync(context, id, args, tools.Value).ConfigureAwait(false),
 			_ => Error(id, -32601, $"Method not found: {method}")
 		};
 		if (sessions is not null && method == "initialize")
 			context.Response.Headers["Mcp-Session-Id"] = sessions.Start(context).Id;
 		await Reply(context, answer).ConfigureAwait(false);
+	}
+
+	private static JsonArray Prompts(McpOptions options)
+	{
+		var list = new JsonArray();
+		foreach (var prompt in options.Prompts)
+		{
+			var arguments = new JsonArray();
+			foreach (var argument in prompt.Arguments)
+				arguments.Add((JsonNode?)new JsonObject { ["name"] = argument.Name, ["description"] = argument.Description, ["required"] = argument.Required });
+			list.Add((JsonNode?)new JsonObject { ["name"] = prompt.Name, ["description"] = prompt.Description, ["arguments"] = arguments });
+		}
+		return list;
+	}
+
+	private static JsonObject Prompt(JsonNode id, JsonObject? args, McpOptions options)
+	{
+		if (
+			args?["name"] is not JsonValue name || !name.TryGetValue<string>(out var asked) ||
+			options.Prompts.FirstOrDefault(p => p.Name == asked) is not { } prompt
+		)
+			return Error(id, -32602, "Unknown prompt.");
+		var given = new Dictionary<string, string>(StringComparer.Ordinal);
+		if (args["arguments"] is JsonObject sent)
+		{
+			foreach (var (key, value) in sent)
+			{
+				if (value is JsonValue text && text.TryGetValue<string>(out var some))
+					given[key] = some;
+			}
+		}
+		if (prompt.Arguments.FirstOrDefault(a => a.Required && !given.ContainsKey(a.Name)) is { } missing)
+			return Error(id, -32602, $"The argument '{missing.Name}' is needed.");
+		var message = new JsonObject { ["role"] = "user", ["content"] = new JsonObject { ["type"] = "text", ["text"] = prompt.Text(given) } };
+		return Result(id, new JsonObject { ["description"] = prompt.Description, ["messages"] = new JsonArray(message) });
 	}
 
 	private static bool OriginAllowed(HttpContext context, McpOptions options)
@@ -211,6 +278,8 @@ public static partial class McpExtensions
 			},
 			["serverInfo"] = new JsonObject { ["name"] = options.ServerName, ["version"] = options.ServerVersion }
 		};
+		if (options.Prompts.Count > 0)
+			result["capabilities"]!["prompts"] = new JsonObject { ["listChanged"] = false };
 		if (options.Instructions is { Length: > 0 } instructions)
 			result["instructions"] = instructions;
 		return result;
