@@ -762,3 +762,9 @@ silently ignore the manifest.
 
 Not part of this: passkeys (#153 asks for them next to local accounts, and a WebAuthn verifier is not something to write without a vetted
 library) and Web Push.
+
+## Links in the head
+
+`context.AddHeadLink("alternate", "application/atom+xml", "/blog/feed.atom", "Blog")` adds a `<link>` to the `<head>` of the page that request is answered with (the layout writes it
+with `@Model.Head`). The values are encoded, and an address that is not a path from the root or an `http(s)` one is refused with an `ArgumentException`: write the path base
+yourself, as the address is written as given. Content folders use it for their feed.

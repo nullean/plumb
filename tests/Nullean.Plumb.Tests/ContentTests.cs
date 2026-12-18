@@ -10,6 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Primitives;
 using Nullean.Plumb.Content;
+using Nullean.Plumb.Html;
 
 namespace Nullean.Plumb.Tests;
 
@@ -150,6 +151,48 @@ public sealed partial class ContentTests
 		entries[2].Element(atom + "summary")!.Value.Should().Be("Said \"so\"");
 		feed.Element(atom + "updated")!.Value.Should().Be("2026-05-01T00:00:00Z");
 		feed.Element(atom + "link")!.Attribute("href")!.Value.Should().Be("http://localhost/site/docs/feed.atom");
+	}
+
+	[Test]
+	public async Task The_pages_of_a_folder_with_a_feed_point_to_it_in_their_head()
+	{
+		var (app, _) = await Start(pathBase: "/site", configure: o => o.Title = "Docs & news");
+		await using var _ = app;
+
+		var (_, list) = await Get(app, "/site/docs/");
+		var (_, page) = await Get(app, "/site/docs/intro");
+		var (_, raw) = await Get(app, "/site/docs/intro.md", "text/markdown");
+
+		const string link = "<link rel=\"alternate\" type=\"application/atom+xml\" href=\"/site/docs/feed.atom\" title=\"Docs &amp; news\">";
+		// the encoder writes the plus of the type as a character reference, which a browser reads back
+		WebUtility.HtmlDecode(list).Should().Contain(WebUtility.HtmlDecode(link));
+		WebUtility.HtmlDecode(page).Should().Contain(WebUtility.HtmlDecode(link));
+		list.Should().Contain("title=\"Docs &amp; news\"");
+		raw.Should().NotContain("<link");
+	}
+
+	[Test]
+	public async Task A_folder_with_no_dated_page_has_no_feed_and_no_link_to_one()
+	{
+		var (app, _) = await Start(new Dictionary<string, string> { ["a.md"] = "# A\n\nText." });
+		await using var _ = app;
+
+		var (_, page) = await Get(app, "/docs/a");
+
+		page.Should().NotContain("feed.atom");
+	}
+
+	[Test]
+	[Arguments("javascript:alert(1)")]
+	[Arguments("//evil.example/f")]
+	[Arguments("feed.atom")]
+	public void A_head_link_to_somewhere_unsafe_is_refused(string href)
+	{
+		var context = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+
+		var add = () => context.AddHeadLink("alternate", "application/atom+xml", href);
+
+		add.Should().Throw<ArgumentException>();
 	}
 
 	[Test]

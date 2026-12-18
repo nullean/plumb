@@ -68,8 +68,9 @@ public static class ContentExtensions
 			.ToArray();
 		var bySlug = pages.ToDictionary(p => p.Slug, StringComparer.Ordinal);
 		var group = app.MapGroup(root);
+		var feedPath = pages.Any(p => p.Date is not null) ? $"{root}/feed.atom" : null;
 
-		_ = group.MapGet("/", context => Answer(context, options.Title, Listing(options, pages, intro, pipeline, context), null, null));
+		_ = group.MapGet("/", context => Answer(context, options, feedPath, options.Title, Listing(options, pages, intro, pipeline, context), null, null));
 		// pages that have a date are a feed, newest first: written by a person, so what a reader subscribes to
 		var dated = pages.Where(p => p.Date is not null).OrderByDescending(p => p.Date).Take(FeedLength).ToArray();
 		if (dated.Length > 0)
@@ -111,7 +112,7 @@ public static class ContentExtensions
 				context.Response.StatusCode = StatusCodes.Status404NotFound;
 				return;
 			}
-			await Answer(context, page.Title, Body(page), page, raw).ConfigureAwait(false);
+			await Answer(context, options, feedPath, page.Title, Body(page), page, raw).ConfigureAwait(false);
 		});
 #pragma warning restore ASP0018
 		// found by /sitemap.xml when the app has one, with the page's date as its lastmod
@@ -230,7 +231,7 @@ public static class ContentExtensions
 		return text.Append("</ul></main>").ToString();
 	}
 
-	private static async Task Answer(HttpContext context, string title, string body, ContentPage? page, bool? raw)
+	private static async Task Answer(HttpContext context, ContentOptions options, string? feed, string title, string body, ContentPage? page, bool? raw)
 	{
 		var response = context.Response;
 		response.Headers.Vary = HeaderNames.Accept;
@@ -251,6 +252,8 @@ public static class ContentExtensions
 		}
 		if (page is not null)
 			response.Headers.Append("Link", $"<{context.Request.PathBase}{page.Url}.md>; rel=\"alternate\"; type=\"text/markdown\"");
+		if (feed is not null)
+			context.AddHeadLink("alternate", "application/atom+xml", $"{context.Request.PathBase}{feed}", options.Title);
 		await context.WriteHtmlPageAsync(title, new Microsoft.AspNetCore.Html.HtmlString(body)).ConfigureAwait(false);
 	}
 
