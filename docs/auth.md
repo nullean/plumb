@@ -231,3 +231,30 @@ For an endpoint that only a key or token may reach, name the scheme in the polic
 rather than redirected.
 
 Passkeys and two-factor sign-in are not part of this package. ASP.NET Core Identity covers them.
+
+## Sending mail
+
+Confirmations, resets and invitations need mail. `AddMail` gives the app an outbox that returns at once and a background service that sends:
+
+```csharp
+builder.Services.AddModules().AddJson().AddMail(o =>
+{
+	o.From = "app@example.com";
+	o.Smtp("smtp.example.com", 587, user, password);   // STARTTLS; o.Memory() in development
+});
+
+// anywhere a service takes IMailOutbox:
+mail.Send(new Mail("ada@example.com", "Confirm your address", "Follow this link: ...", "<p>Follow <a href=\"...\">this link</a>.</p>"));
+```
+
+- **A request never waits for a mail server.** `Send` queues; a failed send is tried again after each of `o.RetryDelays` (5 s, 30 s, 5 min), then given up on:
+  logged with its subject (never the address, which is a person's) and kept in `IMailOutbox.Failed` for a page or a metric. What is queued when the app stops is lost:
+  call `await outbox.DeliverAsync()` at shutdown if that matters, or use your own `IMailSender` over a durable queue.
+- **It needs a transport, or the app does not start**: `o.Smtp(...)` (with `o.From`), `o.Memory()` for development and tests, or your own `IMailSender` (an API
+  such as a provider's HTTP endpoint) registered in the services. Mail is never silently dropped.
+- **`Mail` refuses what makes a header say more than it should**: an address that is not one plain address (no display name, no line break) and a subject
+  with a line break.
+- **Tests**: `AddMail(o => { o.Memory(); o.Run = false; })`, then `host.DeliverMailAsync()` and `host.Mail.Sent` in `Nullean.Plumb.Testing`. The SMTP path is tested against an in-process
+  server, so what goes over the wire is read, not assumed.
+
+Not done: mail bodies as Razor slices (write the HTML with what the app already renders pages with, and pass it as `html`), and a durable outbox that survives a restart.
