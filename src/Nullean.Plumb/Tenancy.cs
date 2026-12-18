@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -33,13 +35,54 @@ public static class TenantFrom
 	public static Func<HttpContext, string?> Header(string name) =>
 		context => context.Request.Headers[name].FirstOrDefault() is { Length: > 0 } value ? value : null;
 
+	/// <summary>
+	/// The first segment of the path, <c>/acme/widgets</c>, after <see cref="TenancyRegistration.UseTenantPath"/> has moved it into the path base. Without that middleware
+	/// there is no tenant, so every request is a <c>404</c>: a mistake that is seen at once.
+	/// </summary>
+	public static Func<HttpContext, string?> PathPrefix() => context => context.Items.TryGetValue(TenantPathKey, out var tenant) ? tenant as string : null;
+
+	internal static readonly object TenantPathKey = new();
+
 	/// <summary>A claim of the signed-in user: the tenant is whose account they signed in to, which a client cannot choose.</summary>
 	public static Func<HttpContext, string?> Claim(string type = "tenant") =>
 		context => context.User.FindFirst(type)?.Value is { Length: > 0 } value ? value : null;
 }
 
-public static class TenancyRegistration
+public static partial class TenancyRegistration
 {
+	// a label, as a host would have: letters, digits and dashes, not starting or ending with one
+	[GeneratedRegex("^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")]
+	private static partial Regex Label();
+
+	/// <summary>
+	/// Tenants by the first segment of the path: <c>/acme/widgets</c> is the module's <c>/widgets</c> of tenant <c>acme</c>. The segment is moved into the path base, so routes are
+	/// the module's own and every address Plumb writes (a <c>Location</c>, a link, a form's action, a feed) keeps the tenant in front. Use <see cref="TenantFrom.PathPrefix"/> as the
+	/// resolver, and call this <b>before</b> <c>MapModules()</c> and after <c>UsePathBase</c> if the app has one.
+	/// </summary>
+	/// <param name="app">The app.</param>
+	/// <param name="isTenant">
+	/// Which first segments are tenants, when the app has pages of its own (<c>/docs</c>) that are nobody's: a segment that is not one is left in the path. By default any label
+	/// (letters, digits and dashes, lower case) is a tenant; one that starts with <c>_</c> or <c>.</c>, like <c>/_plumb</c>, never is.
+	/// </param>
+	public static IApplicationBuilder UseTenantPath(this IApplicationBuilder app, Func<string, bool>? isTenant = null) =>
+		app.Use(async (context, next) =>
+		{
+			var path = context.Request.Path;
+			if (path.HasValue && path.Value.Length > 1)
+			{
+				var value = path.Value;
+				var slash = value.IndexOf('/', 1);
+				var segment = slash < 0 ? value[1..] : value[1..slash];
+				if (Label().IsMatch(segment) && (isTenant?.Invoke(segment) ?? true))
+				{
+					context.Items[TenantFrom.TenantPathKey] = segment;
+					context.Request.PathBase = context.Request.PathBase.Add("/" + segment);
+					context.Request.Path = slash < 0 ? "/" : value[slash..];
+				}
+			}
+			await next(context).ConfigureAwait(false);
+		});
+
 	/// <summary>
 	/// Makes the app one for several tenants. <paramref name="resolve"/> says whose a request is (<see cref="TenantFrom"/> has the usual ways); a request
 	/// of a module that is nobody's is a <c>404</c>, and one that is somebody's carries it as <see cref="RequestContext.Tenant"/> to every call. What Plumb

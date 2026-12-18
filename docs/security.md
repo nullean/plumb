@@ -155,5 +155,23 @@ proxy that sets or strips it: a header any client may send is a tenant any clien
 - An `Idempotency-Key` is one tenant's: the same key sent by two tenants is two requests. The output cache varies by tenant, so an answer made for one is never
   served to another (the cache is for anonymous requests; a tenant picked by header or path is not in its key by default, and is put there).
 
+### Tenants in the path
+
+`/acme/widgets` for tenant `acme`: put the tenant in the path with `TenantFrom.PathPrefix()` and `UseTenantPath()`:
+
+```csharp
+builder.Services.AddModules().AddJson().AddHtml().WithTenants(TenantFrom.PathPrefix());
+// ...
+app.UseTenantPath(tenant => tenants.Contains(tenant));   // optional: which first segments are tenants
+app.UseRouting();                                        // after it: routing has to see the path without the tenant
+app.MapModules();
+```
+
+The first segment is moved into the **path base**, so the module's routes are its own (`/widgets`) and everything Plumb writes (a `Location`, a link, a form's `action`, a feed) keeps
+the tenant in front, as it keeps an app's own path base. By default any label (lower case letters, digits and dashes) is a tenant, and a segment that starts with `_` or `.` (`/_plumb/…`)
+never is; give `UseTenantPath` a function when the app has pages of its own, such as `/docs`, which are nobody's and stay in the path. A request with no tenant is the same `404`, and
+the tenant is the same `request.Tenant`, idempotency key scope and cache key as for a host or a header. Call it after `UsePathBase` if there is one, and before `UseRouting()`.
+A path is the client's to choose, so as with a header, check in the service that the signed-in user may use the tenant it names (a `Claim("tenant")` policy or a `Claim` resolver).
+
 Not done: a typed route or client that carries the tenant for you, and change feeds keyed by tenant. Until then, put the tenant in the base address of the
 client (a host per tenant is the simplest), and have a feed's service filter by `request.Tenant`.
