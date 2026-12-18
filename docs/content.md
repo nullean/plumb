@@ -40,6 +40,14 @@ Without a `title` the first `# heading` is used, then the file name. Pages are o
 then title; a `draft: true` page is not served or listed. `docs.Pages` is that list for a layout's menu: `Title`, `Description`, `Date`,
 `Url` (without the path base) and the `Html`.
 
+## Code
+
+Fenced code of a known language is coloured when the page is made, with no script and no dependency: `csharp`, `javascript`/`typescript`, `json`, `bash`, `sql` and `yaml` (and
+their short names, `cs`, `js`, `ts`, `sh`, `yml`). Each comment, string, number and keyword is a `<span class="tok-comment">`, `tok-string`, `tok-number` or `tok-keyword`, and the
+default stylesheet colours them for light and dark (and `pre` and `code` get a background and a monospace font); an app with a stylesheet of its own colours the classes its own way.
+`o.Highlight = false` writes code as it was. It knows the shape of a language, not its grammar: a word is a keyword wherever it is, a string ends at its quote or at the end of the line,
+and a language it does not know, or a block with none, is plain. Everything in the code is kept and escaped, so code cannot bring markup into a page, and `.md` and `text/markdown` are the file as written.
+
 ## What a file can say
 
 Markdown with tables, task lists, heading ids and bare links. **HTML in a file is shown as text**, not run: whoever can edit a file or open a pull request can
@@ -60,4 +68,4 @@ for a feed of your own pages, `AtomFeed.Render(title, selfUrl, entries)` writes 
 
 ## What it does not do
 
-No code highlighting and no search: `Pages` has what is needed to write them. Pages are not translated by `WithTexts`; write them in the language they are for.
+No search: `Pages` has what is needed to write one. Pages are not translated by `WithTexts`; write them in the language they are for.
