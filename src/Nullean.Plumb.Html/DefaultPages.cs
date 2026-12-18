@@ -149,7 +149,19 @@ internal static class DefaultPages
 					$"</form><button type=\"button\" class=\"btn\" popovertarget=\"plumb-delete\" popovertargetaction=\"hide\">{Markup.Encode(Texts.T("Cancel"))}</button></div></div>"
 				);
 		}
-		return page.AppendHtml($"<a href=\"{Markup.Encode(path)}\">{Markup.Encode(Texts.T("All"))}</a></div></main>");
+		_ = page.AppendHtml($"<a href=\"{Markup.Encode(path)}\">{Markup.Encode(Texts.T("All"))}</a></div>");
+		foreach (var upload in operations.Uploads)
+		{
+			// the token is the form's first field, which is where an upload looks for it: the body is never read whole to find it
+			var label = Texts.T(Markup.Humanize(upload));
+			_ = page
+				.AppendHtml($"<form class=\"upload\" method=\"post\" enctype=\"multipart/form-data\" action=\"{Markup.Encode($"{item}/{upload}")}\">")
+				.AppendHtml($"<input type=\"hidden\" name=\"{Markup.Encode(model.Csrf.FieldName)}\" value=\"{Markup.Encode(model.Csrf.Value)}\">")
+				.AppendHtml($"<label>{Markup.Encode(label)} <input type=\"file\" name=\"file\" required></label> ")
+				.AppendHtml(Markup.Submit(label, "btn"))
+				.AppendHtml("</form>");
+		}
+		return page.AppendHtml("</main>");
 	}
 
 	public static IHtmlContent Form<T>(FormModel<T> model, FormEnhancement? htmx) where T : class
