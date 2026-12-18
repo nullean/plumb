@@ -77,3 +77,33 @@ JSON messages are keyed by the name in the body (`title`); messages on a page by
 empty string on a page. `FormResponse.Errors` and `FormResponse.Html` give the rest.
 
 Each host has services of its own, so tests do not share state; dispose it at the end of a test.
+
+## Conformance: a module against what it says of itself
+
+```csharp
+await using var host = await PlumbHost.StartAsync(b => { /* services */ }, app => app.MapModules());
+
+await ModuleConformance.RunAsync(host, "/notes", new Note { Title = "A note", Body = "Text" }, o =>
+{
+	o.Versioned = true;    // the module declares f.Version(...)
+	o.Idempotent = true;   // its create is .Idempotent()
+});
+```
+
+Give it a value the module accepts and where the module is mapped, and it runs the checks every module should pass, so an app does not write them for each
+one. It throws `PlumbTestException` listing each check that failed (`CheckAsync` returns the report instead, with what passed and what was skipped):
+
+| Check | What it asks of the module |
+|---|---|
+| a valid create | `201` with a `Location` |
+| read back | what was created reads back as it was sent (`id` is the server's; add others to `o.ServerSet`) |
+| `Accept` | a type it cannot answer is a `406` |
+| a missing id | a `404` (`o.MissingId` says which id) |
+| bodies that are not JSON | not JSON, broken and empty bodies are each refused with a 4xx |
+| hostile values | each property in turn sent `null`, `""`, blank, `-1`, `0`, a number past `int`, `1e400`, a fraction, a boolean, arrays, an object, a NUL, markup and SQL: never a `5xx` (not an answer, not an exception the server lets through), and a refusal is problem details |
+| stale `If-Match` | with `Versioned`, an update with a stale version is a `412` |
+| `Idempotency-Key` | with `Idempotent`, the same key twice makes one item |
+
+A module with no create has what depends on it listed as skipped, not failed. The values are made from your sample as JSON, so nothing looks inside the
+type and it stays trim and AOT clean. It does not yet check that an operation behind a policy answers `401` or `403`, `PATCH`, or run the module's own rules
+with adversarial values from `Nullean.Entities.CsCheck`: those need the module's declarations, which the host does not expose to a test.
