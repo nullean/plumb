@@ -91,6 +91,7 @@ internal static class ModuleRequest
 			ResponseHeaders = context.Response.Headers,
 			ResponseCookies = context.Response.Cookies,
 			Route = context.Request.RouteValues,
+			Tenant = Tenancy.Of(context),
 			Services = context.RequestServices
 		};
 }

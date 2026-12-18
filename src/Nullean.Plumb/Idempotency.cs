@@ -55,7 +55,8 @@ internal static class Idempotency
 		}
 
 		var user = context.User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? context.User.Identity?.Name ?? "";
-		var key = $"{user.Length}:{user}:{given}";
+		var tenant = Tenancy.Of(context) ?? "";
+		var key = $"{tenant.Length}:{tenant}:{user.Length}:{user}:{given}";
 		var fingerprint = await Fingerprint(context, representation).ConfigureAwait(false);
 		var store = context.RequestServices.GetRequiredService<IIdempotencyStore>();
 

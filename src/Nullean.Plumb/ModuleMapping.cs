@@ -1166,6 +1166,7 @@ internal sealed partial class ModuleMapper<T, TId, TService>(
 	private IEndpointConventionBuilder Add(Operation operation, string method, string template, RequestDelegate handler)
 	{
 		var called = _key.Parents ? UnderParent(handler) : handler;
+		called = Tenanted(called);
 		if (operation.Retirement is { } retirement)
 			called = Retiring(called, retirement);
 		called = Observed(operation, method, template, called);
@@ -1250,6 +1251,10 @@ internal sealed partial class ModuleMapper<T, TId, TService>(
 			retirement.Apply(context.Response);
 			return handler(context);
 		};
+
+	// a request of an app with tenants that is nobody's is not found: it does not say which tenants there are
+	private static RequestDelegate Tenanted(RequestDelegate handler) =>
+		context => Tenancy.TryEnter(context) ? handler(context) : Problems.WriteAsync(context, Problems.Of(StatusCodes.Status404NotFound, "Not found."));
 
 	// every route under another record, the item's included, is a 404 when the path's part of the key does not parse
 	private RequestDelegate UnderParent(RequestDelegate handler) =>

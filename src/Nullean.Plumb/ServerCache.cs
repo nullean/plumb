@@ -26,6 +26,8 @@ internal sealed class ModuleCachePolicy(TimeSpan lifetime, string module, bool i
 		context.ResponseExpirationTimeSpan = lifetime;
 		context.CacheVaryByRules.QueryKeys = "*";
 		context.CacheVaryByRules.HeaderNames = new[] { "Accept", "HX-Request" };
+		// a tenant picked by a header or a path is not in the cache's key, so it is put there
+		context.CacheVaryByRules.VaryByValues["tenant"] = Tenancy.Of(http) ?? "";
 		if (!item)
 			context.Tags.Add(ServerCache.ListTag(module));
 		else

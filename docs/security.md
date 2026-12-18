@@ -136,3 +136,24 @@ so the report can say plainly what was not erased. The policies and `When` of th
 rule that stops a delete in the app's screens is not a reason to keep a person's data. The account itself, files outside modules, backups and
 logs are yours to deal with; whether a row may be kept for a legal duty (an invoice) is for you to decide, not for a library. This is a
 mechanism, not legal advice.
+
+## Tenants
+
+An app for several customers says whose each request is, once:
+
+```csharp
+builder.Services.AddModules().AddJson().WithTenants(TenantFrom.Subdomain("example.com"));   // acme.example.com is "acme"
+```
+
+`TenantFrom` has `Subdomain(baseDomain)`, `Claim("tid")` (whose account the user signed in to, which a client cannot pick) and `Header(name)` (only behind a
+proxy that sets or strips it: a header any client may send is a tenant any client may pick); any `Func<HttpContext, string?>` works. Then:
+
+- A request of a module that is nobody's (no such subdomain, no claim, a blank header) is a `404` with problem details, and calls nothing.
+- Every call gets it as `request.Tenant`: `f.List.Use((s, request) => s.All(request.Tenant))`.
+- What belongs to another tenant is answered with `null`, which is a `404` and not a `403`, so that its existence is not given away. Keeping the data apart is the
+  service's job, done with that one value; Plumb reads no data.
+- An `Idempotency-Key` is one tenant's: the same key sent by two tenants is two requests. The output cache varies by tenant, so an answer made for one is never
+  served to another (the cache is for anonymous requests; a tenant picked by header or path is not in its key by default, and is put there).
+
+Not done: a typed route or client that carries the tenant for you, and change feeds keyed by tenant. Until then, put the tenant in the base address of the
+client (a host per tenant is the simplest), and have a feed's service filter by `request.Tenant`.
