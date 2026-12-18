@@ -77,6 +77,23 @@ public static class HtmlRegistration
 	}
 
 	/// <summary>
+	/// Makes the app installable: a web app manifest (<c>/manifest.webmanifest</c>) from <paramref name="configure"/>, a service worker (<c>/sw.js</c>)
+	/// that shows an offline page when a page cannot be reached, and the <c>&lt;link rel="manifest"&gt;</c>, theme colour and registering script in the
+	/// head of every page. Nothing but the offline page is cached, so a page is never served stale. Give it icons (192x192 and 512x512) for browsers to
+	/// offer the install. A service worker needs HTTPS, except on <c>localhost</c>.
+	/// </summary>
+	public static PlumbBuilder WithInstallable(this PlumbBuilder builder, Action<InstallableOptions> configure)
+	{
+		var options = new InstallableOptions();
+		configure(options);
+		options.Check();
+		var installable = new Installable(options);
+		_ = builder.Services.AddSingleton<IHeadContent>(new InstallableHead(options));
+		builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IStartupFilter>(new InstallableFilter(installable)));
+		return builder;
+	}
+
+	/// <summary>
 	/// Has a browser that supports speculation rules (Chrome, Edge) fetch the page a link leads to when the pointer rests on it, so the click
 	/// is nearly instant. It is a <c>Speculation-Rules</c> header on every page and a small file Plumb serves, not an inline script, so a policy
 	/// of <c>script-src 'self'</c> allows it. Links with <c>rel="nofollow"</c>, <c>data-no-prefetch</c> or <c>download</c> are left alone. Only
