@@ -164,6 +164,17 @@ public sealed class UploadAction<T, TId, TService>(string name) : ActionOperatio
 {
 	internal Func<TService, TId, Upload, RequestContext, ValueTask<object?>>? Call;
 	internal long Limit = 30_000_000;
+	internal bool OffersForm;
+
+	/// <summary>
+	/// The item's page offers a form with a file input that posts here as <c>multipart/form-data</c>, with its antiforgery token as the first field.
+	/// Say it for an upload that reads <see cref="Upload.Files"/>; one that reads <see cref="Upload.Body"/> is for a client that sends the file alone.
+	/// </summary>
+	public UploadAction<T, TId, TService> Form()
+	{
+		OffersForm = true;
+		return this;
+	}
 
 	/// <summary>The most a body may hold; 30 MB unless said otherwise. More is a 413.</summary>
 	public UploadAction<T, TId, TService> MaxBytes(long limit)

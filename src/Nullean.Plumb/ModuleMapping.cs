@@ -115,7 +115,10 @@ internal sealed partial class ModuleMapper<T, TId, TService>(
 			[.. _f.Actions.Where(a => !a.OnCollection && a is ItemAction<T, TId, TService>).Select(a => a.Name)],
 			[.. _f.Actions.Where(a => a.OnCollection).Select(a => a.Name)]
 		)
-		{ BulkActions = [.. _f.Actions.OfType<ItemAction<T, TId, TService>>().Where(a => a.IsBulk && a.Call is not null).Select(a => a.Name)] };
+		{
+			BulkActions = [.. _f.Actions.OfType<ItemAction<T, TId, TService>>().Where(a => a.IsBulk && a.Call is not null).Select(a => a.Name)],
+			Uploads = [.. _f.Actions.OfType<UploadAction<T, TId, TService>>().Where(a => a.Call is not null && a.OffersForm).Select(a => a.Name)]
+		};
 		var query = Replaced(_f.List) || !_f.List.HasCall ? [] : _f.List.Parameters?.Invoke(services) ?? [];
 		((IEndpointConventionBuilder)group).Finally(endpoint =>
 		{

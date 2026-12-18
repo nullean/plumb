@@ -42,6 +42,9 @@ public sealed record ModuleOperations(bool Create, bool Update, bool Delete, IRe
 {
 	/// <summary>The item actions that can be asked of several rows at once.</summary>
 	public IReadOnlyList<string> BulkActions { get; init; } = [];
+
+	/// <summary>The uploads of an item: each takes a file, so a page offers a form with a file input.</summary>
+	public IReadOnlyList<string> Uploads { get; init; } = [];
 }
 
 /// <summary>On every endpoint of a module: which module it is, the path it was mapped under and what it declares.</summary>

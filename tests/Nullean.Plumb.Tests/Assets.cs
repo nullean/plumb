@@ -62,15 +62,18 @@ public sealed class AssetsModule : Module<Asset, int, AssetStore>
 					upload.Body.AdvanceTo(read.Buffer.Start, read.Buffer.End);
 				}
 			});
-		f.Upload("files").UseAsync(async (s, _, upload, cancellation) =>
-		{
-			await foreach (var file in upload.Files(cancellation))
+		f
+			.Upload("files")
+			.Form()
+			.UseAsync(async (s, _, upload, cancellation) =>
 			{
-				using var reader = new StreamReader(file.Content);
-				s.Received.Add((file.FileName, await reader.ReadToEndAsync(cancellation)));
-			}
-			return true;
-		});
+				await foreach (var file in upload.Files(cancellation))
+				{
+					using var reader = new StreamReader(file.Content);
+					s.Received.Add((file.FileName, await reader.ReadToEndAsync(cancellation)));
+				}
+				return true;
+			});
 	}
 }
 

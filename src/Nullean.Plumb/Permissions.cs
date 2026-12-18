@@ -71,7 +71,7 @@ public static class Permissions
 			await Narrow(declared.ItemActions).ConfigureAwait(false),
 			await Narrow(declared.CollectionActions).ConfigureAwait(false)
 		)
-		{ BulkActions = await Narrow(declared.BulkActions).ConfigureAwait(false) };
+		{ BulkActions = await Narrow(declared.BulkActions).ConfigureAwait(false), Uploads = await Narrow(declared.Uploads).ConfigureAwait(false) };
 	}
 }
 

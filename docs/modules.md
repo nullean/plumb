@@ -683,6 +683,18 @@ f.Upload("attach").MaxBytes(5_000_000).UseAsync(async (files, id, upload, cancel
   antiforgery token in the `RequestVerificationToken` header or as the form's first field, so that checking it does not
   read the upload into memory.
 
+`.Form()` on an upload puts a form on the item's default page: a file input that posts `multipart/form-data` to the action, with the
+antiforgery token as the form's first field, so the check does not read the file. The page the browser lands on afterwards is the item
+(`303`), and a post without the token is a `400` page. Say it for an upload that reads `upload.Files()`; one that reads `upload.Body` is for a client that
+sends the file alone, and is not offered. The form is shown only to someone the upload's `Authorize` and `When` allow.
+
+```csharp
+f.Upload("attach").Form().MaxBytes(5_000_000).UseAsync(async (files, id, upload, cancellation) => { /* ... */ return true; });
+```
+
+A file is not a property of the record: it is stored by the service, which gives the record the name or the id it keeps it under. A form that creates
+a record together with a file, and the generated client, are not part of this.
+
 Nothing here copies the body into memory on the way through. Deserialized strings are still allocated.
 
 ## Services
