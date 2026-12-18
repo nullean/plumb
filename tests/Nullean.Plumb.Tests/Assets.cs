@@ -42,6 +42,7 @@ public sealed class AssetsModule : Module<Asset, int, AssetStore>
 		f.Forward("/{id}/mirror/{**rest}", services => services.GetRequiredService<Upstream>().Url + "/items/{id}");
 		f.Events.Use((s, cancellation) => s.Watch(cancellation));
 		f.Download("content").Use((_, id) => id == 1 ? Download.Stream(new MemoryStream("0123456789"u8.ToArray()), "text/plain", "ten.txt") : null);
+		f.Download("blob").Use((_, id) => id == 1 ? Download.Stream(new MemoryStream([0xff, 0x00, 0x01]), "application/octet-stream", "b.bin") : null);
 		f.Download("piped").Use(
 			(_, _) => Download.Write(async (pipe, cancellation) => _ = await pipe.WriteAsync("piped"u8.ToArray(), cancellation), "text/plain", "p.txt")
 		);

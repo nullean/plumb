@@ -24,6 +24,9 @@ public sealed class McpOptions
 	internal readonly HashSet<Type> Modules = [];
 	internal bool All;
 	internal bool Subscribe;
+
+	/// <summary>The most a tool that gives a file will carry, in bytes: a larger file is a tool error, because the answer is held in memory and sent as one message. 1 MiB by default.</summary>
+	public int MaxDownloadBytes { get; set; } = 1024 * 1024;
 	internal readonly List<McpPrompt> Prompts = [];
 
 	/// <summary>What the server calls itself to a client.</summary>
@@ -112,8 +115,7 @@ public static partial class McpExtensions
 	/// key or a bearer token, as for the routes).
 	/// </summary>
 	/// <remarks>
-	/// Tools and read-only resources (<c>plumb://notes</c> is the list, <c>plumb://notes/{id}</c> one item, each by the module's own list and show routes and rules), and prompts the app declares; no sessions and no server-sent events unless <c>Subscriptions()</c> is asked for. Actions that take an input
-	/// record, uploads, downloads and streams are not tools yet.
+	/// Tools and read-only resources (<c>plumb://notes</c> is the list, <c>plumb://notes/{id}</c> one item, each by the module's own list and show routes and rules), and prompts the app declares; no sessions and no server-sent events unless <c>Subscriptions()</c> is asked for. Downloads (<c>assets_content</c>) are tools too.
 	/// </remarks>
 	public static IEndpointConventionBuilder MapMcp(this IEndpointRouteBuilder app, string pattern = "/mcp", Action<McpOptions>? configure = null)
 	{
@@ -346,6 +348,8 @@ internal sealed partial class McpTool
 
 	public string[] Parameters => _parameters;
 
+	internal int MaxBytes { get; set; } = int.MaxValue;
+
 	public string Description => _description;
 
 	[GeneratedRegex(@"\{\*{0,2}([A-Za-z_]\w*)[^}]*\}")]
@@ -362,7 +366,11 @@ internal sealed partial class McpTool
 			foreach (var method in endpoint.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods ?? [])
 			{
 				if (Shape(module, raw, method) is { } shape)
-					tools.Add(Make(module, endpoint, raw, method, shape));
+				{
+					var tool = Make(module, endpoint, raw, method, shape);
+					tool.MaxBytes = options.MaxDownloadBytes;
+					tools.Add(tool);
+				}
 			}
 		}
 		return [.. tools.OrderBy(t => t.Name, StringComparer.Ordinal)];
@@ -384,6 +392,7 @@ internal sealed partial class McpTool
 			("PUT", 1) when item => ("update", ""),
 			("PATCH", 1) when item => ("patch", ""),
 			("DELETE", 1) when item => ("delete", ""),
+			("GET", 2) when segments[0].StartsWith('{') && module.Operations.Downloads.Contains(segments[1]) => ("download", segments[1]),
 			("POST", 1) when !item && (module.Operations.CollectionActions.Contains(segments[0]) || module.Operations.InputActions.ContainsKey(segments[0])) =>
 				("action", segments[0]),
 			("POST", 2) when segments[0].StartsWith('{') &&
@@ -395,7 +404,7 @@ internal sealed partial class McpTool
 	private static McpTool Make(ModuleEndpoint module, RouteEndpoint endpoint, string raw, string method, (string Verb, string Subject) shape)
 	{
 		var plural = module.BasePath.Trim('/').Replace('/', '_').Replace("{", "", StringComparison.Ordinal).Replace("}", "", StringComparison.Ordinal);
-		var name = shape.Verb == "action" ? $"{plural}_{shape.Subject}" : $"{plural}_{shape.Verb}";
+		var name = shape.Verb is "action" or "download" ? $"{plural}_{shape.Subject}" : $"{plural}_{shape.Verb}";
 		var subject = module.BasePath.Trim('/').Split('/')[^1];
 		var description = shape.Verb switch
 		{
@@ -405,6 +414,7 @@ internal sealed partial class McpTool
 			"update" => $"Replace one of {subject}.",
 			"patch" => $"Change some of the fields of one of {subject}.",
 			"delete" => $"Delete one of {subject}.",
+			"download" => $"Download {shape.Subject.Replace('-', ' ')} of one of {subject}.",
 			_ => $"{shape.Subject.Replace('-', ' ')}: an action on {subject}."
 		};
 		var parameters = Parameter().Matches(raw).Select(m => m.Groups[1].Value).ToArray();
@@ -479,6 +489,29 @@ internal sealed partial class McpTool
 			.ConfigureAwait(false)).Succeeded;
 	}
 
+	// a file as an agent can take it: text as text, anything else as a base64 blob with its type
+	private static JsonObject File(byte[] bytes, string? contentType, string path)
+	{
+		var type = contentType?.Split(';')[0].Trim() ?? "application/octet-stream";
+		var textual = type.StartsWith("text/", StringComparison.OrdinalIgnoreCase) || type.EndsWith(
+			"json",
+			StringComparison.OrdinalIgnoreCase
+		) || type.EndsWith("xml", StringComparison.OrdinalIgnoreCase);
+		if (textual)
+		{
+			try
+			{
+				return new JsonObject
+				{
+					["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = new UTF8Encoding(false, true).GetString(bytes) })
+				};
+			}
+			catch (DecoderFallbackException) { }
+		}
+		var resource = new JsonObject { ["uri"] = "plumb://file" + path, ["mimeType"] = type, ["blob"] = Convert.ToBase64String(bytes) };
+		return new JsonObject { ["content"] = new JsonArray(new JsonObject { ["type"] = "resource", ["resource"] = resource }) };
+	}
+
 	public async Task<JsonObject> CallAsync(HttpContext caller, JsonObject arguments)
 	{
 		var path = Parameter().Replace(
@@ -529,12 +562,16 @@ internal sealed partial class McpTool
 		}
 		else if (_method == HttpMethods.Post)
 			request.ContentLength = 0;
-		using var output = new MemoryStream();
+		using var output = new CappedStream(Verb == "download" ? MaxBytes : int.MaxValue);
 		context.Response.Body = output;
 		context.SetEndpoint(_endpoint);
 		try
 		{
 			await _endpoint.RequestDelegate!(context).ConfigureAwait(false);
+		}
+		catch (TooLargeException)
+		{
+			return McpExtensions.Failure($"The file is larger than the {MaxBytes} bytes a tool carries.");
 		}
 		catch (Exception e) when (e is not OperationCanceledException)
 		{
@@ -542,8 +579,10 @@ internal sealed partial class McpTool
 			caller.RequestServices.GetService<ILoggerFactory>()?.CreateLogger("Nullean.Plumb.Mcp").LogError(e, "The tool {Tool} failed.", Name);
 			return McpExtensions.Failure("The tool failed.");
 		}
-		var text = Encoding.UTF8.GetString(output.ToArray());
 		var status = context.Response.StatusCode;
+		if (Verb == "download" && status < 400)
+			return File(output.ToArray(), context.Response.ContentType, path);
+		var text = Encoding.UTF8.GetString(output.ToArray());
 		if (status >= 400)
 			return McpExtensions.Failure(text.Length > 0 ? text : $"The call was refused with {status}.");
 		var result = new JsonObject { ["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = text.Length > 0 ? text : "Done." }) };
@@ -788,4 +827,40 @@ internal sealed class McpSessions
 
 	private static JsonObject Error(JsonNode id, int code, string message) =>
 		new() { ["jsonrpc"] = "2.0", ["id"] = id, ["error"] = new JsonObject { ["code"] = code, ["message"] = message } };
+}
+
+internal sealed class TooLargeException : Exception;
+
+// holds what a route writes, up to a limit: a file larger than a tool carries is refused as it is written and not after it is all in memory
+internal sealed class CappedStream(int limit) : MemoryStream
+{
+	private void Check(int more)
+	{
+		if (Length + more > limit)
+			throw new TooLargeException();
+	}
+
+	public override void Write(byte[] buffer, int offset, int count)
+	{
+		Check(count);
+		base.Write(buffer, offset, count);
+	}
+
+	public override void Write(ReadOnlySpan<byte> buffer)
+	{
+		Check(buffer.Length);
+		base.Write(buffer);
+	}
+
+	public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+	{
+		Check(buffer.Length);
+		return base.WriteAsync(buffer, cancellationToken);
+	}
+
+	public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+	{
+		Check(count);
+		return base.WriteAsync(buffer, offset, count, cancellationToken);
+	}
 }
