@@ -32,6 +32,7 @@ let Libraries =
       "Nullean.Plumb.Proxy"
       "Nullean.Plumb.Assets"
       "Nullean.Plumb.Auth"
+      "Nullean.Plumb.Content"
       "Nullean.Plumb.Testing" ]
 
 let TemplatePackage = "Nullean.Plumb.Templates"

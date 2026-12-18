@@ -19,6 +19,7 @@
     <ProjectReference Include="../../src/Nullean.Plumb.Proxy/Nullean.Plumb.Proxy.csproj" />
     <ProjectReference Include="../../src/Nullean.Plumb.Assets/Nullean.Plumb.Assets.csproj" />
     <ProjectReference Include="../../src/Nullean.Plumb.Auth/Nullean.Plumb.Auth.csproj" />
+    <ProjectReference Include="../../src/Nullean.Plumb.Content/Nullean.Plumb.Content.csproj" />
     <ProjectReference Include="../../src/Nullean.Plumb.Testing/Nullean.Plumb.Testing.csproj" />
     <PackageReference Include="Nullean.Entities" />
     <ProjectReference Include="../../src/Nullean.Plumb.SourceGenerators/Nullean.Plumb.SourceGenerators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />

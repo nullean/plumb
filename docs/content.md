@@ -1,0 +1,45 @@
+# Content pages
+
+An app that is mostly modules still has pages that are only text: a guide, an about page, a changelog. `Nullean.Plumb.Content` serves a folder of Markdown
+files as those, in the same layout as the modules' pages, with nothing generated and no module to write.
+
+```csharp
+var docs = app.MapContent("/docs", new PhysicalFileProvider(Path.Combine(builder.Environment.ContentRootPath, "Docs")), o => o.Title = "Documentation");
+```
+
+The files come from any `IFileProvider`: a folder, or files embedded in the assembly (`ManifestEmbeddedFileProvider`). They are read once, when
+`MapContent` is called, so a change shows after a restart; there is no watcher to leak or to race a deployment.
+
+| Address | Answer |
+|---|---|
+| `/docs/` | the page `index.md` (if there is one), then a list of the pages with their descriptions |
+| `/docs/intro` | `intro.md` in the app's layout, `ETag`ged and revalidated, with a `Link: rel="alternate"` to its Markdown |
+| `/docs/intro.md`, or `Accept: text/markdown` | the Markdown as written, without the front matter |
+| `/docs/guides/getting-started` | `guides/Getting Started.md`: an address is lower case words and dashes, whatever the file is called |
+
+A file may start with front matter between `---` lines:
+
+```markdown
+---
+title: Getting started
+description: Where to start
+date: 2026-03-01
+order: 1
+draft: true
+---
+```
+
+Without a `title` the first `# heading` is used, then the file name. Pages are ordered by `order` (those without one last), then newest `date` first,
+then title; a `draft: true` page is not served or listed. `docs.Pages` is that list for a layout's menu: `Title`, `Description`, `Date`,
+`Url` (without the path base) and the `Html`.
+
+## What a file can say
+
+Markdown with tables, task lists, heading ids and bare links. **HTML in a file is shown as text**, not run: whoever can edit a file or open a pull request can
+not put a script in a page. If the files are yours alone, `o.AllowHtml = true` lets it through. Only the address is taken from a file name, and addresses are
+only ever looked up in what was read, never opened, so `..` and the like find nothing.
+
+## What it does not do
+
+No code highlighting, no sitemap or feed entries and no search: `Pages` has what is needed to write them, and the feed and sitemap of modules are not
+shared with it yet. Pages are not translated by `WithTexts`; write them in the language they are for.

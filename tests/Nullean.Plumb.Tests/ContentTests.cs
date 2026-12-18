@@ -1,0 +1,272 @@
+using System.Net;
+using System.Text.RegularExpressions;
+using AwesomeAssertions;
+using CsCheck;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Primitives;
+using Nullean.Plumb.Content;
+
+namespace Nullean.Plumb.Tests;
+
+/// <summary>A folder of files that is only in memory.</summary>
+internal sealed class MemoryFiles(IReadOnlyDictionary<string, string> files) : IFileProvider
+{
+	public IDirectoryContents GetDirectoryContents(string subpath)
+	{
+		var folder = subpath.Trim('/');
+		var prefix = folder.Length == 0 ? "" : folder + "/";
+		var entries = new List<IFileInfo>();
+		foreach (var path in files.Keys.Where(p => p.StartsWith(prefix, StringComparison.Ordinal)))
+		{
+			var rest = path[prefix.Length..];
+			var slash = rest.IndexOf('/', StringComparison.Ordinal);
+			if (slash < 0)
+				entries.Add(new Entry(rest, files[path], false));
+			else if (entries.All(e => e.Name != rest[..slash]))
+				entries.Add(new Entry(rest[..slash], "", true));
+		}
+		return new Contents(entries);
+	}
+
+	public IFileInfo GetFileInfo(string subpath) =>
+		files.TryGetValue(subpath.Trim('/'), out var text) ? new Entry(Path.GetFileName(subpath), text, false) : new NotFoundFileInfo(subpath);
+
+	public IChangeToken Watch(string filter) => NullChangeToken.Singleton;
+
+	private sealed class Contents(List<IFileInfo> entries) : IDirectoryContents
+	{
+		public bool Exists => true;
+
+		public IEnumerator<IFileInfo> GetEnumerator() => entries.GetEnumerator();
+
+		System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+	}
+
+	private sealed class Entry(string name, string text, bool directory) : IFileInfo
+	{
+		public bool Exists => true;
+
+		public long Length => text.Length;
+
+		public string? PhysicalPath => null;
+
+		public string Name => name;
+
+		public DateTimeOffset LastModified => DateTimeOffset.UnixEpoch;
+
+		public bool IsDirectory => directory;
+
+		public Stream CreateReadStream() => new MemoryStream(System.Text.Encoding.UTF8.GetBytes(text));
+	}
+}
+
+public sealed partial class ContentTests
+{
+	private static readonly Dictionary<string, string> Docs = new()
+	{
+		["index.md"] = "Welcome to the **docs**.",
+		["intro.md"] = "---\ntitle: Introduction\ndescription: Where to start\norder: 1\n---\n# Hello\n\nA [link](https://example.com) and `code`.\n",
+		["guides/Getting Started.md"] = "---\ntitle: \"Getting started\"\ndate: 2026-03-01\n---\nSteps.\n",
+		["guides/newer.md"] = "---\ntitle: Newer\ndate: 2026-05-01\n---\nNewer steps.\n",
+		["secret.md"] = "---\ntitle: Not yet\ndraft: true\n---\nNo.\n",
+		["raw.md"] = "# Raw\n\n<script>alert(1)</script>\n\n<b>bold</b>\n",
+		["notes.txt"] = "not markdown"
+	};
+
+	[GeneratedRegex(@"^[a-z0-9\-]+(/[a-z0-9\-]+)*$")]
+	private static partial Regex Slugs();
+
+	private static async Task<(WebApplication App, ContentSection Section)> Start(
+		IReadOnlyDictionary<string, string>? docs = null,
+		Action<ContentOptions>? configure = null,
+		string? pathBase = null
+	)
+	{
+		var builder = WebApplication.CreateBuilder();
+		_ = builder.WebHost.UseTestServer();
+		Host.Services(builder);
+		_ = builder.Services.AddModules().AddJson().AddHtml();
+		var app = builder.Build();
+		if (pathBase is not null)
+			_ = app.UsePathBase(pathBase);
+		var section = app.MapContent("/docs", new MemoryFiles(docs ?? Docs), configure);
+		await app.StartAsync();
+		return (app, section);
+	}
+
+	private static async Task<(HttpResponseMessage Response, string Body)> Get(
+		WebApplication app,
+		string path,
+		string accept = "text/html",
+		string? match = null
+	)
+	{
+		using var request = new HttpRequestMessage(HttpMethod.Get, path);
+		request.Headers.Accept.ParseAdd(accept);
+		if (match is not null)
+			request.Headers.TryAddWithoutValidation("If-None-Match", match);
+		var response = await app.GetTestClient().SendAsync(request);
+		return (response, await response.Content.ReadAsStringAsync());
+	}
+
+	[Test]
+	public async Task A_file_is_a_page_in_the_apps_layout_with_its_front_matter_title()
+	{
+		var (app, _) = await Start();
+		await using var _ = app;
+
+		var (response, page) = await Get(app, "/docs/intro");
+
+		response.StatusCode.Should().Be(HttpStatusCode.OK);
+		page
+			.Should()
+			.Contain("<title>Introduction</title>")
+			.And
+			.Contain("<h1 id=\"hello\">Hello</h1>")
+			.And
+			.Contain("<a href=\"https://example.com\">link</a>")
+			.And
+			.Contain("<code>code</code>");
+		page.Should().Contain("<main id=\"main\"><article>");
+		response.Headers.Vary.Should().Contain("Accept");
+		response.Headers.GetValues("Link").Single().Should().Be("</docs/intro.md>; rel=\"alternate\"; type=\"text/markdown\"");
+	}
+
+	[Test]
+	public async Task The_index_lists_the_pages_in_order_under_the_intro_and_leaves_out_drafts_and_other_files()
+	{
+		var (app, section) = await Start();
+		await using var _ = app;
+
+		var (_, page) = await Get(app, "/docs/");
+
+		page.Should().Contain("Welcome to the <strong>docs</strong>.");
+		var links = Regex.Matches(page, "<li><a href=\"([^\"]+)\"").Select(m => m.Groups[1].Value).ToArray();
+		// order: 1 first, then the dated ones newest first (the undated, unordered ones last), nested slugs as paths
+		links.Should().Equal("/docs/intro", "/docs/guides/newer", "/docs/guides/getting-started", "/docs/raw");
+		page.Should().Contain(" &mdash; Where to start").And.NotContain("Not yet").And.NotContain("notes");
+		section.Pages.Select(p => p.Slug).Should().Equal("intro", "guides/newer", "guides/getting-started", "raw");
+	}
+
+	[Test]
+	public async Task A_page_is_markdown_by_extension_or_by_accept_and_a_page_for_a_browser_or_anything()
+	{
+		var (app, _) = await Start();
+		await using var _ = app;
+
+		var (byExtension, text) = await Get(app, "/docs/intro.md");
+		var (byAccept, same) = await Get(app, "/docs/intro", "text/markdown");
+		var (any, page) = await Get(app, "/docs/intro", "*/*");
+		var (both, preferred) = await Get(app, "/docs/intro", "text/html, text/markdown;q=0.5");
+
+		byExtension.Content.Headers.ContentType!.MediaType.Should().Be("text/markdown");
+		text.Should().StartWith("# Hello").And.NotContain("title: Introduction");
+		same.Should().Be(text);
+		byAccept.Content.Headers.ContentType!.MediaType.Should().Be("text/markdown");
+		any.Content.Headers.ContentType!.MediaType.Should().Be("text/html");
+		page.Should().Contain("<h1 id=\"hello\">");
+		both.Content.Headers.ContentType!.MediaType.Should().Be("text/html");
+		preferred.Should().Contain("<article>");
+	}
+
+	[Test]
+	public async Task A_page_is_revalidated_by_its_etag_and_a_different_form_has_a_different_one()
+	{
+		var (app, _) = await Start();
+		await using var _ = app;
+
+		var (first, _) = await Get(app, "/docs/intro");
+		var tag = first.Headers.ETag!.Tag;
+		var (again, _) = await Get(app, "/docs/intro", match: tag);
+		var (markdown, _) = await Get(app, "/docs/intro.md");
+
+		first.Headers.CacheControl!.NoCache.Should().BeTrue();
+		again.StatusCode.Should().Be(HttpStatusCode.NotModified);
+		markdown.Headers.ETag!.Tag.Should().NotBe(tag);
+	}
+
+	[Test]
+	public async Task Html_in_a_file_is_text_unless_the_app_says_otherwise()
+	{
+		var (app, _) = await Start();
+		await using var _ = app;
+		var (open, allowed) = await Start(configure: o => o.AllowHtml = true);
+		await using var _2 = open;
+
+		var (_, safe) = await Get(app, "/docs/raw");
+		var (_, trusted) = await Get(open, "/docs/raw");
+
+		safe.Should().Contain("&lt;script&gt;alert(1)&lt;/script&gt;").And.Contain("&lt;b&gt;bold&lt;/b&gt;").And.NotContain("<script>alert");
+		trusted.Should().Contain("<script>alert(1)</script>").And.Contain("<b>bold</b>");
+		allowed.Pages.Should().HaveCount(4);
+	}
+
+	[Test]
+	public async Task Under_a_path_base_the_links_carry_it_and_an_unknown_page_is_not_found()
+	{
+		var (app, _) = await Start(pathBase: "/site");
+		await using var _ = app;
+
+		var (_, index) = await Get(app, "/site/docs/");
+		var (missing, _) = await Get(app, "/site/docs/nope");
+		var (secret, _) = await Get(app, "/site/docs/secret");
+		var (traversal, _) = await Get(app, "/site/docs/..%2f..%2fetc/passwd");
+
+		index.Should().Contain("href=\"/site/docs/intro\"");
+		missing.StatusCode.Should().Be(HttpStatusCode.NotFound);
+		secret.StatusCode.Should().Be(HttpStatusCode.NotFound);
+		traversal.StatusCode.Should().Be(HttpStatusCode.NotFound);
+	}
+
+	[Test]
+	public async Task Whatever_the_files_are_called_every_page_has_a_plain_address_that_answers()
+	{
+		var name = Gen.Char["abc XYZ.-_()%&é日 "].List[1, 12].Select(c => string.Concat(c));
+
+		await Gen
+			.Select(name, name)
+			.List[1, 5]
+			.SampleAsync(
+				async names =>
+				{
+					var docs = names.Select((n, i) => (Key: $"{n.Item1}-{i}/{n.Item2}.md", Value: $"---\ntitle: T{i}\n---\nBody {i}\n")).ToDictionary(
+						x => x.Key,
+						x => x.Value
+					);
+					var (app, section) = await Start(docs);
+					await using var _ = app;
+
+					section.Pages.Should().HaveCount(docs.Count);
+					foreach (var page in section.Pages)
+					{
+						page.Slug.Should().MatchRegex(Slugs());
+						var (response, body) = await Get(app, page.Url);
+						response.StatusCode.Should().Be(HttpStatusCode.OK);
+						body.Should().Contain("Body");
+					}
+				},
+				iter: 25
+			);
+	}
+
+	[Test]
+	public async Task Whatever_the_title_says_it_is_the_pages_title()
+	{
+		var title = Gen.Char["abc XYZ.-_()%&é日 #<>!?"].List[1, 20].Select(c => string.Concat(c).Trim()).Where(t => t.Length > 0 && t[0] is not ('"' or '\''));
+
+		await title.SampleAsync(
+			async text =>
+			{
+				var (app, section) = await Start(new Dictionary<string, string> { ["p.md"] = $"---\ntitle: {text}\n---\nx\n" });
+				await using var _ = app;
+
+				section.Pages.Single().Title.Should().Be(text);
+			},
+			iter: 40
+		);
+	}
+}

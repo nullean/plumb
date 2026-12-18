@@ -24,6 +24,8 @@
     <!-- the JWT handler the docs point at, tested against the same modules (tests only) -->
     <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="11.0.1" Condition="'$(TargetFramework)' != 'net10.0'" />
     <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.16" Condition="'$(TargetFramework)' == 'net10.0'" />
+    <!-- what Nullean.Plumb.Content renders Markdown with: publishes NativeAOT with no warnings -->
+    <PackageVersion Include="Markdig" Version="1.6.0" />
     <!-- the slices Nullean.Plumb.Html renders -->
     <PackageVersion Include="CsCheck" Version="5.0.2" />
     <PackageVersion Include="RazorSlices" Version="0.12.2" />
