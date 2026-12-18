@@ -4,7 +4,16 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Nullean.Plumb.Html;
 
 /// <summary>One thing a property may be: the <paramref name="Value"/> a form posts and the <paramref name="Label"/> a person reads.</summary>
-public sealed record Choice(string Value, string Label);
+/// <param name="Value">What a form posts.</param>
+/// <param name="Label">What a person reads.</param>
+public sealed record Choice(string Value, string Label)
+{
+	/// <summary>
+	/// Where the thing chosen is: a page shows the label as a link to it. A path from the root (<c>/authors/3</c>) or an <c>http</c> or <c>https</c> address; anything else
+	/// (<c>javascript:</c>, a protocol-relative <c>//host</c>) is not made a link.
+	/// </summary>
+	public string? Url { get; init; }
+}
 
 /// <summary>What <see cref="HtmlRegistration.WithChoices{T}"/> registers: where the choices of one property come from.</summary>
 internal sealed record ChoiceSource(Type Owner, string Property, Func<IServiceProvider, CancellationToken, ValueTask<IReadOnlyList<Choice>>> Load);
@@ -43,6 +52,16 @@ internal static class Pickers
 	/// <summary>What a person reads for a value: the label of its choice, or the value when it is none of them.</summary>
 	public static string? Label(Type owner, string property, string? value) =>
 		Of(owner, property) is { } choices && value is not null ? choices.FirstOrDefault(c => c.Value == value)?.Label ?? value : value;
+
+	/// <summary>Where the choice a value stands for is, when the choice says and it is somewhere safe to link to.</summary>
+	public static string? Url(Type owner, string property, string? value) =>
+		Of(owner, property)?.FirstOrDefault(c => c.Value == value)?.Url is { } url && Safe(url) ? url : null;
+
+	internal static bool Safe(string url) =>
+		(url.StartsWith('/') && !url.StartsWith("//", StringComparison.Ordinal) && !url.StartsWith("/\\", StringComparison.Ordinal)) || url.StartsWith(
+			"https://",
+			StringComparison.OrdinalIgnoreCase
+		) || url.StartsWith("http://", StringComparison.OrdinalIgnoreCase);
 
 	private sealed class Scope(Dictionary<(Type, string), IReadOnlyList<Choice>>? before) : IDisposable
 	{

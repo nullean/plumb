@@ -51,6 +51,52 @@ public sealed class PickerTests
 	}
 
 	[Test]
+	public async Task A_choice_that_says_where_it_is_is_a_link_on_the_page_and_in_the_list()
+	{
+		await using var host = await Start(
+			(_, _) => ValueTask.FromResult<IReadOnlyList<Choice>>([new("2", "Boardroom <big>") { Url = "/rooms/2?a=1&b=\"2\"" }])
+		);
+
+		var show = await host.PageAsync("/bookings/1");
+		var list = await host.PageAsync("/bookings");
+		var form = await host.PageAsync("/bookings/new");
+
+		show.Should().Contain("<dd><a href=\"/rooms/2?a=1&amp;b=&quot;2&quot;\">Boardroom &lt;big&gt;</a></dd>");
+		list.Should().Contain("<a href=\"/rooms/2?a=1&amp;b=&quot;2&quot;\">Boardroom &lt;big&gt;</a>");
+		// a form still offers the name to pick, not a link
+		form.Should().Contain("<option value=\"2\">Boardroom &lt;big&gt;</option>").And.NotContain("href=\"/rooms/2");
+	}
+
+	[Test]
+	[Arguments("javascript:alert(1)")]
+	[Arguments("//evil.example/x")]
+	[Arguments("/\\evil.example")]
+	[Arguments("data:text/html,x")]
+	[Arguments("rooms/2")]
+	[Arguments("")]
+	public async Task An_address_that_is_not_a_path_or_an_http_one_is_never_a_link(string url)
+	{
+		await using var host = await Start((_, _) => ValueTask.FromResult<IReadOnlyList<Choice>>([new("2", "Boardroom") { Url = url }]));
+
+		var show = await host.PageAsync("/bookings/1");
+
+		show.Should().Contain("<dd>Boardroom</dd>");
+	}
+
+	[Test]
+	[Arguments("/rooms/2")]
+	[Arguments("https://example.com/rooms/2")]
+	[Arguments("HTTP://example.com/r")]
+	public async Task A_path_or_an_http_address_is_a_link(string url)
+	{
+		await using var host = await Start((_, _) => ValueTask.FromResult<IReadOnlyList<Choice>>([new("2", "Boardroom") { Url = url }]));
+
+		var show = await host.PageAsync("/bookings/1");
+
+		show.Should().Contain($"<dd><a href=\"{url}\">Boardroom</a></dd>");
+	}
+
+	[Test]
 	public async Task The_choice_of_a_booking_is_selected_when_it_is_edited_and_a_room_that_is_gone_is_shown_by_its_key()
 	{
 		await using var host = await Start((_, _) => ValueTask.FromResult<IReadOnlyList<Choice>>([new("1", "Aquarium")]));

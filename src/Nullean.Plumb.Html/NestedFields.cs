@@ -109,6 +109,9 @@ internal static class FieldRendering
 		return nested.Descend(owner, namePrefix + first, pathPrefix + first, member[(dot + 1)..], label, kind, context, attributes);
 	}
 
+	/// <summary>Where the value of a picker's property is, when its choice says.</summary>
+	public static string? Link<T>(FieldInfo<T> field, T owner) => field.Nested is null ? Pickers.Url(typeof(T), field.Name, field.Value(owner)) : null;
+
 	public static string? Display<T>(FieldInfo<T> field, T owner) =>
 		field.Nested is { } nested ? nested.Display(owner) : Pickers.Label(typeof(T), field.Name, field.Value(owner));
 }
