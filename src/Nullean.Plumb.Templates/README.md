@@ -31,5 +31,7 @@ docker build -t acme-notes . && docker run --rm -p 8080:8080 acme-notes
 ```
 
 
+Before it runs in a container or on several instances, say where the Data Protection keys go, or each restart signs everyone out and refuses open forms: see [Data Protection keys](https://github.com/nullean/plumb/blob/main/docs/security.md#data-protection-keys).
+
 `/notes` answers a browser with pages and anything that asks for JSON with JSON. The document is at `/openapi/v1.json`.
 The web project publishes NativeAOT, so a JSON type you add goes on the `AppJson` context in `Program.cs`.
