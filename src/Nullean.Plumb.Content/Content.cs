@@ -36,6 +36,13 @@ public sealed class ContentOptions
 	/// a deployed site's files do not change under it, and a watch is a handle the operating system counts.
 	/// </summary>
 	public bool? ReloadOnChange { get; set; }
+
+	/// <summary>
+	/// Whether fenced code of a known language (<c>csharp</c>, <c>javascript</c>/<c>typescript</c>, <c>json</c>, <c>bash</c>, <c>sql</c>, <c>yaml</c>) is coloured, as the page is made: spans of
+	/// <c>tok-comment</c>, <c>tok-string</c>, <c>tok-number</c> and <c>tok-keyword</c>, which the default stylesheet colours for light and dark. On by default; a block of another
+	/// language, or none, is written as it was.
+	/// </summary>
+	public bool Highlight { get; set; } = true;
 }
 
 /// <summary>The pages of one folder, for a menu or a list in a layout: what <c>MapContent</c> found, in order.</summary>
@@ -204,6 +211,8 @@ public static class ContentExtensions
 	private static MarkdownPipeline Pipeline(ContentOptions options)
 	{
 		var builder = new MarkdownPipelineBuilder().UsePipeTables().UseAutoIdentifiers().UseTaskLists().UseAutoLinks();
+		if (options.Highlight)
+			builder.Extensions.Add(new HighlightExtension());
 		return (options.AllowHtml ? builder : builder.DisableHtml()).Build();
 	}
 

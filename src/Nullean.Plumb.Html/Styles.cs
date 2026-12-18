@@ -65,6 +65,12 @@ internal static class Styles
 		.pager { display: flex; flex-wrap: wrap; gap: .25rem .75rem; align-items: center; margin: 1rem 0; }
 		.pager [aria-current] { font-weight: 600; }
 		[data-plumb-more] td, [data-plumb-more]:is(li, div) { text-align: center; }
+		pre { overflow-x: auto; padding: .75rem 1rem; background: var(--plumb-soft); border-radius: .375rem; }
+		code { font: .9em ui-monospace, SFMono-Regular, Menlo, monospace; }
+		.tok-comment { color: light-dark(#5f6b7a, #8b95a5); font-style: italic; }
+		.tok-string { color: light-dark(#0b6b3a, #8fd6a8); }
+		.tok-number { color: light-dark(#9a4a00, #f0b36b); }
+		.tok-keyword { color: light-dark(#7a2ea8, #c9a0ff); }
 		[hidden] { display: none; }
 		.visually-hidden { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 		[popover] { border: 1px solid var(--plumb-line); border-radius: .5rem; padding-block: 1rem; padding-inline: 1.5rem; background: Canvas; color: CanvasText; max-inline-size: min(30rem, 90vw); }
