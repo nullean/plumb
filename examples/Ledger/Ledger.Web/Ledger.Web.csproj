@@ -11,6 +11,7 @@
     <PackageReference Include="SQLitePCLRaw.lib.e_sqlite3" />
     <PackageReference Include="Nullean.Entities" />
     <ProjectReference Include="../../../src/Nullean.Plumb/Nullean.Plumb.csproj" />
+    <ProjectReference Include="../../../src/Nullean.Plumb.Sqlite/Nullean.Plumb.Sqlite.csproj" />
     <!-- analyzers come with the packages; a project reference has to ask for them -->
     <ProjectReference Include="../../../src/Nullean.Plumb.SourceGenerators/Nullean.Plumb.SourceGenerators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>

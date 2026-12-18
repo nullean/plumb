@@ -273,6 +273,13 @@ let runLedger (binary: string) =
 
         let status, _ = send HttpMethod.Put "/entries/1" [ "If-Match", "\"1\"" ] (Some """{"title":"Rent","text":"Mar"}""")
         expect "a replace with a stale version is a 412" (status = HttpStatusCode.PreconditionFailed)
+
+        let status, body = send HttpMethod.Post "/tags" [] (Some """{"name":"monthly"}""")
+        expect "a document store makes the row and its id" (status = HttpStatusCode.Created && body.Contains "\"id\":1")
+        let status, body = send HttpMethod.Get "/tags" [] None
+        expect "and lists it back" (status = HttpStatusCode.OK && body.Contains "monthly")
+        let status, _ = send HttpMethod.Post "/tags" [] (Some """{"name":""}""")
+        expect "a broken rule of a document is a 400" (status = HttpStatusCode.BadRequest)
     finally
         if not app.HasExited then app.Kill()
         if IO.File.Exists file then IO.File.Delete file

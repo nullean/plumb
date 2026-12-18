@@ -1,6 +1,25 @@
 namespace Nullean.Plumb;
 
 /// <summary>
+/// What a module needs of a store that has nothing else to say about its data: <see cref="MemoryStoreExtensions.UseStore"/> declares list, show, create, update and
+/// delete over it. <see cref="MemoryStore{T, TId}"/> is one; <c>Nullean.Plumb.Sqlite</c> has another.
+/// </summary>
+public interface IEntityStore<T, TId> where T : class where TId : notnull
+{
+	IReadOnlyList<T> All();
+
+	T? Find(TId id);
+
+	/// <summary>Adds it with an id of the store's making, whatever it came with, and returns what was stored.</summary>
+	T Add(T item);
+
+	/// <summary>Replaces what has this id, keeping the id; null when nothing does.</summary>
+	T? Replace(TId id, T item);
+
+	bool Remove(TId id);
+}
+
+/// <summary>
 /// A store in memory, in insertion order, for the first day of an app and for tests: it is the service of a module that has nothing else to say about
 /// its data. Register it as a singleton (<c>services.AddSingleton(new MemoryStore&lt;Note, int&gt;(n =&gt; n.Id, (n, id) =&gt; n with { Id = id }))</c>) and
 /// declare the module with <see cref="MemoryStoreExtensions.UseMemoryStore"/>; when the data moves to a database, give the module a service of its own.
@@ -8,7 +27,7 @@ namespace Nullean.Plumb;
 /// <remarks>It is safe to share between requests. Nothing is kept past the process.</remarks>
 /// <typeparam name="T">The entity.</typeparam>
 /// <typeparam name="TId">Its id: <c>int</c> and <c>long</c> count up from the largest seed, a <c>Guid</c> is a version 7 and a <c>string</c> a Guid without dashes. Any other asks for <c>newId</c>.</typeparam>
-public sealed class MemoryStore<T, TId> where T : class where TId : notnull
+public sealed class MemoryStore<T, TId> : IEntityStore<T, TId> where T : class where TId : notnull
 {
 	private readonly Lock _gate = new();
 	private readonly List<T> _items = [];
@@ -108,7 +127,12 @@ public static class MemoryStoreExtensions
 	/// Declares list, show, create, update and delete over a <see cref="MemoryStore{T, TId}"/>, so a module with plain CRUD is its entity and one line.
 	/// Anything declared after it is added to, or replaces, these: <c>f.Update.When(...)</c>, an action, a policy.
 	/// </summary>
-	public static void UseMemoryStore<T, TId>(this ModuleBuilder<T, TId, MemoryStore<T, TId>> f) where T : class where TId : notnull
+	public static void UseMemoryStore<T, TId>(this ModuleBuilder<T, TId, MemoryStore<T, TId>> f) where T : class where TId : notnull => f.UseStore();
+
+	/// <summary>As <see cref="UseMemoryStore"/>, over any <see cref="IEntityStore{T, TId}"/> that is the module's service.</summary>
+	public static void UseStore<T, TId, TStore>(
+		this ModuleBuilder<T, TId, TStore> f
+	) where T : class where TId : notnull where TStore : class, IEntityStore<T, TId>
 	{
 		_ = f.List.Use(s => s.All());
 		_ = f.Show.Use((s, id) => s.Find(id));
