@@ -467,4 +467,97 @@ public sealed partial class AccountTests
 		PasswordHasher.Verify("anything", stored).Should().BeFalse();
 		PasswordHasher.NeedsRehash(stored).Should().BeTrue();
 	}
+
+	[Test]
+	public async Task One_address_posting_too_often_is_told_to_wait_and_may_try_again_when_the_window_is_over()
+	{
+		await using var site = await Site.Start(o => o.MaxRequestsPerAddress = 3);
+		var browser = site.Browser();
+
+		var answers = new List<HttpResponseMessage>();
+		for (var i = 0; i < 5; i++)
+			answers.Add((await browser.Post("/login/password", "/login", false, ("email", "a@example.com"), ("password", "x"))).Response);
+		var page = await browser.Get("/login");
+		site.Time.Advance(TimeSpan.FromSeconds(61));
+		var later = await browser.Post("/login/password", "/login", false, ("email", "a@example.com"), ("password", "x"));
+
+		answers
+			.Select(a => a.StatusCode)
+			.Should()
+			.Equal(
+				HttpStatusCode.BadRequest,
+				HttpStatusCode.BadRequest,
+				HttpStatusCode.BadRequest,
+				HttpStatusCode.TooManyRequests,
+				HttpStatusCode.TooManyRequests
+			);
+		answers[3].Headers.RetryAfter!.Delta!.Value.TotalSeconds.Should().BeInRange(1, 60);
+		page.Response.StatusCode.Should().Be(HttpStatusCode.OK);
+		later.Response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+	}
+
+	[Test]
+	public async Task Every_account_route_that_posts_is_limited_and_the_limit_can_be_turned_off()
+	{
+		await using var limited = await Site.Start(o => o.MaxRequestsPerAddress = 1);
+		await using var free = await Site.Start(o => o.MaxRequestsPerAddress = 0);
+
+		// /password is only reached signed in, and is limited then
+		foreach (var path in new[] { "/login/password", "/register", "/confirm", "/forgot", "/reset" })
+		{
+			var browser = limited.Browser();
+			_ = await browser.Post(path, path, false);
+			var second = await browser.Post(path, path, false);
+			second.Response.StatusCode.Should().Be(HttpStatusCode.TooManyRequests, path);
+		}
+		var open = free.Browser();
+		for (var i = 0; i < 30; i++)
+			(await open.Post("/forgot", "/forgot", false)).Response.StatusCode.Should().NotBe(HttpStatusCode.TooManyRequests);
+	}
+
+	[Test]
+	public async Task A_mailbox_gets_a_few_reset_mails_an_hour_and_the_page_never_says_which_were_sent()
+	{
+		await using var site = await Site.Start(o => o.MaxRequestsPerAddress = 0);
+		var browser = site.Browser();
+		await Register(site, browser);
+		await Confirm(site, browser);
+		var before = site.Mail.Sent.Count;
+
+		var pages = new List<string>();
+		for (var i = 0; i < 6; i++)
+			pages.Add(Strip((await browser.Post("/forgot", "/forgot", true, ("email", "ada@example.com"))).Body));
+		_ = await site.Deliver();
+		var sent = site.Mail.Sent.Count - before;
+		site.Time.Advance(TimeSpan.FromMinutes(61));
+		_ = await browser.Post("/forgot", "/forgot", true, ("email", "ada@example.com"));
+		_ = await site.Deliver();
+
+		sent.Should().Be(3);
+		pages.Distinct().Should().HaveCount(1);
+		(site.Mail.Sent.Count - before).Should().Be(4);
+	}
+
+	[Test]
+	public async Task Whatever_the_limit_and_the_number_of_posts_exactly_the_excess_is_refused()
+	{
+		await Gen.Select(Gen.Int[1, 8], Gen.Int[0, 14]).SampleAsync(
+			async t =>
+			{
+				var (max, posts) = t;
+				await using var site = await Site.Start(o => o.MaxRequestsPerAddress = max);
+				var browser = site.Browser();
+
+				var refused = 0;
+				for (var i = 0; i < posts; i++)
+				{
+					if ((await browser.Post("/forgot", "/forgot", false)).Response.StatusCode == HttpStatusCode.TooManyRequests)
+						refused++;
+				}
+
+				refused.Should().Be(Math.Max(0, posts - max));
+			},
+			iter: 25
+		);
+	}
 }

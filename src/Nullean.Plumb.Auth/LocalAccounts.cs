@@ -44,6 +44,18 @@ public sealed class AccountOptions
 	/// <summary>False when accounts are made some other way (an invitation, an admin): <c>/register</c> is not mapped.</summary>
 	public bool AllowRegistration { get; set; } = true;
 
+	/// <summary>
+	/// The most posts to the account routes (sign-in, sign-up, forgot, reset, change) from one address in <see cref="RateWindow"/>, then a <c>429</c> with
+	/// <c>Retry-After</c>. Without it a script can try one password on many accounts, which a lockout of each account does not see. Zero turns it off. The address is
+	/// the connection's: behind a proxy, call <c>UseForwardedHeaders</c> so that it is the visitor's and not the proxy's.
+	/// </summary>
+	public int MaxRequestsPerAddress { get; set; } = 20;
+
+	public TimeSpan RateWindow { get; set; } = TimeSpan.FromMinutes(1);
+
+	/// <summary>The most reset links mailed to one mailbox in an hour, however many ask: the rest are answered the same and not sent. Zero turns it off.</summary>
+	public int MaxResetMailsPerHour { get; set; } = 3;
+
 	/// <summary>The rounds of PBKDF2. Lower it for tests only, and never below 1,000.</summary>
 	public int HashRounds { get; set; } = PasswordHasher.DefaultRounds;
 
@@ -64,8 +76,8 @@ public static class LocalAccountsRegistration
 	/// <c>o.InMemory()</c>) and <see cref="AccountOptions.BaseUrl"/>; the app does not start without them.
 	/// </summary>
 	/// <remarks>
-	/// What it does not do, and the app has to: limit requests by address (an attacker can try one password on many accounts, which a per-account
-	/// lockout does not see), second factors, and keep the data-protection keys where every instance can read them, since the links are protected with them.
+	/// Posts are limited by address and reset mails by mailbox (see <see cref="AccountOptions.MaxRequestsPerAddress"/>). What it does not do, and the app has to:
+	/// second factors, and keep the data-protection keys where every instance can read them, since the links are protected with them.
 	/// </remarks>
 	public static AuthBuilder LocalAccounts(this AuthBuilder auth, Action<AccountOptions> configure)
 	{
@@ -78,6 +90,7 @@ public static class LocalAccountsRegistration
 		if (options.UseMemory)
 			services.TryAddSingleton<IAccountStore, InMemoryAccountStore>();
 		_ = services.AddSingleton<AccountTokens>();
+		_ = services.AddSingleton<AttemptLimiter>();
 		// a session of a password that has since changed is not one: what a user does after a reset to throw out whoever had it
 		_ = services.PostConfigure<CookieAuthenticationOptions>(CookieAuthenticationDefaults.AuthenticationScheme, o =>
 		{
@@ -136,7 +149,7 @@ internal static class Accounts
 		if (services.GetService<IMailOutbox>() is null)
 			throw new InvalidOperationException("LocalAccounts sends links by mail: call AddMail on the builder.");
 
-		_ = app.MapPost(SignInRoutes.Login + "/password", context => SignIn(context, options)).AllowAnonymous();
+		_ = app.MapPost(SignInRoutes.Login + "/password", Limited(options, context => SignIn(context, options))).AllowAnonymous();
 		if (options.AllowRegistration)
 		{
 			_ = app.MapGet(
@@ -151,22 +164,47 @@ internal static class Accounts
 					null
 				)
 			).AllowAnonymous();
-			_ = app.MapPost(Register, context => Registering(context, options)).AllowAnonymous();
+			_ = app.MapPost(Register, Limited(options, context => Registering(context, options))).AllowAnonymous();
 		}
 		_ = app.MapGet(Confirm, context => TokenForm(context, "Confirm your address", Confirm, "Confirm", [])).AllowAnonymous();
-		_ = app.MapPost(Confirm, Confirming).AllowAnonymous();
+		_ = app.MapPost(Confirm, Limited(options, Confirming)).AllowAnonymous();
 		_ = app.MapGet(
 			Forgot,
 			context => Form(context, "Forgot your password", Forgot, [("email", "Email", "email")], "Send a link", null, null)
 		).AllowAnonymous();
-		_ = app.MapPost(Forgot, context => Forgetting(context, options)).AllowAnonymous();
+		_ = app.MapPost(Forgot, Limited(options, context => Forgetting(context, options))).AllowAnonymous();
 		_ = app.MapGet(
 			Reset,
 			context => TokenForm(context, "Choose a new password", Reset, "Change password", [("password", "New password", "password")])
 		).AllowAnonymous();
-		_ = app.MapPost(Reset, context => Resetting(context, options)).AllowAnonymous();
-		_ = app.MapPost(Password, context => Changing(context, options)).RequireAuthorization();
+		_ = app.MapPost(Reset, Limited(options, context => Resetting(context, options))).AllowAnonymous();
+		_ = app.MapPost(Password, Limited(options, context => Changing(context, options))).RequireAuthorization();
 	}
+
+	// too many posts from one address is a 429 before anything is read or hashed
+	private static RequestDelegate Limited(AccountOptions options, RequestDelegate next) =>
+		async context =>
+		{
+			if (options.MaxRequestsPerAddress > 0)
+			{
+				var now = (context.RequestServices.GetService<TimeProvider>() ?? TimeProvider.System).GetUtcNow();
+				var address = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+				if (
+					!context
+						.RequestServices
+						.GetRequiredService<AttemptLimiter>()
+						.Allow("address:" + address, options.MaxRequestsPerAddress, options.RateWindow, now, out var wait)
+				)
+				{
+					context.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+					context.Response.Headers.RetryAfter = Math.Max(1, (int)Math.Ceiling(wait.TotalSeconds)).ToString(
+						System.Globalization.CultureInfo.InvariantCulture
+					);
+					return;
+				}
+			}
+			await next(context).ConfigureAwait(false);
+		};
 
 	// ---- the sign-in form, on the page /login shows
 
@@ -335,7 +373,7 @@ internal static class Accounts
 				.RequestServices
 				.GetRequiredService<IAccountStore>()
 				.FindByEmailAsync(email, context.RequestAborted)
-				.ConfigureAwait(false) is { } account
+				.ConfigureAwait(false) is { } account && MayMail(context, options, account)
 		)
 			Mail(
 				context,
@@ -452,6 +490,18 @@ internal static class Accounts
 
 	private static string Link(AccountOptions options, string path, Account account, string purpose, TimeSpan lifetime, HttpContext context) =>
 		$"{options.BaseUrl!.TrimEnd('/')}{path}?token={Uri.EscapeDataString(context.RequestServices.GetRequiredService<AccountTokens>().Make(purpose, account, lifetime))}";
+
+	// a mailbox that has had its share this hour gets no more, and is not told: what the page says is the same
+	private static bool MayMail(HttpContext context, AccountOptions options, Account account)
+	{
+		if (options.MaxResetMailsPerHour <= 0)
+			return true;
+		var now = (context.RequestServices.GetService<TimeProvider>() ?? TimeProvider.System).GetUtcNow();
+		return context
+			.RequestServices
+			.GetRequiredService<AttemptLimiter>()
+			.Allow("mail:" + account.Email, options.MaxResetMailsPerHour, TimeSpan.FromHours(1), now, out _);
+	}
 
 	private static void Mail(HttpContext context, Account account, string subject, string text) =>
 		context.RequestServices.GetRequiredService<IMailOutbox>().Send(new Mail(account.Email, subject, text));
