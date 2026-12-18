@@ -1,8 +1,10 @@
+using System.Collections.Concurrent;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Schema;
 using System.Text.RegularExpressions;
+using System.Threading.Channels;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -21,6 +23,7 @@ public sealed class McpOptions
 {
 	internal readonly HashSet<Type> Modules = [];
 	internal bool All;
+	internal bool Subscribe;
 
 	/// <summary>What the server calls itself to a client.</summary>
 	public string ServerName { get; set; } = "plumb";
@@ -46,6 +49,17 @@ public sealed class McpOptions
 		return this;
 	}
 
+	/// <summary>
+	/// Lets a client subscribe to a resource (<c>resources/subscribe</c>) and be told when it changes (<c>notifications/resources/updated</c>, on the stream a
+	/// client opens with a <c>GET</c>), by the writes Plumb performs in this process. It keeps a session per client (<c>Mcp-Session-Id</c>) in memory, so with
+	/// several instances a client must be kept to one; without it the server keeps nothing between requests.
+	/// </summary>
+	public McpOptions Subscriptions()
+	{
+		Subscribe = true;
+		return this;
+	}
+
 	/// <summary>Offers every module's operations.</summary>
 	public McpOptions IncludeAll()
 	{
@@ -68,7 +82,7 @@ public static partial class McpExtensions
 	/// key or a bearer token, as for the routes).
 	/// </summary>
 	/// <remarks>
-	/// Tools and read-only resources (<c>plumb://notes</c> is the list, <c>plumb://notes/{id}</c> one item, each by the module's own list and show routes and rules), not prompts; no sessions and no server-sent events, which the transport leaves out for a server that only answers. Actions that take an input
+	/// Tools and read-only resources (<c>plumb://notes</c> is the list, <c>plumb://notes/{id}</c> one item, each by the module's own list and show routes and rules), not prompts; no sessions and no server-sent events unless <c>Subscriptions()</c> is asked for. Actions that take an input
 	/// record, uploads, downloads and streams are not tools yet.
 	/// </remarks>
 	public static IEndpointConventionBuilder MapMcp(this IEndpointRouteBuilder app, string pattern = "/mcp", Action<McpOptions>? configure = null)
@@ -76,21 +90,45 @@ public static partial class McpExtensions
 		var options = new McpOptions();
 		configure?.Invoke(options);
 		var tools = new Lazy<IReadOnlyList<McpTool>>(() => McpTool.Find(app.ServiceProvider, options));
+		var sessions = options.Subscribe ? new McpSessions(tools, app.ServiceProvider.GetService<ChangeFeeds>()) : null;
 		return app.MapMethods(
 			pattern,
 			[HttpMethods.Post, HttpMethods.Get, HttpMethods.Delete],
-			context => Serve(context, options, tools)
+			context => Serve(context, options, tools, sessions)
 		).ExcludeFromDescription();
 	}
 
-	private static async Task Serve(HttpContext context, McpOptions options, Lazy<IReadOnlyList<McpTool>> tools)
+	private static async Task Serve(HttpContext context, McpOptions options, Lazy<IReadOnlyList<McpTool>> tools, McpSessions? sessions)
 	{
 		if (!OriginAllowed(context, options))
 		{
 			context.Response.StatusCode = StatusCodes.Status403Forbidden;
 			return;
 		}
-		// nothing is streamed to a client and no session is kept, which the transport allows
+		McpSession? session = null;
+		if (sessions is not null && context.Request.Headers["Mcp-Session-Id"].ToString() is { Length: > 0 } sent)
+		{
+			// a session that is not known (ended, or of another user) is a 404, which tells the client to start again
+			if (sessions.Find(sent, context) is not { } found)
+			{
+				context.Response.StatusCode = StatusCodes.Status404NotFound;
+				return;
+			}
+			session = found;
+		}
+		// without subscriptions nothing is streamed to a client and no session is kept, which the transport allows
+		if (sessions is not null && HttpMethods.IsGet(context.Request.Method))
+		{
+			await McpSessions.Stream(context, session).ConfigureAwait(false);
+			return;
+		}
+		if (sessions is not null && HttpMethods.IsDelete(context.Request.Method))
+		{
+			if (session is not null)
+				sessions.End(session);
+			context.Response.StatusCode = session is null ? StatusCodes.Status400BadRequest : StatusCodes.Status204NoContent;
+			return;
+		}
 		if (!HttpMethods.IsPost(context.Request.Method))
 		{
 			context.Response.StatusCode = StatusCodes.Status405MethodNotAllowed;
@@ -131,6 +169,8 @@ public static partial class McpExtensions
 		var answer = method switch
 		{
 			"initialize" => Result(id, Initialize(args, options)),
+			"resources/subscribe" when sessions is not null => await sessions.SubscribeAsync(context, session, id, args, true).ConfigureAwait(false),
+			"resources/unsubscribe" when sessions is not null => await sessions.SubscribeAsync(context, session, id, args, false).ConfigureAwait(false),
 			"ping" => Result(id, new JsonObject()),
 			"tools/list" => Result(id, new JsonObject { ["tools"] = await ListAsync(context, tools.Value).ConfigureAwait(false) }),
 			"tools/call" => await CallAsync(context, id, args, tools.Value).ConfigureAwait(false),
@@ -140,6 +180,8 @@ public static partial class McpExtensions
 			"resources/read" => await Resources.ReadAsync(context, id, args, tools.Value).ConfigureAwait(false),
 			_ => Error(id, -32601, $"Method not found: {method}")
 		};
+		if (sessions is not null && method == "initialize")
+			context.Response.Headers["Mcp-Session-Id"] = sessions.Start(context).Id;
 		await Reply(context, answer).ConfigureAwait(false);
 	}
 
@@ -165,7 +207,7 @@ public static partial class McpExtensions
 			["capabilities"] = new JsonObject
 			{
 				["tools"] = new JsonObject { ["listChanged"] = false },
-				["resources"] = new JsonObject { ["subscribe"] = false, ["listChanged"] = false }
+				["resources"] = new JsonObject { ["subscribe"] = options.Subscribe, ["listChanged"] = false }
 			},
 			["serverInfo"] = new JsonObject { ["name"] = options.ServerName, ["version"] = options.ServerVersion }
 		};
@@ -226,6 +268,9 @@ internal sealed partial class McpTool
 
 	/// <summary>The module's name in a resource address: its route without the slashes, <c>widgets</c> or <c>shops_orders</c>.</summary>
 	public string Plural { get; private init; } = "";
+
+	/// <summary>The type of the module's item, which its change feed is of.</summary>
+	public Type? Entity { get; private init; }
 
 	/// <summary>The verb of the route: list, get, create, update, patch, delete or action.</summary>
 	public string Verb { get; private init; } = "";
@@ -297,7 +342,12 @@ internal sealed partial class McpTool
 		var body = shape.Verb is "create" or "update" or "patch"
 			? EntityOf(module.Module)
 			: shape.Verb == "action" && module.Operations.InputActions.TryGetValue(shape.Subject, out var input) ? input : null;
-		return new McpTool(name, description, method, endpoint, parameters, body, shape.Verb == "list") { Plural = plural, Verb = shape.Verb };
+		return new McpTool(name, description, method, endpoint, parameters, body, shape.Verb == "list")
+		{
+			Plural = plural,
+			Verb = shape.Verb,
+			Entity = EntityOf(module.Module)
+		};
 	}
 
 	private static Type? EntityOf(Type module)
@@ -373,6 +423,9 @@ internal sealed partial class McpTool
 		}
 		var context = new DefaultHttpContext { RequestServices = caller.RequestServices, User = caller.User, RequestAborted = caller.RequestAborted };
 		context.Features.Set<IHttpResponseFeature>(new Microsoft.AspNetCore.Http.Features.HttpResponseFeature());
+		// the tool is called for the tenant of the request that asks, and nobody else's
+		if (!Tenancy.Lend(caller, context))
+			return McpExtensions.Failure("The request has no tenant.");
 		var request = context.Request;
 		request.Method = _method;
 		request.Scheme = caller.Request.Scheme;
@@ -487,23 +540,39 @@ internal static class Resources
 		return list;
 	}
 
+	/// <summary>The tool a resource address is, and the address in one spelling (an id escaped one way), which is what a subscription is kept by.</summary>
+	public static (McpTool Tool, string Uri)? Resolve(string uri, IReadOnlyList<McpTool> tools)
+	{
+		if (!uri.StartsWith(Scheme, StringComparison.Ordinal))
+			return null;
+		var parts = uri[Scheme.Length..].Split('/');
+		if (parts.Length == 1)
+			return Lists(tools).FirstOrDefault(t => t.Plural == parts[0]) is { } list ? (list, Scheme + list.Plural) : null;
+		if (parts.Length == 2 && parts[1].Length > 0 && Items(tools).FirstOrDefault(t => t.Plural == parts[0]) is { } item)
+			return (item, $"{Scheme}{item.Plural}/{Uri.EscapeDataString(Uri.UnescapeDataString(parts[1]))}");
+		return null;
+	}
+
+	/// <summary>The addresses a change of an item of <paramref name="entity"/> with this id updates: its list, and itself.</summary>
+	public static IEnumerable<string> Changed(Type entity, string? id, IReadOnlyList<McpTool> tools)
+	{
+		foreach (var tool in tools.Where(t => t.Entity == entity))
+		{
+			if (Lists(tools).Contains(tool))
+				yield return Scheme + tool.Plural;
+			else if (id is not null && Items(tools).Contains(tool))
+				yield return $"{Scheme}{tool.Plural}/{Uri.EscapeDataString(id)}";
+		}
+	}
+
 	public static async Task<JsonObject> ReadAsync(HttpContext context, JsonNode id, JsonObject? args, IReadOnlyList<McpTool> tools)
 	{
 		if (args?["uri"] is not JsonValue value || !value.TryGetValue<string>(out var uri) || !uri.StartsWith(Scheme, StringComparison.Ordinal))
 			return Error(id, -32602, "A resource is read by its uri.");
-		var parts = uri[Scheme.Length..].Split('/');
-		McpTool? tool;
+		var tool = Resolve(uri, tools)?.Tool;
 		var arguments = new JsonObject();
-		if (parts.Length == 1)
-			tool = Lists(tools).FirstOrDefault(t => t.Plural == parts[0]);
-		else if (parts.Length == 2 && parts[1].Length > 0)
-		{
-			tool = Items(tools).FirstOrDefault(t => t.Plural == parts[0]);
-			if (tool is not null)
-				arguments[tool.Parameters[0]] = Uri.UnescapeDataString(parts[1]);
-		}
-		else
-			tool = null;
+		if (tool is { Verb: "get" })
+			arguments[tool.Parameters[0]] = Uri.UnescapeDataString(uri[Scheme.Length..].Split('/')[1]);
 		// the same answer for what is not there and what the caller may not see: which one it is is not theirs to learn
 		if (tool is null || !await tool.MayCallAsync(context).ConfigureAwait(false))
 			return Error(id, -32002, "Resource not found.");
@@ -517,6 +586,135 @@ internal static class Resources
 			["id"] = id,
 			["result"] = new JsonObject { ["contents"] = new JsonArray(new JsonObject { ["uri"] = uri, ["mimeType"] = Json, ["text"] = text }) }
 		};
+	}
+
+	private static JsonObject Error(JsonNode id, int code, string message) =>
+		new() { ["jsonrpc"] = "2.0", ["id"] = id, ["error"] = new JsonObject { ["code"] = code, ["message"] = message } };
+}
+
+internal sealed class McpSession(string id, string? user)
+{
+	public string Id { get; } = id;
+
+	public string? User { get; } = user;
+
+	// a client that does not read loses the oldest notices: a write is never slowed by it
+	public Channel<string> Notices { get; } = Channel.CreateBounded<string>(new BoundedChannelOptions(256)
+	{
+		FullMode = BoundedChannelFullMode.DropOldest,
+		SingleReader = true
+	});
+
+	// the address, and the tenant it was subscribed in
+	public ConcurrentDictionary<string, string?> Subscriptions { get; } = new(StringComparer.Ordinal);
+
+	public int Streaming;
+}
+
+/// <summary>The sessions of <c>McpOptions.Subscriptions()</c>: who is told what, when a module's item is written.</summary>
+internal sealed class McpSessions
+{
+	private readonly ConcurrentDictionary<string, McpSession> _sessions = new(StringComparer.Ordinal);
+	private readonly Lazy<IReadOnlyList<McpTool>> _tools;
+
+	public McpSessions(Lazy<IReadOnlyList<McpTool>> tools, ChangeFeeds? feeds)
+	{
+		_tools = tools;
+		feeds?.Changed += OnChanged;
+	}
+
+	private static string? Who(HttpContext context) => context.User.Identity?.IsAuthenticated == true ? context.User.Identity.Name : null;
+
+	public McpSession Start(HttpContext context)
+	{
+		var session = new McpSession(Guid.NewGuid().ToString("N"), Who(context));
+		_ = _sessions.TryAdd(session.Id, session);
+		return session;
+	}
+
+	public McpSession? Find(string id, HttpContext context) =>
+		_sessions.TryGetValue(id, out var session) && string.Equals(session.User, Who(context), StringComparison.Ordinal) ? session : null;
+
+	public void End(McpSession session)
+	{
+		_ = _sessions.TryRemove(session.Id, out _);
+		_ = session.Notices.Writer.TryComplete();
+	}
+
+	public async Task<JsonObject> SubscribeAsync(HttpContext context, McpSession? session, JsonNode id, JsonObject? args, bool on)
+	{
+		if (session is null)
+			return Error(id, -32602, "Subscribing needs the session of initialize: send its Mcp-Session-Id.");
+		if (args?["uri"] is not JsonValue value || !value.TryGetValue<string>(out var uri) || Resources.Resolve(uri, _tools.Value) is not { } found)
+			return Error(id, -32002, "Resource not found.");
+		// as a read is: what the caller may not see is not there
+		if (!await found.Tool.MayCallAsync(context).ConfigureAwait(false))
+			return Error(id, -32002, "Resource not found.");
+		// a subscription is of the tenant that made it
+		if (!Tenancy.TryEnter(context))
+			return Error(id, -32002, "Resource not found.");
+		if (on)
+			session.Subscriptions[found.Uri] = Tenancy.Of(context);
+		else
+			_ = session.Subscriptions.TryRemove(found.Uri, out _);
+		return new JsonObject { ["jsonrpc"] = "2.0", ["id"] = id, ["result"] = new JsonObject() };
+	}
+
+	private void OnChanged(Type entity, string? id, string? tenant)
+	{
+		List<string>? addresses = null;
+		foreach (var session in _sessions.Values)
+		{
+			if (session.Subscriptions.IsEmpty)
+				continue;
+			addresses ??= [.. Resources.Changed(entity, id, _tools.Value)];
+			foreach (var address in addresses)
+			{
+				if (session.Subscriptions.TryGetValue(address, out var subscribedIn) && string.Equals(subscribedIn, tenant, StringComparison.Ordinal))
+					_ = session
+						.Notices
+						.Writer
+						.TryWrite(
+							new JsonObject
+							{
+								["jsonrpc"] = "2.0",
+								["method"] = "notifications/resources/updated",
+								["params"] = new JsonObject { ["uri"] = address }
+							}.ToJsonString()
+						);
+			}
+		}
+	}
+
+	// the stream a client opens with a GET: what happens to what it subscribed to, as server-sent events, until it goes away
+	public static async Task Stream(HttpContext context, McpSession? session)
+	{
+		if (session is null)
+		{
+			context.Response.StatusCode = StatusCodes.Status400BadRequest;
+			return;
+		}
+		if (Interlocked.Exchange(ref session.Streaming, 1) == 1)
+		{
+			context.Response.StatusCode = StatusCodes.Status409Conflict;
+			return;
+		}
+		try
+		{
+			context.Response.ContentType = "text/event-stream";
+			context.Response.Headers.CacheControl = "no-cache";
+			await context.Response.Body.FlushAsync(context.RequestAborted).ConfigureAwait(false);
+			await foreach (var notice in session.Notices.Reader.ReadAllAsync(context.RequestAborted).ConfigureAwait(false))
+			{
+				await context.Response.WriteAsync($"event: message\ndata: {notice}\n\n", context.RequestAborted).ConfigureAwait(false);
+				await context.Response.Body.FlushAsync(context.RequestAborted).ConfigureAwait(false);
+			}
+		}
+		catch (OperationCanceledException) { }
+		finally
+		{
+			_ = Interlocked.Exchange(ref session.Streaming, 0);
+		}
 	}
 
 	private static JsonObject Error(JsonNode id, int code, string message) =>

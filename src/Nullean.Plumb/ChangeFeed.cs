@@ -63,7 +63,14 @@ public sealed class ChangeFeeds
 
 	public IChangeFeed<T> For<T>() where T : class => Feed<T>();
 
-	internal void Publish<T>(Change<T> change) where T : class => Feed<T>().Publish(change);
+	/// <summary>Told of every change of every module, by the type of its item, its id and its tenant: for what has no type to name (the MCP server's resource subscriptions).</summary>
+	internal event Action<Type, string?, string?>? Changed;
+
+	internal void Publish<T>(Change<T> change) where T : class
+	{
+		Feed<T>().Publish(change);
+		Changed?.Invoke(typeof(T), change.Id, change.Tenant);
+	}
 
 	private ChangeFeed<T> Feed<T>() where T : class => (ChangeFeed<T>)_feeds.GetOrAdd(typeof(T), static _ => new ChangeFeed<T>());
 }

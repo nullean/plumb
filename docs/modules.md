@@ -727,7 +727,14 @@ app.MapMcp("/mcp", o =>
   its rules, policies and query defaults apply, and a module that is not included, an item that is not there and one the caller may not see all answer the same `-32002 Resource not found.`
   A resource is only listed for a caller who may read it. A module under another module's route (an id in its list's path) has none; its tools remain.
 
-No sessions and no server-sent events (the transport allows a server that only answers), so no subscriptions to a resource and no prompts. Not tools yet: uploads, downloads and
+- **Subscriptions** are opt-in, `o.Subscriptions()`, because they need what a server that only answers does not: a session per client, kept in memory. `initialize` then answers with
+  an `Mcp-Session-Id` (and `resources.subscribe: true`), the client sends it with `resources/subscribe` / `resources/unsubscribe` for an address, and opens a `GET` with
+  `Accept: text/event-stream` and the same header: each create, update, patch, delete or action Plumb performs on that module in this process is a
+  `notifications/resources/updated` for the item's address and the list's, on that stream. A subscription is only accepted for what the caller may read, is of the tenant that made it (an
+  app with `WithTenants` tells a subscriber of its own tenant's writes only), and a session belongs to the user who started it; an unknown session is a `404`, which makes a client start again. `DELETE`
+  ends a session. A notice carries the address and no data, so the client reads again. With several instances a client has to stay on one (as for a change feed); a slow client loses the oldest notices.
+
+Without `Subscriptions()` there are no sessions and no server-sent events (the transport allows a server that only answers), and no prompts. A tool call in an app with tenants is for the tenant of the request that makes it, and for none without one. Not tools yet: uploads, downloads and
 streams. I wrote the small JSON-RPC handler instead of taking `ModelContextProtocol.AspNetCore`: it keeps the library trim and NativeAOT clean without a dependency to check,
 at the cost of what that SDK has beyond tools. It has not been run with a real agent.
 
