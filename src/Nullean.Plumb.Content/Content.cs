@@ -6,7 +6,11 @@ using Markdig;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Primitives;
 using Microsoft.Net.Http.Headers;
 using Nullean.Plumb.Html;
 
@@ -25,17 +29,32 @@ public sealed class ContentOptions
 	/// script because somebody who may edit a file (or a pull request) put one there.
 	/// </summary>
 	public bool AllowHtml { get; set; }
+
+	/// <summary>
+	/// Whether a change to a <c>.md</c> file is seen without a restart: the provider is watched, and the pages, the feed and the sitemap are read again when it says
+	/// something changed (a file that cannot be read yet, half written, keeps the last pages that were good). Null, the default, is on in <c>Development</c> and off elsewhere:
+	/// a deployed site's files do not change under it, and a watch is a handle the operating system counts.
+	/// </summary>
+	public bool? ReloadOnChange { get; set; }
 }
 
 /// <summary>The pages of one folder, for a menu or a list in a layout: what <c>MapContent</c> found, in order.</summary>
-public sealed class ContentSection(IReadOnlyList<ContentPage> pages, IEndpointConventionBuilder routes) : IEndpointConventionBuilder
+public sealed class ContentSection : IEndpointConventionBuilder
 {
-	/// <summary>By <c>order</c> in the front matter, then newest first for those with a date, then by title. Drafts are not here.</summary>
-	public IReadOnlyList<ContentPage> Pages { get; } = pages;
+	private readonly Func<IReadOnlyList<ContentPage>> _pages;
+	private readonly IEndpointConventionBuilder _routes;
 
-	public void Add(Action<EndpointBuilder> convention) => routes.Add(convention);
+	public ContentSection(IReadOnlyList<ContentPage> pages, IEndpointConventionBuilder routes) : this(() => pages, routes)
+	{ }
 
-	public void Finally(Action<EndpointBuilder> finallyConvention) => routes.Finally(finallyConvention);
+	internal ContentSection(Func<IReadOnlyList<ContentPage>> pages, IEndpointConventionBuilder routes) => (_pages, _routes) = (pages, routes);
+
+	/// <summary>By <c>order</c> in the front matter, then newest first for those with a date, then by title. Drafts are not here. After a reload (<see cref="ContentOptions.ReloadOnChange"/>) it is the pages as they now are.</summary>
+	public IReadOnlyList<ContentPage> Pages => _pages();
+
+	public void Add(Action<EndpointBuilder> convention) => _routes.Add(convention);
+
+	public void Finally(Action<EndpointBuilder> finallyConvention) => _routes.Finally(finallyConvention);
 }
 
 public static class ContentExtensions
@@ -48,7 +67,7 @@ public static class ContentExtensions
 	/// <summary>
 	/// Serves the <c>.md</c> files of <paramref name="files"/> under <paramref name="pattern"/>: <c>/docs/</c> lists them, <c>/docs/intro</c> is
 	/// <c>intro.md</c> in the app's layout (the same one a module's pages use), <c>/docs/intro.md</c> or <c>Accept: text/markdown</c> is the Markdown
-	/// as written, and a file named <c>index.md</c> is shown above the list. Files are read when this is called, so a change is seen after a restart.
+	/// as written, and a file named <c>index.md</c> is shown above the list. Files are read when this is called, and read again when one changes in Development (<see cref="ContentOptions.ReloadOnChange"/>); elsewhere a change is seen after a restart.
 	/// A file may start with front matter between <c>---</c> lines: <c>title</c>, <c>description</c>, <c>date</c> (<c>2026-01-31</c>),
 	/// <c>order</c> and <c>draft: true</c>. A page is an <c>ETag</c>ged, revalidated response.
 	/// </summary>
@@ -58,6 +77,95 @@ public static class ContentExtensions
 		configure?.Invoke(options);
 		var pipeline = Pipeline(options);
 		var root = pattern.TrimEnd('/');
+		var state = new State { Now = Load(files, root, pipeline) };
+		var group = app.MapGroup(root);
+
+		_ = group.MapGet("/", context =>
+		{
+			var now = state.Now;
+			return Answer(context, options, now.FeedPath, options.Title, Listing(options, now.Pages, now.Intro, pipeline, context), null, null);
+		});
+		// pages that have a date are a feed, newest first: written by a person, so what a reader subscribes to
+		_ = group.MapGet("/feed.atom", context =>
+		{
+			var now = state.Now;
+			if (now.Dated.Length == 0)
+			{
+				context.Response.StatusCode = StatusCodes.Status404NotFound;
+				return Task.CompletedTask;
+			}
+			var origin = $"{context.Request.Scheme}://{context.Request.Host}{context.Request.PathBase}";
+			context.Response.ContentType = "application/atom+xml; charset=utf-8";
+			context.Response.Headers.CacheControl = "public, max-age=3600";
+			return context.Response.WriteAsync(
+				AtomFeed.Render(
+					options.Title,
+					$"{origin}{root}/feed.atom",
+					[
+						.. now.Dated.Select(
+							p => new AtomEntry(
+								p.Title,
+								origin + p.Url,
+								new DateTimeOffset(p.Date!.Value.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero),
+								p.Description
+							)
+						)
+					]
+				),
+				context.RequestAborted
+			);
+		});
+		// the slug is read from the route values, not bound: a RequestDelegate is what stays clear of reflection
+#pragma warning disable ASP0018
+		_ = group.MapGet("/{**slug}", async context =>
+		{
+			var now = state.Now;
+			var slug = (string?)context.Request.RouteValues["slug"] ?? "";
+			var raw = slug.EndsWith(".md", StringComparison.Ordinal);
+			if (raw)
+				slug = slug[..^3];
+			if (!now.BySlug.TryGetValue(slug, out var page))
+			{
+				context.Response.StatusCode = StatusCodes.Status404NotFound;
+				return;
+			}
+			await Answer(context, options, now.FeedPath, page.Title, Body(page), page, raw).ConfigureAwait(false);
+		});
+#pragma warning restore ASP0018
+		// found by /sitemap.xml when the app has one, with the page's date as its lastmod; asked for each time, so a reload is seen
+		app.AddToSitemap(() =>
+		{
+			var now = state.Now;
+			return [
+				(root.Length == 0 ? "/" : root + "/", null),
+				.. now.Pages.Select(p => (p.Url, p.Date is { } d ? (DateTimeOffset?)new DateTimeOffset(d.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero) : null))
+			];
+		});
+		Watch(app, files, options, root, pipeline, state);
+		return new ContentSection(() => state.Now.Pages, group);
+	}
+
+	// what the folder holds now; swapped whole, so a request sees one folder and never half of a reload
+	private sealed class State
+	{
+		public volatile Snapshot Now = null!;
+	}
+
+	private sealed class Snapshot(ContentPage[] pages, string? intro, string root)
+	{
+		public ContentPage[] Pages { get; } = pages;
+
+		public string? Intro { get; } = intro;
+
+		public Dictionary<string, ContentPage> BySlug { get; } = pages.ToDictionary(p => p.Slug, StringComparer.Ordinal);
+
+		public ContentPage[] Dated { get; } = [.. pages.Where(p => p.Date is not null).OrderByDescending(p => p.Date).Take(FeedLength)];
+
+		public string? FeedPath { get; } = pages.Any(p => p.Date is not null) ? $"{root}/feed.atom" : null;
+	}
+
+	private static Snapshot Load(IFileProvider files, string root, MarkdownPipeline pipeline)
+	{
 		var found = new List<ContentPage>();
 		string? intro = null;
 		Read(files, "", root, pipeline, found, ref intro);
@@ -66,61 +174,31 @@ public static class ContentExtensions
 			.ThenByDescending(p => p.Date ?? DateOnly.MinValue)
 			.ThenBy(p => p.Title, StringComparer.OrdinalIgnoreCase)
 			.ToArray();
-		var bySlug = pages.ToDictionary(p => p.Slug, StringComparer.Ordinal);
-		var group = app.MapGroup(root);
-		var feedPath = pages.Any(p => p.Date is not null) ? $"{root}/feed.atom" : null;
+		return new Snapshot(pages, intro, root);
+	}
 
-		_ = group.MapGet("/", context => Answer(context, options, feedPath, options.Title, Listing(options, pages, intro, pipeline, context), null, null));
-		// pages that have a date are a feed, newest first: written by a person, so what a reader subscribes to
-		var dated = pages.Where(p => p.Date is not null).OrderByDescending(p => p.Date).Take(FeedLength).ToArray();
-		if (dated.Length > 0)
+	private static void Watch(IEndpointRouteBuilder app, IFileProvider files, ContentOptions options, string root, MarkdownPipeline pipeline, State state)
+	{
+		var on = options.ReloadOnChange ?? (app.ServiceProvider.GetService<IHostEnvironment>()?.IsDevelopment() == true);
+		if (!on)
+			return;
+		var registration = ChangeToken.OnChange(() => files.Watch("**/*.md"), () =>
 		{
-			_ = group.MapGet("/feed.atom", context =>
+			try
 			{
-				var origin = $"{context.Request.Scheme}://{context.Request.Host}{context.Request.PathBase}";
-				context.Response.ContentType = "application/atom+xml; charset=utf-8";
-				context.Response.Headers.CacheControl = "public, max-age=3600";
-				return context.Response.WriteAsync(
-					AtomFeed.Render(
-						options.Title,
-						$"{origin}{root}/feed.atom",
-						[
-							.. dated.Select(
-								p => new AtomEntry(
-									p.Title,
-									origin + p.Url,
-									new DateTimeOffset(p.Date!.Value.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero),
-									p.Description
-								)
-							)
-						]
-					),
-					context.RequestAborted
-				);
-			});
-		}
-		// the slug is read from the route values, not bound: a RequestDelegate is what stays clear of reflection
-#pragma warning disable ASP0018
-		_ = group.MapGet("/{**slug}", async context =>
-		{
-			var slug = (string?)context.Request.RouteValues["slug"] ?? "";
-			var raw = slug.EndsWith(".md", StringComparison.Ordinal);
-			if (raw)
-				slug = slug[..^3];
-			if (!bySlug.TryGetValue(slug, out var page))
-			{
-				context.Response.StatusCode = StatusCodes.Status404NotFound;
-				return;
+				state.Now = Load(files, root, pipeline);
 			}
-			await Answer(context, options, feedPath, page.Title, Body(page), page, raw).ConfigureAwait(false);
+			// this runs where a file system watcher calls, where an exception would end the process: whatever went wrong, the pages that were good stay and the next change tries again
+			catch (Exception e) when (e is not OutOfMemoryException)
+			{
+				app.ServiceProvider.GetService<ILoggerFactory>()?.CreateLogger("Nullean.Plumb.Content").LogWarning(
+					e,
+					"The content of {Root} could not be read again and is as it was.",
+					root
+				);
+			}
 		});
-#pragma warning restore ASP0018
-		// found by /sitemap.xml when the app has one, with the page's date as its lastmod
-		app.AddToSitemap([
-			(root.Length == 0 ? "/" : root + "/", null),
-			.. pages.Select(p => (p.Url, p.Date is { } d ? (DateTimeOffset?)new DateTimeOffset(d.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero) : null))
-		]);
-		return new ContentSection(pages, group);
+		_ = app.ServiceProvider.GetService<IHostApplicationLifetime>()?.ApplicationStopping.Register(registration.Dispose);
 	}
 
 	private static MarkdownPipeline Pipeline(ContentOptions options)
