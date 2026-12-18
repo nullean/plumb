@@ -1,6 +1,7 @@
 using System.Globalization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Primitives;
 
 namespace Nullean.Plumb.Html;
@@ -37,6 +38,19 @@ internal sealed class HtmlRepresentation(HtmlViews views, IEnumerable<IHeadConte
 			if (problem is not null)
 				return new Bound<T>(null, problem, []);
 			form = new StoredForm(form.ToDictionary(p => p.Key, p => p.Value), form.Files, saved);
+			var ledger = new FileLedger();
+			ledger.Kept.AddRange(saved.Values.Select(f => f.Key));
+			// what the record had in a field that was given a new file, if it is the same record being edited
+			if (current is not null)
+				ledger.Replaced.AddRange(
+					view
+						.Fields
+						.Where(f => f.Kind == InputKind.File && saved.ContainsKey(f.Name))
+						.Select(f => f.Key?.Invoke(current))
+						.OfType<string>()
+						.Where(k => !ledger.Kept.Contains(k))
+				);
+			context.Items[Ledger] = ledger;
 		}
 		// a form half filled in is checked with the rows it has, the empty ones too, so a message lands on the row it is about
 		if (IsLiveCheck(context))
@@ -80,6 +94,31 @@ internal sealed class HtmlRepresentation(HtmlViews views, IEnumerable<IHeadConte
 			.Path
 			.Value?.EndsWith("/_validate", StringComparison.Ordinal) == true;
 
+	private static readonly object Ledger = new();
+
+	// the request is over: a reply that stored what was posted keeps the new files and lets go of the ones they replaced; any other lets go of what was kept for it
+	private static async Task Settle<T>(HttpContext context, Reply<T> reply) where T : class
+	{
+		if (context.Items[Ledger] is not FileLedger ledger || context.RequestServices.GetService<IFileStore>() is not { } store)
+			return;
+		var stored = reply is Reply<T>.Created or Reply<T>.Changed or Reply<T>.Accepted;
+		foreach (var key in stored ? ledger.Replaced : ledger.Kept)
+		{
+			try
+			{
+				await store.DeleteAsync(key, CancellationToken.None).ConfigureAwait(false);
+			}
+			catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+			{
+				context.RequestServices.GetService<ILoggerFactory>()?.CreateLogger("Nullean.Plumb.Html.Files").LogWarning(
+					e,
+					"A file that nothing refers to could not be removed."
+				);
+			}
+		}
+		context.Items.Remove(Ledger);
+	}
+
 	// from reading a form to showing it again, within one request
 	private static readonly object RowKeys = new();
 
@@ -89,7 +128,10 @@ internal sealed class HtmlRepresentation(HtmlViews views, IEnumerable<IHeadConte
 		using (Texts.Enter(context))
 		using (Pickers.Enter(await ChoicesFor(context, reply).ConfigureAwait(false)))
 		using (FileLinks.Enter(context))
+		{
 			await WriteWithin(context, reply).ConfigureAwait(false);
+			await Settle(context, reply).ConfigureAwait(false);
+		}
 	}
 
 	// only a reply that is a page has fields to show

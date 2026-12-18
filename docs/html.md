@@ -787,7 +787,7 @@ app.MapFiles();                                       // /files/{key}; add .Requ
 
 - **The form posts `multipart/form-data`** (the generated form says so, including for htmx), with the antiforgery token as a field, as before. The record keeps a `StoredFile`
   (`Key`, `FileName`, `ContentType`, `Length`), not the bytes, which a store keeps: `LocalFileStore` is a folder, and `IFileStore` is the seam for a bucket or a database.
-- **On an edit, no file chosen keeps the one there was**; a new one replaces it, and the old file stays where it is (nothing deletes files for you).
+- **On an edit, no file chosen keeps the one there was**; a new one replaces it, and once the edit is stored the old file is deleted (`IFileStore.DeleteAsync`). A form that is refused deletes the files it was sent, so a bad post leaves nothing behind. Files of records that are deleted are not removed: a record's `Delete` is yours to hook.
 - **The form says what it takes**: a file over `MaxBytes` (10 MB by default) is a `413` and nothing is kept; a file posted under a name that is not a file field of the form
   is ignored, and a text field cannot name a file: only what went through the store is believed. The form's own limits (`FormOptions`, 128 MB for a multipart body) still apply
   first, so lower them if files are small.
@@ -798,4 +798,4 @@ app.MapFiles();                                       // /files/{key}; add .Requ
   key as a capability, and keep sensitive files behind a route of your own.
 - **In tests**: `host.PostFilesAsync("/snapshots", "/snapshots/new", [("Title", "Dawn")], ("Photo", "dawn.png", "image/png", bytes))`.
 
-Not done: a file inside a nested record or a row of a list, an image preview, deleting a replaced file, and an input that takes several files.
+Not done: a file inside a nested record or a row of a list, an image preview, and an input that takes several files.

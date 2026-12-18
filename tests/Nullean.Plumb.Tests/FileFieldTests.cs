@@ -97,6 +97,72 @@ public sealed class FileFieldTests
 		now.Should().Contain(">b.txt</a>").And.NotContain(">a.txt</a>");
 	}
 
+	private static string[] Held(string folder) =>
+		[.. Directory.GetFiles(folder).Where(f => !f.EndsWith(".meta", StringComparison.Ordinal)).Select(Path.GetFileName)!];
+
+	[Test]
+	public async Task The_file_a_successful_edit_replaced_is_removed_and_the_new_one_is_kept()
+	{
+		var folder = NewFolder();
+		await using var host = await Start(folder);
+		var made = await host.PostFilesAsync("/snapshots", "/snapshots/new", [("Title", "Dawn")], ("Photo", "a.txt", "text/plain", Bytes("first")));
+		var path = made.Location!.ToString();
+		var before = Held(folder);
+
+		var kept = await host.PostFilesAsync(path, $"{path}/edit", [("Title", "Dusk")]);
+		var heldAfterNoFile = Held(folder);
+		var replaced = await host.PostFilesAsync(path, $"{path}/edit", [("Title", "Dusk")], ("Photo", "b.txt", "text/plain", Bytes("second")));
+
+		before.Should().ContainSingle();
+		kept.Status.Should().Be(HttpStatusCode.SeeOther);
+		heldAfterNoFile.Should().Equal(before);
+		replaced.Status.Should().Be(HttpStatusCode.SeeOther);
+		var held = Held(folder);
+		held.Should().ContainSingle().Which.Should().NotBe(before[0]);
+		Directory.GetFiles(folder, "*.meta").Should().ContainSingle();
+	}
+
+	[Test]
+	public async Task A_file_sent_with_a_form_that_is_refused_is_not_kept()
+	{
+		var folder = NewFolder();
+		await using var host = await Start(folder);
+
+		var refused = await host.PostFilesAsync("/snapshots", "/snapshots/new", [("Title", "")], ("Photo", "a.txt", "text/plain", Bytes("never")));
+		var made = await host.PostFilesAsync("/snapshots", "/snapshots/new", [("Title", "Dawn")], ("Photo", "b.txt", "text/plain", Bytes("kept")));
+		var path = made.Location!.ToString();
+		var heldBefore = Held(folder);
+		var refusedEdit = await host.PostFilesAsync(path, $"{path}/edit", [("Title", "")], ("Photo", "c.txt", "text/plain", Bytes("never either")));
+
+		refused.Status.Should().NotBe(HttpStatusCode.SeeOther);
+		refusedEdit.Status.Should().NotBe(HttpStatusCode.SeeOther);
+		heldBefore.Should().ContainSingle();
+		// the refused edit neither kept its file nor took away the one the record has
+		Held(folder).Should().Equal(heldBefore);
+		(await host.PageAsync(path)).Should().Contain(">b.txt</a>");
+	}
+
+	[Test]
+	public async Task The_folder_store_deletes_what_it_made_and_nothing_else()
+	{
+		var folder = NewFolder();
+		var store = new LocalFileStore(folder);
+		var outside = Path.Combine(Path.GetTempPath(), $"outside-{Guid.NewGuid():N}");
+		await File.WriteAllTextAsync(outside, "outside");
+		using var content = new MemoryStream(Bytes("x"));
+		var made = await store.SaveAsync(content, "x.txt", "text/plain", CancellationToken.None);
+
+		await store.DeleteAsync($"../{Path.GetFileName(outside)}", CancellationToken.None);
+		await store.DeleteAsync("not-a-key", CancellationToken.None);
+		var survived = File.Exists(outside) && await store.OpenAsync(made.Key, CancellationToken.None) is not null;
+		await store.DeleteAsync(made.Key, CancellationToken.None);
+		await store.DeleteAsync(made.Key, CancellationToken.None);
+
+		survived.Should().BeTrue();
+		(await store.OpenAsync(made.Key, CancellationToken.None)).Should().BeNull();
+		Directory.GetFiles(folder).Should().BeEmpty();
+	}
+
 	[Test]
 	public async Task A_file_over_the_limit_is_a_413_and_nothing_is_kept()
 	{

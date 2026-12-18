@@ -19,6 +19,17 @@ namespace Nullean.Plumb.Html;
 /// <param name="Length">The size in bytes.</param>
 public sealed record StoredFile(string Key, string FileName, string ContentType, long Length);
 
+/// <summary>
+/// What a request did to files, so that the store ends up holding what the records say: files kept for a form that was refused are removed, and the files a successful
+/// edit replaced are too.
+/// </summary>
+internal sealed class FileLedger
+{
+	public List<string> Kept { get; } = [];
+
+	public List<string> Replaced { get; } = [];
+}
+
 /// <summary>A stored file and a stream to read it from.</summary>
 public sealed record StoredFileContent(StoredFile File, Stream Content);
 
@@ -27,6 +38,9 @@ public interface IFileStore
 {
 	/// <summary>Keeps what is read from <paramref name="content"/> and says where. The key is the store's own.</summary>
 	ValueTask<StoredFile> SaveAsync(Stream content, string fileName, string contentType, CancellationToken cancellation);
+
+	/// <summary>Removes the file with this key; nothing happens when there is none.</summary>
+	ValueTask DeleteAsync(string key, CancellationToken cancellation);
 
 	/// <summary>The file with this key, or null; the caller disposes the stream.</summary>
 	ValueTask<StoredFileContent?> OpenAsync(string key, CancellationToken cancellation);
@@ -76,6 +90,16 @@ public sealed partial class LocalFileStore : IFileStore
 		).ConfigureAwait(false);
 		File.Move(path + ".part", path);
 		return stored;
+	}
+
+	public ValueTask DeleteAsync(string key, CancellationToken cancellation)
+	{
+		if (Keys().IsMatch(key))
+		{
+			File.Delete(Path.Combine(_folder, key));
+			File.Delete(Path.Combine(_folder, key + ".meta"));
+		}
+		return ValueTask.CompletedTask;
 	}
 
 	public async ValueTask<StoredFileContent?> OpenAsync(string key, CancellationToken cancellation)
