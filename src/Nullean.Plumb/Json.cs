@@ -259,7 +259,7 @@ internal sealed class JsonRepresentation : IRepresentation
 	}
 
 	// keys follow the serializer's naming, so they match what the client sent; a rule about the whole value keeps its id
-	private static Dictionary<string, string[]> Keys(HttpContext context, IReadOnlyList<Violation> violations)
+	internal static Dictionary<string, string[]> Keys(HttpContext context, IReadOnlyList<Violation> violations)
 	{
 		var naming = Options(context).PropertyNamingPolicy;
 		return violations

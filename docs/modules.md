@@ -552,6 +552,27 @@ says so. There is no all-or-nothing, which a service could not give. JSON answer
 Every one done is published to the change feed. The default list page gets a checkbox for each row (they work without script) and a
 "Suspend selected" button; a list page of your own reads the same `id` fields.
 
+### Importing rows
+
+```csharp
+f.Create.Use((notes, note) => notes.Add(note));
+f.Import.Use();                    // POST /notes/import
+// f.Import.MaxRows(500).AcceptValid().Use();
+```
+
+`POST /notes/import` takes many rows in one request, as `text/csv` (the first line names the columns, in any order and case) or `application/x-ndjson` (one JSON object a line). Each row is read as the entity is,
+checked by its rules (`ConstraintSet<T>`), and made by the module's own `Create` call, so the service runs for each. A CSV cell is turned into what its column's type
+is by the app's own JSON types (numbers, booleans, dates, GUIDs, enums, text); an empty cell leaves the member at its default, and a member that is a record or a list cannot be a column (use NDJSON).
+
+- **By default nothing is made unless every row is valid.** The answer is a `400` problem that names each bad row and member, `rows[2].name`, with the rule's message. A row whose `Create` is then refused by the service is a
+  `409` that says how many rows before it were made: there is no transaction across rows, so what was made stays made.
+- **`AcceptValid()`** makes the valid rows and answers `207` with `{"created": 2, "rejected": [{"row": 3, "errors": {"name": ["..."]}}]}`; with nothing rejected it is a `200` and `"rejected": []`.
+- A request of another type is a `415`, an unknown column, an empty body, a body that is not UTF-8 or more than `MaxRows` (1000) rows is a `400`, a body over `MaxBytes` (1 MiB) is a `413`.
+- Each row made is published to the change feed, so events, the cache and subscriptions see it. Who may import is what `Endpoint(e => e.RequireAuthorization("admins"))` says, since there is no item to ask a policy about; the
+  route is not in the OpenAPI document. A module under a parent cannot import.
+
+Not done: a form on the list page that uploads the file (it needs the antiforgery token a browser form carries) and a downloadable CSV of the rejected rows; the `rejected` list has the rows' numbers and reasons.
+
 ### Seeding a development database
 
 ```csharp

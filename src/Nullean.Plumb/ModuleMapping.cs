@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Reflection;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization.Metadata;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Http.Metadata;
@@ -164,6 +165,7 @@ internal sealed partial class ModuleMapper<T, TId, TService>(
 		foreach (var download in _f.Downloads)
 			MapDownload(download);
 		MapEvents();
+		MapImport();
 		MapSitemap();
 		MapSeed();
 		MapPersonalData();
@@ -762,6 +764,181 @@ internal sealed partial class ModuleMapper<T, TId, TService>(
 			await foreach (var item in call(Service(context), context.RequestAborted).WithCancellation(context.RequestAborted).ConfigureAwait(false))
 				yield return new SitemapUrl(path + _key.Item(shape.Id(item)), modified?.Invoke(item));
 		}
+	}
+
+	private void MapImport()
+	{
+		var import = _f.Import;
+		if (Replaced(import) || !import.HasCall)
+			return;
+		if (_f.Create.Call is not { } create)
+			throw new InvalidOperationException($"{module.GetType().Name} declares Import, which makes each row with Create: give it a Create.");
+		if (_key.Parents)
+			throw new InvalidOperationException(
+				$"{module.GetType().Name} declares Import, which a module under a parent cannot: its rows would have no parent."
+			);
+		_ = Add(import, HttpMethods.Post, "/import", async context =>
+		{
+			try
+			{
+				await Import(context, import, create).ConfigureAwait(false);
+			}
+			catch (BadHttpRequestException e) when (!context.Response.HasStarted)
+			{
+				await Problems.WriteAsync(
+					context,
+					Problems.Of(e.StatusCode, e.StatusCode == StatusCodes.Status413PayloadTooLarge ? "That is too large." : "The request could not be read.")
+				).ConfigureAwait(false);
+			}
+		}).WithMetadata(new ExcludeFromDescriptionAttribute());
+	}
+
+	private async Task Import(HttpContext context, ImportOperation<T, TService> import, Func<TService, T, RequestContext, ValueTask<object?>> create)
+	{
+		var type = MediaTypeHeaderValue.TryParse(context.Request.ContentType, out var parsed) ? parsed.MediaType.Value : null;
+		var csv = string.Equals(type, "text/csv", StringComparison.OrdinalIgnoreCase);
+		if (
+			!csv && !string.Equals(type, "application/x-ndjson", StringComparison.OrdinalIgnoreCase) &&
+			!string.Equals(type, "application/jsonl", StringComparison.OrdinalIgnoreCase)
+		)
+		{
+			await Problems.WriteAsync(
+				context,
+				Problems.Of(StatusCodes.Status415UnsupportedMediaType, "Unsupported media type.", "Send text/csv or application/x-ndjson.")
+			).ConfigureAwait(false);
+			return;
+		}
+		Streams.Limit(context, import.MaxBodyBytes);
+		using var buffer = new MemoryStream();
+		await context.Request.Body.CopyToAsync(buffer, context.RequestAborted).ConfigureAwait(false);
+		string text;
+		try
+		{
+			text = new System.Text.UTF8Encoding(false, true).GetString(buffer.GetBuffer(), 0, (int)buffer.Length);
+		}
+		catch (System.Text.DecoderFallbackException)
+		{
+			await Problems.WriteAsync(context, Problems.BadRequest("The body is not UTF-8 text.", null)).ConfigureAwait(false);
+			return;
+		}
+#pragma warning disable CA2263
+		var info = (JsonTypeInfo<T>)context.RequestServices.GetRequiredService<IOptions<JsonOptions>>().Value.SerializerOptions.GetTypeInfo(typeof(T));
+#pragma warning restore CA2263
+		string? unknown = null;
+		var rows = csv ? ImportReader.Csv(text, info, out unknown) : ImportReader.Ndjson(text, info);
+		if (rows is null)
+		{
+			await Problems.WriteAsync(context, Problems.BadRequest($"The column '{unknown}' is not a member of {typeof(T).Name}.", null)).ConfigureAwait(false);
+			return;
+		}
+		if (rows.Count == 0 || rows.Count > import.MaxRowCount)
+		{
+			await Problems.WriteAsync(
+				context,
+				Problems.BadRequest(rows.Count == 0 ? "There are no rows." : $"At most {import.MaxRowCount} rows are imported at once.", null)
+			).ConfigureAwait(false);
+			return;
+		}
+
+		var set = context.RequestServices.GetService<ConstraintSet<T>>();
+		foreach (var row in rows.Where(r => r.Item is not null))
+		{
+			if (set is null)
+				continue;
+			foreach (var (key, messages) in JsonRepresentation.Keys(context, set.Validate(row.Item!, TimeProviderOf(context))))
+				row.Errors[key] = [.. messages];
+		}
+		var invalid = rows.Where(r => r.Errors.Count > 0).ToList();
+		if (invalid.Count > 0 && !import.Partial)
+		{
+			var errors = new Dictionary<string, string[]>();
+			foreach (var row in invalid)
+			{
+				foreach (var (member, messages) in row.Errors)
+					errors[$"rows[{row.Number}]{(member.Length > 0 ? "." + member : "")}"] = [.. messages];
+			}
+			await Problems.WriteAsync(
+				context,
+				new HttpValidationProblemDetails(errors)
+				{
+					Status = StatusCodes.Status400BadRequest,
+					Title = $"Nothing was imported: {invalid.Count} of {rows.Count} rows are not valid."
+				}
+			).ConfigureAwait(false);
+			return;
+		}
+
+		var created = 0;
+		foreach (var row in rows.Where(r => r.Errors.Count == 0))
+		{
+			var (made, failed) = await Made(context, create, row.Item!).ConfigureAwait(false);
+			if (made is { } item)
+			{
+				created++;
+				await Publish(context, ChangeKind.Created, Format(shape.Id(item)), item).ConfigureAwait(false);
+				continue;
+			}
+			foreach (var (key, messages) in failed)
+				row.Errors[key] = messages;
+			if (!import.Partial)
+			{
+				await Problems.WriteAsync(
+					context,
+					Problems.Of(
+						StatusCodes.Status409Conflict,
+						$"Row {row.Number} could not be made, and {created} before it were.",
+						"There is no transaction: what was made stays made."
+					)
+				).ConfigureAwait(false);
+				return;
+			}
+		}
+
+		var rejected = new JsonArray();
+		foreach (var row in rows.Where(r => r.Errors.Count > 0))
+		{
+			var errors = new JsonObject();
+			foreach (var (member, messages) in row.Errors)
+				errors[member] = new JsonArray([.. messages.Select(m => (JsonNode?)JsonValue.Create(m))]);
+			rejected.Add((JsonNode?)new JsonObject { ["row"] = row.Number, ["errors"] = errors });
+		}
+		context.Response.StatusCode = rejected.Count > 0 ? StatusCodes.Status207MultiStatus : StatusCodes.Status200OK;
+		context.Response.ContentType = "application/json";
+		await context
+			.Response
+			.WriteAsync(new JsonObject { ["created"] = created, ["rejected"] = rejected }.ToJsonString(), System.Text.Encoding.UTF8, context.RequestAborted)
+			.ConfigureAwait(false);
+	}
+
+	// one row through Create: what it made, or why it was refused
+	private static async Task<(T? Created, Dictionary<string, List<string>> Errors)> Made(
+		HttpContext context,
+		Func<TService, T, RequestContext, ValueTask<object?>> create,
+		T item
+	)
+	{
+		IReadOnlyList<Violation> violations;
+		try
+		{
+			switch (await create(Service(context), item, Request(context)).ConfigureAwait(false))
+			{
+				case Result<T>.Ok ok:
+					return (ok.Value, []);
+				case Result<T>.Fail fail:
+					violations = fail.Violations;
+					break;
+				case T made:
+					return (made, []);
+				default:
+					return (null, new Dictionary<string, List<string>> { [""] = ["The row was not made."] });
+			}
+		}
+		catch (ConstraintViolationException e)
+		{
+			violations = e.Violations;
+		}
+		var errors = JsonRepresentation.Keys(context, violations).ToDictionary(k => k.Key, k => k.Value.ToList());
+		return (null, errors.Count > 0 ? errors : new Dictionary<string, List<string>> { [""] = ["The row was not made."] });
 	}
 
 	private void MapEvents()
