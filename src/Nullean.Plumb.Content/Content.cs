@@ -42,6 +42,9 @@ public static class ContentExtensions
 {
 	private const string Index = "index";
 
+	// a feed is the latest of what was written, not all of it
+	private const int FeedLength = 50;
+
 	/// <summary>
 	/// Serves the <c>.md</c> files of <paramref name="files"/> under <paramref name="pattern"/>: <c>/docs/</c> lists them, <c>/docs/intro</c> is
 	/// <c>intro.md</c> in the app's layout (the same one a module's pages use), <c>/docs/intro.md</c> or <c>Accept: text/markdown</c> is the Markdown
@@ -67,6 +70,34 @@ public static class ContentExtensions
 		var group = app.MapGroup(root);
 
 		_ = group.MapGet("/", context => Answer(context, options.Title, Listing(options, pages, intro, pipeline, context), null, null));
+		// pages that have a date are a feed, newest first: written by a person, so what a reader subscribes to
+		var dated = pages.Where(p => p.Date is not null).OrderByDescending(p => p.Date).Take(FeedLength).ToArray();
+		if (dated.Length > 0)
+		{
+			_ = group.MapGet("/feed.atom", context =>
+			{
+				var origin = $"{context.Request.Scheme}://{context.Request.Host}{context.Request.PathBase}";
+				context.Response.ContentType = "application/atom+xml; charset=utf-8";
+				context.Response.Headers.CacheControl = "public, max-age=3600";
+				return context.Response.WriteAsync(
+					AtomFeed.Render(
+						options.Title,
+						$"{origin}{root}/feed.atom",
+						[
+							.. dated.Select(
+								p => new AtomEntry(
+									p.Title,
+									origin + p.Url,
+									new DateTimeOffset(p.Date!.Value.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero),
+									p.Description
+								)
+							)
+						]
+					),
+					context.RequestAborted
+				);
+			});
+		}
 		// the slug is read from the route values, not bound: a RequestDelegate is what stays clear of reflection
 #pragma warning disable ASP0018
 		_ = group.MapGet("/{**slug}", async context =>

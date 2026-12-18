@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.RegularExpressions;
+using System.Xml.Linq;
 using AwesomeAssertions;
 using CsCheck;
 using Microsoft.AspNetCore.Builder;
@@ -128,6 +129,69 @@ public sealed partial class ContentTests
 		locs.Should().NotContain(l => l.Contains("secret", StringComparison.Ordinal) || l.EndsWith(".md", StringComparison.Ordinal));
 		xml.Should().Contain("<lastmod>2026-05-01T00:00:00Z</lastmod>");
 		Regex.Matches(xml, "<lastmod>").Should().HaveCount(2);
+	}
+
+	[Test]
+	public async Task Pages_that_have_a_date_are_an_atom_feed_newest_first_with_absolute_links()
+	{
+		var docs = new Dictionary<string, string>(Docs) { ["old.md"] = "---\ntitle: Old & <wise>\ndate: 2025-01-02\ndescription: Said \"so\"\n---\nOld." };
+		var (app, _) = await Start(docs, pathBase: "/site");
+		await using var _ = app;
+
+		var (response, xml) = await Get(app, "/site/docs/feed.atom", "application/atom+xml");
+
+		response.StatusCode.Should().Be(HttpStatusCode.OK);
+		response.Content.Headers.ContentType!.MediaType.Should().Be("application/atom+xml");
+		var feed = XDocument.Parse(xml).Root!;
+		XNamespace atom = "http://www.w3.org/2005/Atom";
+		var entries = feed.Elements(atom + "entry").ToList();
+		entries.Select(e => e.Element(atom + "title")!.Value).Should().Equal("Newer", "Getting started", "Old & <wise>");
+		entries[0].Element(atom + "link")!.Attribute("href")!.Value.Should().Be("http://localhost/site/docs/guides/newer");
+		entries[2].Element(atom + "summary")!.Value.Should().Be("Said \"so\"");
+		feed.Element(atom + "updated")!.Value.Should().Be("2026-05-01T00:00:00Z");
+		feed.Element(atom + "link")!.Attribute("href")!.Value.Should().Be("http://localhost/site/docs/feed.atom");
+	}
+
+	[Test]
+	public async Task A_folder_with_no_dated_page_has_no_feed()
+	{
+		var (app, _) = await Start(new Dictionary<string, string> { ["a.md"] = "# A\n\nText." });
+		await using var _ = app;
+
+		var (response, _) = await Get(app, "/docs/feed.atom", "application/atom+xml");
+
+		response.StatusCode.Should().Be(HttpStatusCode.NotFound);
+	}
+
+	[Test]
+	public async Task Whatever_the_titles_say_the_feed_is_well_formed_and_holds_the_latest_fifty()
+	{
+		var titles = Gen
+			.Char["abc <>&\"'é日 \\"]
+			.List[1, 20]
+			.Select(c => string.Concat(c).Trim())
+			.Where(t => t.Length > 0 && !t.Contains('#', StringComparison.Ordinal));
+
+		await Gen.Select(Gen.Int[1, 60], titles).SampleAsync(
+			async t =>
+			{
+				var (count, title) = t;
+				var docs = Enumerable.Range(0, count).ToDictionary(
+					i => $"p{i}.md",
+					i =>
+						$"---\ntitle: \"{title.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal)}\"\ndate: 2026-01-{1 + i % 28:D2}\n---\nText."
+				);
+				var (app, _) = await Start(docs);
+				await using var _ = app;
+
+				var (response, xml) = await Get(app, "/docs/feed.atom", "application/atom+xml");
+
+				response.StatusCode.Should().Be(HttpStatusCode.OK);
+				XNamespace atom = "http://www.w3.org/2005/Atom";
+				XDocument.Parse(xml).Root!.Elements(atom + "entry").Should().HaveCount(Math.Min(count, 50));
+			},
+			iter: 20
+		);
 	}
 
 	[Test]
