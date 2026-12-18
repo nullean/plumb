@@ -14,6 +14,7 @@
     <PackageVersion Include="Nullean.Entities" Version="0.6.1" />
     <PackageVersion Include="Microsoft.Data.Sqlite" Version="11.0.1" />
     <PackageVersion Include="SQLitePCLRaw.lib.e_sqlite3" Version="2.1.14" />
+    <PackageVersion Include="Nullean.Entities.CsCheck" Version="0.6.1" />
     <PackageVersion Include="Nullean.Entities.Extensions.DependencyInjection" Version="0.6.1" />
     <!-- what Nullean.Plumb.Proxy forwards with -->
     <PackageVersion Include="Yarp.ReverseProxy" Version="2.3.0" />
