@@ -92,6 +92,28 @@ server: {
 Plumb writes the `@vite/client` tag and the entries. React's fast refresh also needs the preamble script from
 `@vitejs/plugin-react`, which Plumb does not write.
 
+## Types of the API for the frontend
+
+The generated client (`[GenerateClient]`) is C#. A TypeScript frontend gets its types from the OpenAPI document the app already serves (`AddOpenApi()` and `MapOpenApi()`, at `/openapi/v1.json`):
+
+```bash
+dotnet run --project Acme.Api &                         # or an app that is already running
+npx openapi-typescript http://localhost:5280/openapi/v1.json -o frontend/src/api.d.ts
+```
+
+```ts
+import type { components, paths } from "./api";
+type Note = components["schemas"]["Note"];
+type Notes = paths["/api/notes"]["get"]["responses"]["200"]["content"]["application/json"];
+```
+
+I ran this against `examples/Split`'s API: `openapi-typescript` 7.13 read its document (OpenAPI 3.2), wrote `Note`, `ProblemDetails` and a type for each route and operation, and `tsc --strict` accepted a file that used them. Install it as a
+development dependency of the frontend (`npm i -D openapi-typescript`) and add a script that runs it, so the types are written again when the API changes; run it by hand or in CI after the API's build,
+because it needs the document. Writing the document at build time with `Microsoft.Extensions.ApiDescription.Server`, so no running app is needed, I have not tried, and `PlumbFrontendRoot` runs no such step.
+
+What the document leaves out, the types leave out: the `/import` route, downloads, events and the `HEAD` routes are not in it (see [modules](modules.md)). The types say what a request and a response look like; they do not check a
+rule such as a length, which the server's `400` carries.
+
 ## Files your code reads
 
 For a file the code reads itself, such as a stylesheet written inline, an image a mail carries or a SQL script, list it:
