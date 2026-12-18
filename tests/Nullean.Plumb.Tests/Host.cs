@@ -28,6 +28,10 @@ namespace Nullean.Plumb.Tests;
 [JsonSerializable(typeof(IReadOnlyList<Bill>))]
 [JsonSerializable(typeof(Nullean.Plumb.Auth.ApiKeyInfo))]
 [JsonSerializable(typeof(IReadOnlyList<Nullean.Plumb.Auth.ApiKeyInfo>))]
+[JsonSerializable(typeof(Mechanism))]
+[JsonSerializable(typeof(IReadOnlyList<Mechanism>))]
+[JsonSerializable(typeof(Gadget))]
+[JsonSerializable(typeof(IReadOnlyList<Gadget>))]
 [JsonSerializable(typeof(Article))]
 [JsonSerializable(typeof(IReadOnlyList<Article>))]
 [JsonSerializable(typeof(Profile))]
@@ -185,6 +189,8 @@ public sealed partial class Host(WebApplication app) : IAsyncDisposable
 		builder.Services.AddSingleton<WidgetService>();
 		builder.Services.AddSingleton<TickerStore>();
 		builder.Services.AddSingleton<ArticleStore>();
+		builder.Services.AddSingleton<MechanismStore>();
+		builder.Services.AddSingleton<BrokenStore>();
 		builder.Services.AddSingleton<PersonalStore>();
 		builder.Services.AddSingleton<IssueStore>();
 		builder.Services.AddSingleton<HitStore>();
