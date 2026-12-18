@@ -114,3 +114,25 @@ The script measures LCP, CLS, INP and TTFB in the browser and sends them with `s
 `plumb.web.vital` histogram, tagged with the metric, so real-user numbers appear next to the operation metrics in whatever collects the meter,
 with no third party. Anyone can post to the address, so it keeps nothing but the number: a name other than LCP, CLS, INP, FCP or TTFB, or
 a value that is not a number from 0 to 1,000,000, is a 400. It is opt-in, since the script is only worth sending to pages you want measured.
+
+## Personal data: export and erase
+
+```csharp
+// in each module that holds rows somebody owns
+f.PersonalData((notes, request) => notes.OwnedBy(request.User.Identity!.Name!));                     // erased through Delete
+f.PersonalData((bills, request) => bills.OwnedBy(request.User.Identity!.Name!), b => b with { Payer = "erased" }); // kept, anonymised
+
+app.MapPersonalData();   // GET /me/data, DELETE /me
+```
+
+`GET /me/data` answers everything the signed-in user owns in all the modules that declared it, as one JSON download with a property for each
+module. `DELETE /me` erases it and answers what was done: `{"NotesModule":{"deleted":2,"anonymised":0,"failed":[]}, ...}`. Both need a signed-in user,
+are never cached, and erasing twice finds nothing the second time.
+
+Plumb does not guess what is personal or who owns a row: **you say which rows** (the delegate), and what to do with each (delete, or anonymise
+with the value you return). Erasing goes through the module's own `Delete` or `Update`, so its service, the entity's rules for the anonymised value,
+the output cache and the change feed all run; a row whose call says no, or whose anonymised value breaks a rule, stays and is named in `failed`,
+so the report can say plainly what was not erased. The policies and `When` of those operations are not asked: it is the user's own data, and a
+rule that stops a delete in the app's screens is not a reason to keep a person's data. The account itself, files outside modules, backups and
+logs are yours to deal with; whether a row may be kept for a legal duty (an invoice) is for you to decide, not for a library. This is a
+mechanism, not legal advice.

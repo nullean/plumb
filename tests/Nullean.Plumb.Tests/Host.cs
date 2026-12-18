@@ -22,6 +22,10 @@ namespace Nullean.Plumb.Tests;
 [JsonSerializable(typeof(IReadOnlyList<Hit>))]
 [JsonSerializable(typeof(Issue))]
 [JsonSerializable(typeof(IReadOnlyList<Issue>))]
+[JsonSerializable(typeof(Entry))]
+[JsonSerializable(typeof(IReadOnlyList<Entry>))]
+[JsonSerializable(typeof(Bill))]
+[JsonSerializable(typeof(IReadOnlyList<Bill>))]
 [JsonSerializable(typeof(Article))]
 [JsonSerializable(typeof(IReadOnlyList<Article>))]
 [JsonSerializable(typeof(Profile))]
@@ -125,6 +129,8 @@ public sealed partial class Host(WebApplication app) : IAsyncDisposable
 
 	public PrefsStore Prefs => app.Services.GetRequiredService<PrefsStore>();
 
+	public PersonalStore Personal => app.Services.GetRequiredService<PersonalStore>();
+
 	public ArticleStore Articles => app.Services.GetRequiredService<ArticleStore>();
 
 	public TickerStore Tickers => app.Services.GetRequiredService<TickerStore>();
@@ -177,6 +183,7 @@ public sealed partial class Host(WebApplication app) : IAsyncDisposable
 		builder.Services.AddSingleton<WidgetService>();
 		builder.Services.AddSingleton<TickerStore>();
 		builder.Services.AddSingleton<ArticleStore>();
+		builder.Services.AddSingleton<PersonalStore>();
 		builder.Services.AddSingleton<IssueStore>();
 		builder.Services.AddSingleton<HitStore>();
 		builder.Services.AddSingleton<PrefsStore>();
@@ -264,6 +271,7 @@ public sealed partial class Host(WebApplication app) : IAsyncDisposable
 		if (also is not null)
 			_ = app.MapModules(also);
 		_ = app.MapOpenApi();
+		_ = app.MapPersonalData();
 		_ = app.MapLlmsTxt("Plumb tests", "Every module of the test host.");
 		await app.StartAsync();
 		return new Host(app);
