@@ -658,7 +658,30 @@ A choice can say where the thing is: `new Choice("2", "Boardroom") { Url = "/roo
 name to pick). Only a path from the root or an `http(s)` address is made a link: `javascript:`, `data:`, `//host` and a relative path are written as plain text, so a
 choice made from data that a user can edit cannot become a script in a page. In a list, the first column stays the link to the item.
 
-It is not yet a search-as-you-type box for a long list, or a property of a nested record's own type.
+### A long list: search as you type
+
+A select of five thousand rooms is not a form. Register the property with a search instead: the form lists a first page, the choice the record has, and, with
+`EnhanceWithHtmx()`, a box above the select that narrows it as a person types:
+
+```csharp
+builder.Services.AddModules().AddJson().AddHtml().EnhanceWithHtmx()
+	.WithChoiceSearch<Booking>(nameof(Booking.RoomId),
+		first:  (services, ct) => services.GetRequiredService<RoomStore>().Popular(ct),             // the choices before anything is typed
+		find:   (services, key, ct) => services.GetRequiredService<RoomStore>().Find(key, ct),      // the choice for a key, null when there is none
+		search: (services, text, ct) => services.GetRequiredService<RoomStore>().Search(text, ct)); // what matches; at most 50 are used
+app.MapModules();
+app.MapChoiceSearch();   // /_choices/{type}/{property}?q=  (add .RequireAuthorization() where the pages need a sign in)
+```
+
+- **The select is still the field**: the form posts the key as before, so the module, its JSON and its checks are as they were, and without script the form is the select
+  of `first` (plus the record's own choice, which `find` supplies and show and list pages use for the name).
+- **Giving up on a search changes nothing**: the answer to a search starts with the record's own choice, selected.
+- **The box posts nothing** (it belongs to a form that does not exist), asks after a quarter of a second without typing, and is limited to 100 characters; the answer is
+  at most 50 options, HTML-encoded, whatever the app's search returns.
+- **It names other records to whoever may call it**, so `MapChoiceSearch()` is a route like any other: protect it as you protect the pages.
+- **Types are told apart by name** (`Booking`, not its namespace): two registered types with the same name share the route.
+
+Not done: a property of a nested record's own type, and a box that is more than a narrowed select (no keyboard-navigable popup).
 
 ## Nested records and lists
 

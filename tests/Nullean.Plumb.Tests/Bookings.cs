@@ -24,5 +24,6 @@ public sealed class BookingsModule : Module<Booking, int, BookingStore>
 		f.List.Use(s => s.Items);
 		f.Show.Use((s, id) => s.Items.FirstOrDefault(b => b.Id == id));
 		f.Create.Use((s, booking) => s.Add(booking));
+		f.Update.Use((s, id, booking) => booking with { Id = id });
 	}
 }
