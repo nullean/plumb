@@ -638,6 +638,24 @@ customElements.define('range-value', class extends HTMLElement {
 `Nullean.Entities` does not check `[EmailAddress]` or `[Url]` (`NECG010`), so the server accepts what a browser refuses.
 Where that matters, use `[RegularExpression]` or a constraint.
 
+## Picking a key by name
+
+A foreign key is a number or a string, and a person should not have to know it. Say where the choices of a property come from and its input becomes a
+`<select>` of their names, which works without script:
+
+```csharp
+builder.Services.AddModules().AddJson().AddHtml()
+	.WithChoices<Booking>(nameof(Booking.RoomId), async (services, cancellation) =>
+		[.. (await services.GetRequiredService<RoomStore>().All(cancellation)).Select(room => new Choice($"{room.Id}", room.Name))]);
+```
+
+The form posts the key, so the module, its client and its JSON are as they were. Show and list pages write the name where they showed the key, and the key
+itself when it is none of the choices (a room that has since gone). The choices are read for the pages that show the property only, each time one is
+written: keep the function cheap, or cache what it reads. The select offers what exists, and a post can still say anything, so the module's own rules
+check that a key is one of them.
+
+It is not yet a link to the room's page, a search-as-you-type box for a long list, or a property of a nested record's own type.
+
 ## Nested records and lists
 
 A nested record is a group of fields; a nullable one left blank is null. A list is a row per item with buttons that add

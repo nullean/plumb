@@ -50,8 +50,15 @@ internal sealed class HtmlRepresentation(HtmlViews views, IEnumerable<IHeadConte
 	{
 		using (zone?.Enter(context))
 		using (Texts.Enter(context))
+		using (Pickers.Enter(await ChoicesFor(context, reply).ConfigureAwait(false)))
 			await WriteWithin(context, reply).ConfigureAwait(false);
 	}
+
+	// only a reply that is a page has fields to show
+	private static ValueTask<Dictionary<(Type, string), IReadOnlyList<Choice>>?> ChoicesFor<T>(HttpContext context, Reply<T> reply) where T : class =>
+		reply is Reply<T>.Listed or Reply<T>.Streamed or Reply<T>.Shown or Reply<T>.Editing or Reply<T>.Rejected or Reply<T>.Checked
+			? Pickers.LoadAsync(context, typeof(T))
+			: default;
 
 	private async Task WriteWithin<T>(HttpContext context, Reply<T> reply) where T : class
 	{
