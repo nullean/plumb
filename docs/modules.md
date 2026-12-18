@@ -738,8 +738,11 @@ app.MapMcp("/mcp", o =>
   (`prompts/list`, `prompts/get`; without arguments, `o.Prompt(name, description, () => text)`). The answer is one user message; a missing required argument or an unknown prompt is `-32602`. A prompt is text the
   app wrote, not a route: nothing is read for it and no policy is applied, so put in it only what any client may see. The server says it has prompts only when it has some.
 
-Without `Subscriptions()` there are no sessions and no server-sent events (the transport allows a server that only answers). A tool call in an app with tenants is for the tenant of the request that makes it, and for none without one. Not tools yet: uploads, downloads and
-streams. I wrote the small JSON-RPC handler instead of taking `ModelContextProtocol.AspNetCore`: it keeps the library trim and NativeAOT clean without a dependency to check,
+- **Downloads** are tools (`assets_content` for `f.Download("content")`, with the item's `id`), run by the download's own route, so its `When`, policy and `404` apply. Text (`text/*`, JSON, XML) is given as
+  text; anything else as a `resource` with the file's `mimeType` and a base64 `blob`. The answer is one message held in memory, so a file over `o.MaxDownloadBytes` (1 MiB) is a tool error, refused as it is written
+  and not after it is all read.
+
+Without `Subscriptions()` there are no sessions and no server-sent events (the transport allows a server that only answers). A tool call in an app with tenants is for the tenant of the request that makes it, and for none without one. Not tools yet: uploads and streams. I wrote the small JSON-RPC handler instead of taking `ModelContextProtocol.AspNetCore`: it keeps the library trim and NativeAOT clean without a dependency to check,
 at the cost of what that SDK has beyond tools. It has not been run with a real agent.
 
 ## A store with nothing to write

@@ -121,7 +121,8 @@ internal sealed partial class ModuleMapper<T, TId, TService>(
 				.Actions
 				.Where(a => a.InputParameter is not null && a is not UploadAction<T, TId, TService>)
 				.ToDictionary(a => a.Name, a => a.InputParameter!.ParameterType),
-			Uploads = [.. _f.Actions.OfType<UploadAction<T, TId, TService>>().Where(a => a.Call is not null && a.OffersForm).Select(a => a.Name)]
+			Uploads = [.. _f.Actions.OfType<UploadAction<T, TId, TService>>().Where(a => a.Call is not null && a.OffersForm).Select(a => a.Name)],
+			Downloads = [.. _f.Downloads.Where(d => d.Call is not null && d.Replacement is null).Select(d => d.Name)]
 		};
 		var query = Replaced(_f.List) || !_f.List.HasCall ? [] : _f.List.Parameters?.Invoke(services) ?? [];
 		((IEndpointConventionBuilder)group).Finally(endpoint =>
