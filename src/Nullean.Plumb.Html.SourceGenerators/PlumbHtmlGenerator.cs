@@ -331,7 +331,7 @@ public sealed class PlumbHtmlGenerator : IIncrementalGenerator
 					var chosen = scalar.Kind == "CheckboxGroup"
 						? $" {{ Chosen = static x => global::Nullean.Plumb.Html.FormReader.Flagged<{Discovery.Full(Value(property.Type))}>(x.{Escape(name)}, " +
 							$"{string.Join(", ", scalar.Options.Select(o => $"{Discovery.Full(Value(property.Type))}.{Escape(o)}"))}) }}"
-						: "";
+						: scalar.Kind == "File" ? $" {{ Key = static x => x.{Escape(name)}?.Key }}" : "";
 					fields.AppendLine($"\t\t\t{field}{scalar.Kind}, {required}, {Shown(property, scalar.Kind)}{options}){rules}{chosen},");
 				}
 				else if (!password && Record(property.Type) is { } child)
@@ -433,6 +433,8 @@ public sealed class PlumbHtmlGenerator : IIncrementalGenerator
 			const string format = "global::Nullean.Plumb.Html.FormReader.Format";
 			if (kind == "Password")
 				return "static _ => null";
+			if (kind == "File")
+				return $"static x => {value}?.FileName";
 			if (kind != "Date" || Value(property.Type).SpecialType != SpecialType.System_DateTime)
 				return $"static x => {format}({value})";
 			return property.Type.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T
@@ -690,6 +692,10 @@ public sealed class PlumbHtmlGenerator : IIncrementalGenerator
 		var nullable = type.NullableAnnotation == NullableAnnotation.Annotated;
 		var value = type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } n ? n.TypeArguments[0] : type;
 		var optional = !SymbolEqualityComparer.Default.Equals(value, type);
+
+		// a file: the form posts it as a part of a multipart body, and what the value keeps is where the store put it
+		if (value is INamedTypeSymbol { Name: "StoredFile" } stored && stored.ContainingNamespace.ToDisplayString() == "Nullean.Plumb.Html")
+			return ($"reader.{(nullable ? "OptionalFile" : "File")}({name}, {current})", "File", null);
 
 		if (type.SpecialType == SpecialType.System_String)
 		{

@@ -142,6 +142,37 @@ public sealed partial class PlumbHost : IAsyncDisposable
 		return await FormResponse.ReadAsync(response).ConfigureAwait(false);
 	}
 
+	/// <summary>
+	/// As <see cref="PostFormAsync"/>, as <c>multipart/form-data</c> with files: the form that has a file input. The token is a field of the body, as a page's is.
+	/// </summary>
+	public async Task<FormResponse> PostFilesAsync(
+		string path,
+		string from,
+		(string Name, string Value)[] fields,
+		params (string Name, string FileName, string ContentType, byte[] Content)[] files
+	)
+	{
+		using var page = await Client.GetAsync(from).ConfigureAwait(false);
+		var html = await page.Content.ReadAsStringAsync().ConfigureAwait(false);
+		var token = Token().Match(html);
+		if (!token.Success)
+			throw new PlumbTestException($"{from} has no antiforgery token to post with. Does it render a form?");
+		using var body = new MultipartFormDataContent { { new StringContent(token.Groups[1].Value), "__RequestVerificationToken" } };
+		foreach (var (name, value) in fields)
+			body.Add(new StringContent(value), name);
+		foreach (var (name, fileName, contentType, content) in files)
+		{
+			var part = new ByteArrayContent(content);
+			part.Headers.ContentType = MediaTypeHeaderValue.Parse(contentType);
+			body.Add(part, name, fileName);
+		}
+		using var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = body };
+		if (page.Headers.TryGetValues("Set-Cookie", out var cookies))
+			request.Headers.Add("Cookie", cookies.Select(c => c.Split(';')[0]));
+		var response = await Client.SendAsync(request).ConfigureAwait(false);
+		return await FormResponse.ReadAsync(response).ConfigureAwait(false);
+	}
+
 	[GeneratedRegex("name=\"__RequestVerificationToken\" value=\"([^\"]+)\"")]
 	private static partial Regex Token();
 

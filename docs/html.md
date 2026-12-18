@@ -768,3 +768,34 @@ library) and Web Push.
 `context.AddHeadLink("alternate", "application/atom+xml", "/blog/feed.atom", "Blog")` adds a `<link>` to the `<head>` of the page that request is answered with (the layout writes it
 with `@Model.Head`). The values are encoded, and an address that is not a path from the root or an `http(s)` one is refused with an `ArgumentException`: write the path base
 yourself, as the address is written as given. Content folders use it for their feed.
+
+## A file on a record's own form
+
+A property of type `StoredFile` is a file input on the record's form:
+
+```csharp
+public sealed record Snapshot
+{
+	public int Id { get; init; }
+	[Required] public string Title { get; init; } = "";
+	public StoredFile? Photo { get; init; }          // [Required] makes the input required until there is one
+}
+
+builder.Services.AddModules().AddJson().AddHtml().WithFiles("/var/lib/app/files", o => o.MaxBytes = 5_000_000);
+app.MapFiles();                                       // /files/{key}; add .RequireAuthorization() to keep them to signed-in users
+```
+
+- **The form posts `multipart/form-data`** (the generated form says so, including for htmx), with the antiforgery token as a field, as before. The record keeps a `StoredFile`
+  (`Key`, `FileName`, `ContentType`, `Length`), not the bytes, which a store keeps: `LocalFileStore` is a folder, and `IFileStore` is the seam for a bucket or a database.
+- **On an edit, no file chosen keeps the one there was**; a new one replaces it, and the old file stays where it is (nothing deletes files for you).
+- **The form says what it takes**: a file over `MaxBytes` (10 MB by default) is a `413` and nothing is kept; a file posted under a name that is not a file field of the form
+  is ignored, and a text field cannot name a file: only what went through the store is believed. The form's own limits (`FormOptions`, 128 MB for a multipart body) still apply
+  first, so lower them if files are small.
+- **Files are served as downloads and nothing else**: `Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`, a policy that lets nothing run, and
+  `application/octet-stream` whatever the browser said it was, because an uploaded file is not to be trusted to be what it says. The key is random, so the address is not
+  guessable, but it is open to whoever has it. A file that must not be shared by link wants `RequireAuthorization()`, and for a policy per record, your own route that checks the record.
+- **The JSON of the entity carries the same four values**, so a client that sends JSON can set a key itself: a client that knows another record's key can point at its file. Treat the
+  key as a capability, and keep sensitive files behind a route of your own.
+- **In tests**: `host.PostFilesAsync("/snapshots", "/snapshots/new", [("Title", "Dawn")], ("Photo", "dawn.png", "image/png", bytes))`.
+
+Not done: a file inside a nested record or a row of a list, an image preview, deleting a replaced file, and an input that takes several files.

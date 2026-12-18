@@ -175,7 +175,7 @@ internal static class DefaultPages
 	{
 		var heading = Texts.T(model.Form.IsNew ? "New {0}" : "Edit {0}", typeof(T).Name.ToLowerInvariant());
 		var page = new HtmlContentBuilder().AppendHtml($"<main id=\"main\"><h1>{Markup.Encode(heading)}</h1>").AppendHtml(
-			Markup.OpenForm(model.Csrf, model.Form.Action, "form", id: htmx?.FormId)
+			Markup.OpenForm(model.Csrf, model.Form.Action, "form", id: htmx?.FormId, files: model.Form.Fields.Any(f => f.Kind == InputKind.File))
 		);
 		using var scope = new FormScope<T>(
 			model.Form,
