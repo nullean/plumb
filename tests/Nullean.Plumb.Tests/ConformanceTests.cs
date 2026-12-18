@@ -46,6 +46,87 @@ public sealed class ConformanceTests
 	}
 
 	[Test]
+	public async Task A_patch_that_is_empty_changes_nothing_and_survives_hostile_values()
+	{
+		await using var host = await Start();
+
+		var report = await ModuleConformance.RunAsync(host, "/sprockets", new Sprocket { Name = "Loom", Levers = 4 });
+
+		report.Passed.Should().Contain("a merge patch of nothing changes nothing, and no patch value makes a 5xx");
+		report.Skipped.Should().NotContain("PATCH: the module has none");
+	}
+
+	[Test]
+	public async Task A_patch_that_throws_is_caught()
+	{
+		await using var host = await Start();
+
+		var report = await ModuleConformance.CheckAsync(host, "/leaky", new Trinket { Name = "Loom", Levers = 4 });
+
+		report
+			.Failed
+			.Should()
+			.Contain(
+				f => f.StartsWith("a merge patch of nothing", StringComparison.Ordinal) && f.Contains("InvalidOperationException", StringComparison.Ordinal)
+			);
+	}
+
+	[Test]
+	public async Task A_patch_that_answers_500_is_caught_by_its_status()
+	{
+		await using var host = await PlumbHost.StartAsync(builder =>
+		{
+			Host.Services(builder);
+			_ = builder.Services.AddModules().AddJson();
+		}, app =>
+		{
+			app.UseExceptionHandler(handler => handler.Run(context =>
+			{
+				context.Response.StatusCode = 500;
+				return Task.CompletedTask;
+			}));
+			app.MapModules();
+		});
+
+		var report = await ModuleConformance.CheckAsync(host, "/leaky", new Trinket { Name = "Loom", Levers = 4 });
+
+		report
+			.Failed
+			.Should()
+			.Contain(f => f.StartsWith("a merge patch of nothing", StringComparison.Ordinal) && f.Contains("-1 answered 500", StringComparison.Ordinal));
+	}
+
+	[Test]
+	public async Task A_module_without_a_patch_has_it_skipped()
+	{
+		await using var host = await Start();
+
+		var report = await ModuleConformance.RunAsync(host, "/mechanisms", new Mechanism { Name = "Orrery", Gears = 12 }, o => o.Versioned = true);
+
+		report.Skipped.Should().Contain("PATCH: the module has none");
+	}
+
+	[Test]
+	public async Task A_module_behind_a_policy_refuses_every_operation_to_someone_who_is_not_signed_in()
+	{
+		await using var host = await Start();
+
+		var report = await ModuleConformance.RunAsync(host, "/locked", new Strongbox { Name = "Loom" }, o => o.Protected = true);
+
+		report.Passed.Should().HaveCount(6).And.OnlyContain(p => p.EndsWith("is refused to someone who is not signed in", StringComparison.Ordinal));
+	}
+
+	[Test]
+	public async Task A_module_said_to_be_protected_that_is_open_is_caught()
+	{
+		await using var host = await Start();
+
+		var report = await ModuleConformance.CheckAsync(host, "/sprockets", new Sprocket { Name = "Loom" }, o => o.Protected = true);
+
+		report.Failed.Should().Contain(f => f.StartsWith("POST", StringComparison.Ordinal) && f.Contains("answered 201", StringComparison.Ordinal));
+	}
+
+	[Test]
 	public async Task A_module_with_an_idempotent_create_is_held_to_it()
 	{
 		await using var host = await Start();

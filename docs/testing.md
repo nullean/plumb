@@ -103,7 +103,10 @@ one. It throws `PlumbTestException` listing each check that failed (`CheckAsync`
 | hostile values | each property in turn sent `null`, `""`, blank, `-1`, `0`, a number past `int`, `1e400`, a fraction, a boolean, arrays, an object, a NUL, markup and SQL: never a `5xx` (not an answer, not an exception the server lets through), and a refusal is problem details |
 | stale `If-Match` | with `Versioned`, an update with a stale version is a `412` |
 | `Idempotency-Key` | with `Idempotent`, the same key twice makes one item |
+| `PATCH` | an empty merge patch is accepted (a versioned module's `428` is too), and no value of any property makes a `5xx`; skipped when the module has no patch |
+| a policy | with `Protected`, the host's client is not signed in and create, list, read, replace, change and delete must each be a `401` or `403` |
 
 A module with no create has what depends on it listed as skipped, not failed. The values are made from your sample as JSON, so nothing looks inside the
-type and it stays trim and AOT clean. It does not yet check that an operation behind a policy answers `401` or `403`, `PATCH`, or run the module's own rules
-with adversarial values from `Nullean.Entities.CsCheck`: those need the module's declarations, which the host does not expose to a test.
+type and it stays trim and AOT clean. `Protected` is for a module that is entirely behind a policy: test one that is
+only partly with your own requests. It does not yet run the module's own rules with adversarial values from `Nullean.Entities.CsCheck`: that needs the module's declarations,
+which the host does not expose to a test, and a patch is not checked for the value it makes, only that it does not fail.

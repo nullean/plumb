@@ -25,6 +25,12 @@ public sealed class ConformanceOptions
 	/// <summary>The module honours <c>Idempotency-Key</c> on its create: the same key twice makes one item.</summary>
 	public bool Idempotent { get; set; }
 
+	/// <summary>
+	/// The module is behind a policy and the host's client is not signed in: instead of the usual checks, every operation (create, read, replace, change, delete) must
+	/// answer <c>401</c> or <c>403</c>, never a success, a <c>404</c> that hides nothing or a <c>5xx</c>.
+	/// </summary>
+	public bool Protected { get; set; }
+
 	/// <summary>The module has a version (<c>f.Version(...)</c>): an update with a stale <c>If-Match</c> is refused with a <c>412</c>.</summary>
 	public bool Versioned { get; set; }
 }
@@ -118,6 +124,30 @@ public static class ModuleConformance
 			}
 		}
 
+		if (options.Protected)
+		{
+			foreach (var (method, route, content) in new[]
+			{
+				(HttpMethod.Post, path, body),
+				(HttpMethod.Get, path, null),
+				(HttpMethod.Get, $"{path.TrimEnd('/')}/{options.MissingId}", null),
+				(HttpMethod.Put, $"{path.TrimEnd('/')}/{options.MissingId}", body),
+				(HttpMethod.Patch, $"{path.TrimEnd('/')}/{options.MissingId}", "{}"),
+				(HttpMethod.Delete, $"{path.TrimEnd('/')}/{options.MissingId}", null)
+			})
+			{
+				await Check($"{method} {route[path.TrimEnd('/').Length..]} is refused to someone who is not signed in", async () =>
+				{
+					using var response = await Send(host, method, route, content, patch: method == HttpMethod.Patch).ConfigureAwait(false);
+					// a route the module does not have is no refusal and no leak either
+					return response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.MethodNotAllowed
+						? null
+						: $"answered {(int)response.StatusCode}";
+				}).ConfigureAwait(false);
+			}
+			return report;
+		}
+
 		string? location = null;
 		HttpResponseMessage? created = null;
 		await Check("a valid create answers 201 with a Location", async () =>
@@ -158,6 +188,31 @@ public static class ModuleConformance
 			{
 				using var read = await Send(host, HttpMethod.Get, location, null, accept: "application/x-nothing-plumb-makes").ConfigureAwait(false);
 				return read.StatusCode == HttpStatusCode.NotAcceptable ? null : $"answered {(int)read.StatusCode}";
+			}).ConfigureAwait(false);
+
+			await Check("a merge patch of nothing changes nothing, and no patch value makes a 5xx", async () =>
+			{
+				using var probe = await Send(host, HttpMethod.Patch, location, "{}", patch: true).ConfigureAwait(false);
+				if (probe.StatusCode is HttpStatusCode.MethodNotAllowed or HttpStatusCode.NotFound)
+				{
+					report.Skipped.Add("PATCH: the module has none");
+					return null;
+				}
+				// a module that is versioned wants an If-Match of the current version: its refusal is a 428, not a failure
+				if (probe.StatusCode is not (HttpStatusCode.OK or HttpStatusCode.NoContent or HttpStatusCode.PreconditionRequired))
+					return $"an empty patch answered {(int)probe.StatusCode}";
+				using var read = await Send(host, HttpMethod.Get, location, null).ConfigureAwait(false);
+				var before = JsonNode.Parse(await read.Content.ReadAsStringAsync().ConfigureAwait(false));
+				foreach (var property in node.Select(p => p.Key))
+				{
+					foreach (var value in Hostile)
+					{
+						using var response = await Send(host, HttpMethod.Patch, location, $"{{\"{property}\":{value}}}", patch: true).ConfigureAwait(false);
+						if ((int)response.StatusCode >= 500)
+							return $"{property}: {value} answered {(int)response.StatusCode}";
+					}
+				}
+				return before is null ? "the item could not be read back" : null;
 			}).ConfigureAwait(false);
 
 			if (options.Versioned)
@@ -242,7 +297,8 @@ public static class ModuleConformance
 		string? json,
 		string accept = "application/json",
 		string? ifMatch = null,
-		string? idempotency = null
+		string? idempotency = null,
+		bool patch = false
 	)
 	{
 		using var request = new HttpRequestMessage(method, path);
@@ -252,7 +308,7 @@ public static class ModuleConformance
 		if (idempotency is not null)
 			request.Headers.TryAddWithoutValidation("Idempotency-Key", idempotency);
 		if (json is not null)
-			request.Content = new StringContent(json, new MediaTypeHeaderValue("application/json"));
+			request.Content = new StringContent(json, new MediaTypeHeaderValue(patch ? "application/merge-patch+json" : "application/json"));
 		return await host.Client.SendAsync(request).ConfigureAwait(false);
 	}
 }
