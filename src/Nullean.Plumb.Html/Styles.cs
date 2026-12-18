@@ -68,6 +68,10 @@ internal static class Styles
 		[hidden] { display: none; }
 		.visually-hidden { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 		[popover] { border: 1px solid var(--plumb-line); border-radius: .5rem; padding-block: 1rem; padding-inline: 1.5rem; background: Canvas; color: CanvasText; max-inline-size: min(30rem, 90vw); }
+		[popover].menu { padding-block: .25rem; padding-inline: 0; min-inline-size: 10rem; }
+		.menu ul { list-style: none; margin: 0; padding: 0; }
+		.menu a, .menu .btn-link { display: block; inline-size: 100%; padding-block: .4rem; padding-inline: 1rem; text-align: start; text-decoration: none; background: none; border: 0; font: inherit; color: inherit; cursor: pointer; }
+		.menu a:hover, .menu .btn-link:hover { background: light-dark(rgb(0 0 0 / .06), rgb(255 255 255 / .1)); }
 		[popover]::backdrop { background: light-dark(rgb(0 0 0 / .25), rgb(0 0 0 / .5)); }
 		[popover] h2 { margin-block-start: 0; font-size: 1.2rem; }
 		@media (prefers-reduced-motion: reduce) {

@@ -24,12 +24,16 @@ internal static class DefaultPages
 
 		var columns = view.Fields.Where(f => f.Nested is null && f.Kind != InputKind.Password).Take(4).ToArray();
 		var bulk = operations.BulkActions.Count > 0 && view.Id is not null;
+		var menu = model.Rows.Count == model.Items.Count && model.Rows.Any(r => r.Update || r.Delete || r.ItemActions.Count > 0);
 		_ = page.AppendHtml("<table><thead><tr>");
 		if (bulk)
 			_ = page.AppendHtml("<th><span class=\"visually-hidden\">Select</span></th>");
 		foreach (var column in columns)
 			_ = page.AppendHtml(model.Header(column.Name, column.Label));
+		if (menu)
+			_ = page.AppendHtml("<th><span class=\"visually-hidden\">Actions</span></th>");
 		_ = page.AppendHtml("</tr></thead><tbody>");
+		var row = 0;
 		foreach (var item in model.Items)
 		{
 			_ = page.AppendHtml("<tr>");
@@ -44,6 +48,9 @@ internal static class DefaultPages
 				var cell = i == 0 && link(item) is { } href ? $"<a href=\"{Markup.Encode(href)}\">{(text.Length == 0 ? "(untitled)" : text)}</a>" : text;
 				_ = page.AppendHtml($"<td>{cell}</td>");
 			}
+			if (menu)
+				_ = page.AppendHtml(RowMenu(model, model.Rows[row], link(item), row));
+			row++;
 			_ = page.AppendHtml("</tr>");
 		}
 		if (htmx is not null)
@@ -60,6 +67,26 @@ internal static class DefaultPages
 			.AppendHtml(model.Listing is { Numbered: true } ? HtmlString.Empty : NextPage(model.NextPage))
 			.AppendHtml(model.Pager())
 			.AppendHtml(end);
+	}
+
+	// what the user may do with one item, in a popover the button opens: Escape, light dismiss and focus come from the platform, and a browser
+	// without popovers shows it in the cell, which still works
+	private static IHtmlContent RowMenu<T>(ListModel<T> model, ModuleOperations row, string? item, int index) where T : class
+	{
+		if (item is null || (!row.Update && !row.Delete && row.ItemActions.Count == 0))
+			return new HtmlString("<td></td>");
+		var id = $"plumb-row-{index}";
+		var cell = new HtmlContentBuilder().AppendHtml(
+			$"<td><button type=\"button\" class=\"btn\" popovertarget=\"{id}\" aria-label=\"Actions\">&#8943;</button>"
+		).AppendHtml($"<div id=\"{id}\" popover class=\"menu\"><ul>");
+		if (row.Update)
+			_ = cell.AppendHtml($"<li><a href=\"{Markup.Encode(item)}/edit\">Edit</a></li>");
+		foreach (var action in row.ItemActions)
+			_ = cell.AppendHtml("<li>").AppendHtml(model.Button($"{item}/{action}", Markup.Humanize(action), "btn-link", region: "main")).AppendHtml("</li>");
+		// the confirmation is a page of its own, so a delete is never one click away from a list
+		if (row.Delete)
+			_ = cell.AppendHtml($"<li><a href=\"{Markup.Encode(item)}/delete\">Delete</a></li>");
+		return cell.AppendHtml("</ul></div></td>");
 	}
 
 	// the rows' checkboxes name this form, and each button posts the chosen ids to its action

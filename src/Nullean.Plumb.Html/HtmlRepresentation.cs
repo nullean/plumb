@@ -72,6 +72,21 @@ internal sealed class HtmlRepresentation(HtmlViews views, IEnumerable<IHeadConte
 		await Write(context, reply, operations).ConfigureAwait(false);
 	}
 
+	// a row's menu offers what its item allows (its When, its policy), so each is asked; only the default page has such a menu
+	private static async Task<IReadOnlyList<ModuleOperations>> RowOperations<T>(
+		HttpContext context,
+		IReadOnlyList<T> items,
+		ModuleOperations all
+	) where T : class
+	{
+		if (!all.Update && !all.Delete && all.ItemActions.Count == 0)
+			return [];
+		var rows = new List<ModuleOperations>(items.Count);
+		foreach (var item in items)
+			rows.Add(await Permissions.For(context, item).ConfigureAwait(false));
+		return rows;
+	}
+
 	// what Show tagged the item with (its ETag), which a delete has to send back
 	private static string? Version(HttpContext context) =>
 		context.Response.Headers.ETag.ToString() is { Length: > 2 } tag && tag[0] == '"' && tag[^1] == '"' ? Uri.UnescapeDataString(tag[1..^1]) : null;
@@ -114,6 +129,7 @@ internal sealed class HtmlRepresentation(HtmlViews views, IEnumerable<IHeadConte
 					var model = new ListModel<T>(listed.Items, CsrfToken.For(context))
 					{
 						Allowed = operations,
+						Rows = view.ListPage is null ? await RowOperations(context, listed.Items, operations).ConfigureAwait(false) : [],
 						Enhanced = htmx is not null,
 						At = At(context.Request),
 						NextPage = listed.Next is { } next ? NextPage(context.Request, next) : null,
