@@ -1,0 +1,66 @@
+{
+  "$schema": "http://json.schemastore.org/template",
+  "author": "Nullean",
+  "classifications": [ "Web", "API" ],
+  "identity": "Nullean.Plumb.Module",
+  "name": "Nullean.Plumb module",
+  "shortName": "plumb-module",
+  "description": "A record, its service and store, its module and a test, in a folder of its own.",
+  "preferNameDirectory": false,
+  "tags": { "language": "C#", "type": "item" },
+  "sources": [ { "exclude": [ ".template.config/**" ] } ],
+  "symbols": {
+    "entity": {
+      "type": "parameter",
+      "datatype": "text",
+      "isRequired": true,
+      "description": "The record's name, singular: Invoice.",
+      "replaces": "PlumbEntity",
+      "fileRename": "PlumbEntity"
+    },
+    "plural": {
+      "type": "parameter",
+      "datatype": "text",
+      "description": "The route and the module's name, plural. Default: the entity and an s."
+    },
+    "pluralDefault": {
+      "type": "generated",
+      "generator": "join",
+      "parameters": { "symbols": [ { "type": "ref", "value": "entity" }, { "type": "const", "value": "s" } ] }
+    },
+    "pluralName": {
+      "type": "generated",
+      "generator": "coalesce",
+      "parameters": { "sourceVariableName": "plural", "fallbackVariableName": "pluralDefault" },
+      "replaces": "PlumbEntities",
+      "fileRename": "PlumbEntities"
+    },
+    "route": {
+      "type": "generated",
+      "generator": "casing",
+      "parameters": { "source": "pluralName", "toLower": true },
+      "replaces": "plumb-route"
+    },
+    "id": {
+      "type": "parameter",
+      "datatype": "choice",
+      "choices": [
+        { "choice": "Guid", "description": "A version 7 GUID, made by the service." },
+        { "choice": "int", "description": "The next number, made by the service." },
+        { "choice": "string", "description": "A GUID written as text, made by the service." }
+      ],
+      "defaultValue": "Guid",
+      "replaces": "PlumbId"
+    },
+    "namespace": {
+      "type": "parameter",
+      "datatype": "text",
+      "defaultValue": "PlumbApp",
+      "description": "The namespace the files go in.",
+      "replaces": "PlumbNamespace"
+    },
+    "idIsGuid": { "type": "computed", "value": "id == \"Guid\"" },
+    "idIsInt": { "type": "computed", "value": "id == \"int\"" },
+    "idIsString": { "type": "computed", "value": "id == \"string\"" }
+  }
+}
