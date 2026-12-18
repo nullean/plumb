@@ -48,7 +48,9 @@ internal static class DefaultPages
 			{
 				var text = Markup.Encode(FieldRendering.Display(columns[i], item));
 				// the first column is the way in to the item
-				var cell = i == 0 && link(item) is { } href ? $"<a href=\"{Markup.Encode(href)}\">{(text.Length == 0 ? "(untitled)" : text)}</a>" : text;
+				var cell = i == 0 && link(item) is { } href
+					? $"<a href=\"{Markup.Encode(href)}\">{(text.Length == 0 ? "(untitled)" : text)}</a>"
+					: Linked(text, FieldRendering.Link(columns[i], item));
 				_ = page.AppendHtml($"<td>{cell}</td>");
 			}
 			if (menu)
@@ -108,6 +110,9 @@ internal static class DefaultPages
 		return form.AppendHtml("</form>");
 	}
 
+	// text is already encoded; an empty one is not a link to nothing
+	private static string Linked(string text, string? url) => url is null || text.Length == 0 ? text : $"<a href=\"{Markup.Encode(url)}\">{text}</a>";
+
 	private static HtmlString NextPage(string? link) => new(link is null ? "" : $"<p><a href=\"{Markup.Encode(link)}\" rel=\"next\">Next</a></p>");
 
 	public static IHtmlContent Show<T>(
@@ -124,7 +129,9 @@ internal static class DefaultPages
 			$"<main id=\"main\"><h1>{Markup.Encode(view.Fields.FirstOrDefault(f => f.Nested is null && f.Kind != InputKind.Password)?.Value(model.Item) ?? view.Title)}</h1><dl>"
 		);
 		foreach (var field in view.Fields.Where(f => f.Kind != InputKind.Password))
-			_ = page.AppendHtml($"<dt>{Markup.Encode(Texts.T(field.Label))}</dt><dd>{Markup.Encode(FieldRendering.Display(field, model.Item))}</dd>");
+			_ = page.AppendHtml(
+				$"<dt>{Markup.Encode(Texts.T(field.Label))}</dt><dd>{Linked(Markup.Encode(FieldRendering.Display(field, model.Item)), FieldRendering.Link(field, model.Item))}</dd>"
+			);
 		_ = page.AppendHtml("</dl><div class=\"actions\">");
 		if (operations.Update)
 			_ = page.AppendHtml($"<a class=\"btn\" href=\"{Markup.Encode(item)}/edit\">{Markup.Encode(Texts.T("Edit"))}</a>");

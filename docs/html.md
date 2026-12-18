@@ -654,7 +654,11 @@ itself when it is none of the choices (a room that has since gone). The choices 
 written: keep the function cheap, or cache what it reads. The select offers what exists, and a post can still say anything, so the module's own rules
 check that a key is one of them.
 
-It is not yet a link to the room's page, a search-as-you-type box for a long list, or a property of a nested record's own type.
+A choice can say where the thing is: `new Choice("2", "Boardroom") { Url = "/rooms/2" }`. Show and list pages then write the name as a link to it (the form still offers a
+name to pick). Only a path from the root or an `http(s)` address is made a link: `javascript:`, `data:`, `//host` and a relative path are written as plain text, so a
+choice made from data that a user can edit cannot become a script in a page. In a list, the first column stays the link to the item.
+
+It is not yet a search-as-you-type box for a long list, or a property of a nested record's own type.
 
 ## Nested records and lists
 
