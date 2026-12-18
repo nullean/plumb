@@ -1,5 +1,6 @@
 using System.Globalization;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Primitives;
 
 namespace Nullean.Plumb.Html;
@@ -27,6 +28,16 @@ internal sealed class HtmlRepresentation(HtmlViews views, IEnumerable<IHeadConte
 			// past FormOptions' limits: too many fields, or one too large
 			return new Bound<T>(null, Problems.BadRequest("The form is too large.", null), []);
 		}
+		if (
+			form.Files.Count > 0 &&
+			view.Fields.Where(f => f.Kind == InputKind.File).Select(f => f.Name).ToHashSet(StringComparer.Ordinal) is { Count: > 0 } named
+		)
+		{
+			var (saved, problem) = await KeepFiles(context, form, named).ConfigureAwait(false);
+			if (problem is not null)
+				return new Bound<T>(null, problem, []);
+			form = new StoredForm(form.ToDictionary(p => p.Key, p => p.Value), form.Files, saved);
+		}
 		// a form half filled in is checked with the rows it has, the empty ones too, so a message lands on the row it is about
 		if (IsLiveCheck(context))
 			form = new FormCollection(new Dictionary<string, StringValues>(form) { [FormReader.RowField] = "check" });
@@ -35,6 +46,32 @@ internal sealed class HtmlRepresentation(HtmlViews views, IEnumerable<IHeadConte
 			read = view.Read(current ?? view.Empty(), form);
 		context.Items[RowKeys] = read.Rows;
 		return new Bound<T>(read.Value, null, read.Errors) { Redisplay = read.Redisplay };
+	}
+
+	// the files of the file inputs the form has, handed to the store: a file posted under any other name is not read, and one that is too large is refused before any is kept
+	private static async Task<(Dictionary<string, StoredFile> Saved, Microsoft.AspNetCore.Mvc.ProblemDetails? Problem)> KeepFiles(
+		HttpContext context,
+		IFormCollection form,
+		HashSet<string> named
+	)
+	{
+		var saved = new Dictionary<string, StoredFile>(StringComparer.Ordinal);
+		var options = context.RequestServices.GetService<FileOptions>() ??
+			throw new InvalidOperationException("A form has a file input and files are not set up: call WithFiles(folder) on the builder of AddHtml().");
+		var store = context.RequestServices.GetRequiredService<IFileStore>();
+		var chosen = form.Files.Where(f => f.Length > 0 && named.Contains(f.Name)).ToArray();
+		if (chosen.FirstOrDefault(f => f.Length > options.MaxBytes) is { } big)
+			return (saved, Problems.Of(
+				StatusCodes.Status413PayloadTooLarge,
+				$"A file is at most {options.MaxBytes:N0} bytes.",
+				$"'{Path.GetFileName(big.FileName)}' is {big.Length:N0}."
+			));
+		foreach (var file in chosen)
+		{
+			await using var content = file.OpenReadStream();
+			saved[file.Name] = await store.SaveAsync(content, file.FileName, file.ContentType, context.RequestAborted).ConfigureAwait(false);
+		}
+		return (saved, null);
 	}
 
 	private bool IsLiveCheck(HttpContext context) =>
@@ -51,6 +88,7 @@ internal sealed class HtmlRepresentation(HtmlViews views, IEnumerable<IHeadConte
 		using (zone?.Enter(context))
 		using (Texts.Enter(context))
 		using (Pickers.Enter(await ChoicesFor(context, reply).ConfigureAwait(false)))
+		using (FileLinks.Enter(context))
 			await WriteWithin(context, reply).ConfigureAwait(false);
 	}
 

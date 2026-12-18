@@ -14,10 +14,11 @@ internal static class Markup
 		string css,
 		Attributes? own = null,
 		string? id = null,
-		(string, string?)[]? htmx = null
+		(string, string?)[]? htmx = null,
+		bool files = false
 	) =>
 		new HtmlString(
-			$"<form{Attributes.Write(own, [("class", css), ("id", id), ("method", "post"), ("action", action), .. htmx ?? []])}>" +
+			$"<form{Attributes.Write(own, [("class", css), ("id", id), ("method", "post"), ("action", action), ("enctype", files ? "multipart/form-data" : null), .. htmx ?? []])}>" +
 				$"<input type=\"hidden\" name=\"{Encode(csrf.FieldName)}\" value=\"{Encode(csrf.Value)}\">"
 		);
 
@@ -193,6 +194,10 @@ internal static class Markup
 					$"<input{Attributes.Write(own, [("type", "checkbox"), .. common, ("value", "true"), ("checked", value == "true" ? Attributes.Bare : null)])}>",
 			// neither what was typed nor what is stored is written back into a page
 			// nothing writes it back, so a swap of the form leaves the element as it is
+			// what is kept is not written back into a file input, which a browser would not take anyway: its name is shown beside it, and a new choice replaces it
+			InputKind.File =>
+				(string.IsNullOrEmpty(value) ? "" : $"<span class=\"current-file\">{Encode(value)}</span> ") +
+					$"<input{Attributes.Write(own, [("type", "file"), .. common, ("required", insists && string.IsNullOrEmpty(value) ? Attributes.Bare : null)])}>",
 			InputKind.Password =>
 				$"<input{Attributes.Write(own, [("type", "password"), .. enforced, ("autocomplete", "new-password"), ("hx-preserve", htmx is null ? null : "true")])}>",
 			_ =>

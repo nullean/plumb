@@ -110,7 +110,10 @@ internal static class FieldRendering
 	}
 
 	/// <summary>Where the value of a picker's property is, when its choice says.</summary>
-	public static string? Link<T>(FieldInfo<T> field, T owner) => field.Nested is null ? Pickers.Url(typeof(T), field.Name, field.Value(owner)) : null;
+	public static string? Link<T>(FieldInfo<T> field, T owner) =>
+		field.Kind == InputKind.File
+			? field.Key?.Invoke(owner) is { Length: > 0 } key && FileLinks.Root is { } root ? $"{root}/{Uri.EscapeDataString(key)}" : null
+			: field.Nested is null ? Pickers.Url(typeof(T), field.Name, field.Value(owner)) : null;
 
 	public static string? Display<T>(FieldInfo<T> field, T owner) =>
 		field.Nested is { } nested ? nested.Display(owner) : Pickers.Label(typeof(T), field.Name, field.Value(owner));

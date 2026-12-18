@@ -10,7 +10,7 @@ public abstract class Slice<TModel> : RazorSlice<TModel>
 	protected FormScope<T> BeginForm<T>(Form<T> form, string css = "form", Attributes? attributes = null) where T : class
 	{
 		var htmx = HttpContext?.RequestServices.GetService<HtmxOptions>() is null ? null : new FormEnhancement(form.Action);
-		WriteHtml(Markup.OpenForm(form.Csrf, form.Action, css, attributes, htmx?.FormId));
+		WriteHtml(Markup.OpenForm(form.Csrf, form.Action, css, attributes, htmx?.FormId, files: form.Fields.Any(f => f.Kind == InputKind.File)));
 		WriteHtml(Markup.DefaultSubmit);
 		WriteHtml(Markup.Version(form.Target.Version));
 		return new FormScope<T>(form, content => WriteHtml(content), () => WriteLiteral("</form>"), htmx);

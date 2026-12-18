@@ -21,7 +21,8 @@ public enum InputKind
 	Password,
 	Range,
 	Radio,
-	CheckboxGroup
+	CheckboxGroup,
+	File
 }
 
 /// <summary>One property a form can edit. The generator describes each from the property and its DataAnnotations.</summary>
@@ -29,6 +30,9 @@ public sealed record FieldInfo<T>(string Name, string Label, InputKind Kind, boo
 {
 	/// <summary>Set for a record or a collection, which is made of fields of its own.</summary>
 	public NestedField<T>? Nested { get; init; }
+
+	/// <summary>For a file: the key of the one the value has, which is what a page links to.</summary>
+	public Func<T, string?>? Key { get; init; }
 
 	/// <summary>What a browser checks before it posts.</summary>
 	public FieldRules? Rules { get; init; }

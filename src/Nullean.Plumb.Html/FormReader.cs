@@ -37,6 +37,15 @@ public sealed class FormReader(IFormCollection form)
 
 	private bool TryGet(string name, out StringValues values) => form.TryGetValue(_name + name, out values);
 
+	/// <summary>
+	/// A file input: the file that was posted and kept, or what the value had when none was chosen. Only a file that went through the store is believed: a text field of
+	/// the same name says nothing.
+	/// </summary>
+	public StoredFile File(string name, StoredFile current) => OptionalFile(name, current) ?? current;
+
+	public StoredFile? OptionalFile(string name, StoredFile? current) =>
+		form is StoredForm stored && stored.Saved.TryGetValue(_name + name, out var file) ? file : current;
+
 	public string Text(string name, string current) => TryGet(name, out var values) ? Lines(values) : current;
 
 	public string? OptionalText(string name, string? current) => !TryGet(name, out var values) ? current : Lines(values) is { Length: > 0 } text ? text : null;
