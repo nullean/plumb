@@ -156,6 +156,36 @@ Keep the keys in configuration or a secret store, never in source, and store onl
 A missing or wrong key is answered `401` with a `ProblemDetails` body and a `WWW-Authenticate: ApiKey header="X-Api-Key"`
 challenge. A key whose owner a policy refuses is answered `403` the same way.
 
+### Keys that users make for themselves
+
+```csharp
+builder.Services.AddManagedApiKeys<EfApiKeyRecords>();            // your IApiKeyRecords, over your database
+builder.Services.AddModules().AddJson().AddAuth(auth => auth.ApiKey());
+```
+
+```csharp
+[Module("/keys")]
+public sealed class KeysModule : Module<ApiKeyInfo, string, ApiKeyManager>
+{
+	protected override void Configure(ModuleBuilder<ApiKeyInfo, string, ApiKeyManager> f)
+	{
+		f.List.UseAsync((keys, request, cancellation) => keys.List(request.User.Identity!.Name!, cancellation));
+		f.Create.UseAsync((keys, key, request, cancellation) => keys.Create(request.User.Identity!.Name!, key.Name, key.Scopes, key.Expires, cancellation));
+		f.Delete.UseAsync((keys, id, request, cancellation) => keys.Revoke(request.User.Identity!.Name!, id, cancellation));
+	}
+}
+```
+
+A user posts `{"name":"ci","scopes":["notes:write"],"expires":"2027-01-01T00:00:00Z"}` and the answer has the secret, `plk_...`, **once**: only a SHA-256
+hash is kept (a secret is 256 random bits, which is why a fast hash is right), so nobody, the app included, can show it again. `GET /keys` lists
+only the caller's own keys with their last use, expiry and whether they were revoked, and `DELETE /keys/{id}` revokes one of theirs (another
+user's id is a 404). Put the module behind a sign-in that is not an API key, so a key cannot make keys.
+
+A request with such a key is signed in as its owner, with a `scope` claim for each scope the key was given, so `RequireScope("notes:write")` limits
+it to what it was made for. A revoked or expired key is `401`. `lastUsed` is stamped at most once a minute for a key, so a busy client does not write
+on every request. `IApiKeyRecords` is the app's table (add, find by hash, list for an owner, revoke, touch); `InMemoryApiKeyRecords` is one for tests
+and development. Keys listed in options and keys of an `IApiKeyStore` of your own keep working next to these.
+
 ### JWT bearer
 
 The handler is ASP.NET's. `dotnet add package Microsoft.AspNetCore.Authentication.JwtBearer`, add it under the name
