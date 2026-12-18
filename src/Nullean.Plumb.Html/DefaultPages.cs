@@ -7,11 +7,11 @@ internal static class DefaultPages
 {
 	public static IHtmlContent List<T>(EntityView<T> view, ListModel<T> model, ModuleOperations operations, string path, Func<T, string?> link) where T : class
 	{
-		var page = new HtmlContentBuilder().AppendHtml($"<main id=\"main\"><h1>{Markup.Encode(view.Title)}</h1>");
+		var page = new HtmlContentBuilder().AppendHtml($"<main id=\"main\"><h1>{Markup.Encode(Texts.T(view.Title))}</h1>");
 		if (operations.Create)
-			_ = page.AppendHtml($"<p><a class=\"btn\" href=\"{Markup.Encode(path)}/new\">New</a></p>");
+			_ = page.AppendHtml($"<p><a class=\"btn\" href=\"{Markup.Encode(path)}/new\">{Markup.Encode(Texts.T("New"))}</a></p>");
 		foreach (var action in operations.CollectionActions)
-			_ = page.AppendHtml(model.Button($"{path}/{action}", Markup.Humanize(action)));
+			_ = page.AppendHtml(model.Button($"{path}/{action}", Texts.T(Markup.Humanize(action))));
 
 		// without EnhanceWithHtmx() the page is what it always was
 		var htmx = model.Listing is { Htmx: not null } listing ? listing : null;
@@ -20,18 +20,21 @@ internal static class DefaultPages
 		var end = htmx is null ? "</main>" : "</div></main>";
 
 		if (model.Items.Count == 0)
-			return page.AppendHtml("<p class=\"empty\">Nothing here yet.</p>").AppendHtml(NextPage(model.NextPage)).AppendHtml(end);
+			return page
+				.AppendHtml($"<p class=\"empty\">{Markup.Encode(Texts.T("Nothing here yet."))}</p>")
+				.AppendHtml(NextPage(model.NextPage))
+				.AppendHtml(end);
 
 		var columns = view.Fields.Where(f => f.Nested is null && f.Kind != InputKind.Password).Take(4).ToArray();
 		var bulk = operations.BulkActions.Count > 0 && view.Id is not null;
 		var menu = model.Rows.Count == model.Items.Count && model.Rows.Any(r => r.Update || r.Delete || r.ItemActions.Count > 0);
 		_ = page.AppendHtml("<table><thead><tr>");
 		if (bulk)
-			_ = page.AppendHtml("<th><span class=\"visually-hidden\">Select</span></th>");
+			_ = page.AppendHtml($"<th><span class=\"visually-hidden\">{Markup.Encode(Texts.T("Select"))}</span></th>");
 		foreach (var column in columns)
-			_ = page.AppendHtml(model.Header(column.Name, column.Label));
+			_ = page.AppendHtml(model.Header(column.Name, Texts.T(column.Label)));
 		if (menu)
-			_ = page.AppendHtml("<th><span class=\"visually-hidden\">Actions</span></th>");
+			_ = page.AppendHtml($"<th><span class=\"visually-hidden\">{Markup.Encode(Texts.T("Actions"))}</span></th>");
 		_ = page.AppendHtml("</tr></thead><tbody>");
 		var row = 0;
 		foreach (var item in model.Items)
@@ -39,7 +42,7 @@ internal static class DefaultPages
 			_ = page.AppendHtml("<tr>");
 			if (bulk)
 				_ = page.AppendHtml(
-					$"<td><input type=\"checkbox\" name=\"id\" value=\"{Markup.Encode(view.Id!(item))}\" form=\"plumb-bulk\" aria-label=\"Select\"></td>"
+					$"<td><input type=\"checkbox\" name=\"id\" value=\"{Markup.Encode(view.Id!(item))}\" form=\"plumb-bulk\" aria-label=\"{Markup.Encode(Texts.T("Select"))}\"></td>"
 				);
 			for (var i = 0; i < columns.Length; i++)
 			{
@@ -77,15 +80,18 @@ internal static class DefaultPages
 			return new HtmlString("<td></td>");
 		var id = $"plumb-row-{index}";
 		var cell = new HtmlContentBuilder().AppendHtml(
-			$"<td><button type=\"button\" class=\"btn\" popovertarget=\"{id}\" aria-label=\"Actions\">&#8943;</button>"
+			$"<td><button type=\"button\" class=\"btn\" popovertarget=\"{id}\" aria-label=\"{Markup.Encode(Texts.T("Actions"))}\">&#8943;</button>"
 		).AppendHtml($"<div id=\"{id}\" popover class=\"menu\"><ul>");
 		if (row.Update)
-			_ = cell.AppendHtml($"<li><a href=\"{Markup.Encode(item)}/edit\">Edit</a></li>");
+			_ = cell.AppendHtml($"<li><a href=\"{Markup.Encode(item)}/edit\">{Markup.Encode(Texts.T("Edit"))}</a></li>");
 		foreach (var action in row.ItemActions)
-			_ = cell.AppendHtml("<li>").AppendHtml(model.Button($"{item}/{action}", Markup.Humanize(action), "btn-link", region: "main")).AppendHtml("</li>");
+			_ = cell
+				.AppendHtml("<li>")
+				.AppendHtml(model.Button($"{item}/{action}", Texts.T(Markup.Humanize(action)), "btn-link", region: "main"))
+				.AppendHtml("</li>");
 		// the confirmation is a page of its own, so a delete is never one click away from a list
 		if (row.Delete)
-			_ = cell.AppendHtml($"<li><a href=\"{Markup.Encode(item)}/delete\">Delete</a></li>");
+			_ = cell.AppendHtml($"<li><a href=\"{Markup.Encode(item)}/delete\">{Markup.Encode(Texts.T("Delete"))}</a></li>");
 		return cell.AppendHtml("</ul></div></td>");
 	}
 
@@ -97,7 +103,7 @@ internal static class DefaultPages
 		var form = new HtmlContentBuilder().AppendHtml(Markup.OpenForm(model.Csrf, $"{path}/bulk/{operations.BulkActions[0]}", "inline", id: "plumb-bulk"));
 		foreach (var action in operations.BulkActions)
 			_ = form.AppendHtml(
-				$"<button type=\"submit\" class=\"btn\" formaction=\"{Markup.Encode(path)}/bulk/{Markup.Encode(action)}\">{Markup.Encode(Markup.Humanize(action))} selected</button> "
+				$"<button type=\"submit\" class=\"btn\" formaction=\"{Markup.Encode(path)}/bulk/{Markup.Encode(action)}\">{Markup.Encode(Texts.T("{0} selected", Texts.T(Markup.Humanize(action))))}</button> "
 			);
 		return form.AppendHtml("</form>");
 	}
@@ -118,12 +124,12 @@ internal static class DefaultPages
 			$"<main id=\"main\"><h1>{Markup.Encode(view.Fields.FirstOrDefault(f => f.Nested is null && f.Kind != InputKind.Password)?.Value(model.Item) ?? view.Title)}</h1><dl>"
 		);
 		foreach (var field in view.Fields.Where(f => f.Kind != InputKind.Password))
-			_ = page.AppendHtml($"<dt>{Markup.Encode(field.Label)}</dt><dd>{Markup.Encode(FieldRendering.Display(field, model.Item))}</dd>");
+			_ = page.AppendHtml($"<dt>{Markup.Encode(Texts.T(field.Label))}</dt><dd>{Markup.Encode(FieldRendering.Display(field, model.Item))}</dd>");
 		_ = page.AppendHtml("</dl><div class=\"actions\">");
 		if (operations.Update)
-			_ = page.AppendHtml($"<a class=\"btn\" href=\"{Markup.Encode(item)}/edit\">Edit</a>");
+			_ = page.AppendHtml($"<a class=\"btn\" href=\"{Markup.Encode(item)}/edit\">{Markup.Encode(Texts.T("Edit"))}</a>");
 		foreach (var action in operations.ItemActions)
-			_ = page.AppendHtml(model.Button($"{item}/{action}", Markup.Humanize(action), region: "main"));
+			_ = page.AppendHtml(model.Button($"{item}/{action}", Texts.T(Markup.Humanize(action)), region: "main"));
 		if (operations.Delete)
 		{
 			// a popover the button opens, with the platform's Escape, light dismiss and focus return and no script; a browser without popovers
@@ -132,23 +138,23 @@ internal static class DefaultPages
 				? first
 				: view.Title;
 			_ = page
-				.AppendHtml("<button type=\"button\" class=\"btn btn-danger\" popovertarget=\"plumb-delete\">Delete</button>")
+				.AppendHtml($"<button type=\"button\" class=\"btn btn-danger\" popovertarget=\"plumb-delete\">{Markup.Encode(Texts.T("Delete"))}</button>")
 				.AppendHtml(
-					$"<div id=\"plumb-delete\" popover role=\"alertdialog\" aria-labelledby=\"plumb-delete-title\"><h2 id=\"plumb-delete-title\">Delete {Markup.Encode(name)}?</h2><p>This cannot be undone.</p><div class=\"actions\">"
+					$"<div id=\"plumb-delete\" popover role=\"alertdialog\" aria-labelledby=\"plumb-delete-title\"><h2 id=\"plumb-delete-title\">{Markup.Encode(Texts.T("Delete {0}?", name))}</h2><p>{Markup.Encode(Texts.T("This cannot be undone."))}</p><div class=\"actions\">"
 				)
 				.AppendHtml(Markup.OpenForm(model.Csrf, $"{item}/delete", "inline"))
 				.AppendHtml(Markup.Version(version))
-				.AppendHtml(Markup.Submit("Delete", "btn btn-danger"))
+				.AppendHtml(Markup.Submit(Texts.T("Delete"), "btn btn-danger"))
 				.AppendHtml(
-					"</form><button type=\"button\" class=\"btn\" popovertarget=\"plumb-delete\" popovertargetaction=\"hide\">Cancel</button></div></div>"
+					$"</form><button type=\"button\" class=\"btn\" popovertarget=\"plumb-delete\" popovertargetaction=\"hide\">{Markup.Encode(Texts.T("Cancel"))}</button></div></div>"
 				);
 		}
-		return page.AppendHtml($"<a href=\"{Markup.Encode(path)}\">All</a></div></main>");
+		return page.AppendHtml($"<a href=\"{Markup.Encode(path)}\">{Markup.Encode(Texts.T("All"))}</a></div></main>");
 	}
 
 	public static IHtmlContent Form<T>(FormModel<T> model, FormEnhancement? htmx) where T : class
 	{
-		var heading = model.Form.IsNew ? $"New {typeof(T).Name.ToLowerInvariant()}" : $"Edit {typeof(T).Name.ToLowerInvariant()}";
+		var heading = Texts.T(model.Form.IsNew ? "New {0}" : "Edit {0}", typeof(T).Name.ToLowerInvariant());
 		var page = new HtmlContentBuilder().AppendHtml($"<main id=\"main\"><h1>{Markup.Encode(heading)}</h1>").AppendHtml(
 			Markup.OpenForm(model.Csrf, model.Form.Action, "form", id: htmx?.FormId)
 		);
@@ -166,22 +172,24 @@ internal static class DefaultPages
 			.AppendHtml(scope.Fields())
 			.AppendHtml(scope.Errors())
 			.AppendHtml("<p>")
-			.AppendHtml(scope.Submit(model.Form.IsNew ? "Create" : "Save"))
-			.AppendHtml($" <a href=\"{Markup.Encode(model.Form.Cancel)}\">Cancel</a></p></form></main>");
+			.AppendHtml(scope.Submit(Texts.T(model.Form.IsNew ? "Create" : "Save")))
+			.AppendHtml($" <a href=\"{Markup.Encode(model.Form.Cancel)}\">{Markup.Encode(Texts.T("Cancel"))}</a></p></form></main>");
 	}
 
 	public static IHtmlContent Confirm(string name, FormTarget target, CsrfToken csrf) =>
 		new HtmlContentBuilder()
-			.AppendHtml($"<main id=\"main\"><h1>Delete {Markup.Encode(name)}?</h1><p>This cannot be undone.</p><div class=\"actions\">")
+			.AppendHtml(
+				$"<main id=\"main\"><h1>{Markup.Encode(Texts.T("Delete {0}?", name))}</h1><p>{Markup.Encode(Texts.T("This cannot be undone."))}</p><div class=\"actions\">"
+			)
 			.AppendHtml(Markup.OpenForm(csrf, target.Action, "inline"))
 			.AppendHtml(Markup.Version(target.Version))
-			.AppendHtml(Markup.Submit("Delete", "btn btn-danger"))
+			.AppendHtml(Markup.Submit(Texts.T("Delete"), "btn btn-danger"))
 			.AppendHtml("</form>")
-			.AppendHtml($"<a href=\"{Markup.Encode(target.Cancel)}\">Cancel</a></div></main>");
+			.AppendHtml($"<a href=\"{Markup.Encode(target.Cancel)}\">{Markup.Encode(Texts.T("Cancel"))}</a></div></main>");
 
 	public static IHtmlContent Problem(string title, IEnumerable<string> details, string back) =>
 		new HtmlContentBuilder()
-			.AppendHtml($"<main id=\"main\"><h1>{Markup.Encode(title)}</h1>")
+			.AppendHtml($"<main id=\"main\"><h1>{Markup.Encode(Texts.T(title))}</h1>")
 			.AppendHtml(Markup.Messages(details))
-			.AppendHtml($"<p><a href=\"{Markup.Encode(back)}\">Back</a></p></main>");
+			.AppendHtml($"<p><a href=\"{Markup.Encode(back)}\">{Markup.Encode(Texts.T("Back"))}</a></p></main>");
 }
