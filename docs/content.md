@@ -7,8 +7,15 @@ files as those, in the same layout as the modules' pages, with nothing generated
 var docs = app.MapContent("/docs", new PhysicalFileProvider(Path.Combine(builder.Environment.ContentRootPath, "Docs")), o => o.Title = "Documentation");
 ```
 
-The files come from any `IFileProvider`: a folder, or files embedded in the assembly (`ManifestEmbeddedFileProvider`). They are read once, when
-`MapContent` is called, so a change shows after a restart; there is no watcher to leak or to race a deployment.
+The files come from any `IFileProvider`: a folder, or files embedded in the assembly (`ManifestEmbeddedFileProvider`). They are read when
+`MapContent` is called, and **in Development they are read again when one changes** (the provider's `Watch("**/*.md")`; a `PhysicalFileProvider` watches the folder): edit
+a file and refresh. Elsewhere a change shows after a restart, because a deployed site's files do not change under it and a watch is a handle the operating system counts.
+`o.ReloadOnChange = true` or `false` says it either way.
+
+- **The whole site is swapped at once**: pages, list, feed, sitemap and `section.Pages` come from one reading, so a request sees the folder as it was or as it is, never half of a reload.
+- **A reload that fails changes nothing**: a file being written, a folder that cannot be read, or anything else that goes wrong while reading is logged as a warning and the
+  pages that were good stay; the next change tries again. It does not reach the file watcher's thread, where it would end the process.
+- **Only a provider that says it changed is reloaded**: `ManifestEmbeddedFileProvider` never does, and a provider of your own that returns `NullChangeToken` is read once.
 
 | Address | Answer |
 |---|---|

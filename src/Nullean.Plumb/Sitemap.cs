@@ -67,6 +67,21 @@ public static class SiteFiles
 		}
 	}
 
+	/// <summary>As <see cref="AddToSitemap(IEndpointRouteBuilder, IReadOnlyCollection{ValueTuple{string, DateTimeOffset?}})"/>, for pages that change: the addresses are asked for each time the sitemap is.</summary>
+	public static void AddToSitemap(this IEndpointRouteBuilder app, Func<IReadOnlyCollection<(string Path, DateTimeOffset? LastModified)>> pages)
+	{
+		if (app.ServiceProvider.GetService<SitemapSources>() is not { } sources)
+			return;
+		sources.Sources.Enqueue(_ => Yield([.. pages().Select(p => new SitemapUrl(p.Path, p.LastModified))]));
+
+		static async IAsyncEnumerable<SitemapUrl> Yield(SitemapUrl[] urls)
+		{
+			foreach (var url in urls)
+				yield return url;
+			await Task.CompletedTask.ConfigureAwait(false);
+		}
+	}
+
 	/// <summary>
 	/// Serves <c>/sitemap.xml</c>: the list of each module that declares <c>f.Sitemap</c>, and each item it yields, with their
 	/// <c>lastmod</c> when the module says it. Addresses are absolute, from the request's scheme, host and path base. More than 50,000 urls are
