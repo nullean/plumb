@@ -36,6 +36,8 @@ namespace Nullean.Plumb.Tests;
 [JsonSerializable(typeof(IReadOnlyList<Booking>))]
 [JsonSerializable(typeof(Stone))]
 [JsonSerializable(typeof(IReadOnlyList<Stone>))]
+[JsonSerializable(typeof(Parchment))]
+[JsonSerializable(typeof(IReadOnlyList<Parchment>))]
 [JsonSerializable(typeof(Article))]
 [JsonSerializable(typeof(IReadOnlyList<Article>))]
 [JsonSerializable(typeof(Profile))]
@@ -193,6 +195,7 @@ public sealed partial class Host(WebApplication app) : IAsyncDisposable
 		builder.Services.AddSingleton<WidgetService>();
 		builder.Services.AddSingleton<TickerStore>();
 		builder.Services.AddSingleton<ArticleStore>();
+		builder.Services.AddSingleton<ParchmentStore>();
 		builder.Services.AddSingleton(new MemoryStore<Stone, int>(p => p.Id, (p, id) => p with { Id = id }).Seed(new Stone { Id = 7, Name = "Seven" }));
 		builder.Services.AddSingleton<BookingStore>();
 		builder.Services.AddSingleton<MechanismStore>();

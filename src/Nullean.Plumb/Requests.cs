@@ -37,6 +37,12 @@ public sealed record RequestContext(ClaimsPrincipal User, TimeProvider Time, Can
 	// the request's services, for the calls Plumb makes on a module's behalf (starting a job); not something a service reaches for
 	internal IServiceProvider? Services { get; init; }
 
+	/// <summary>
+	/// Whose the request is, when the app says (<see cref="TenancyRegistration.WithTenants"/>); null in an app with one owner. A call that reads or writes data
+	/// filters by it, and answers null for what belongs to another tenant.
+	/// </summary>
+	public string? Tenant { get; init; }
+
 	/// <summary>The version the client changed or deleted, when the module declares one.</summary>
 	public string? ExpectedVersion { get; init; }
 
