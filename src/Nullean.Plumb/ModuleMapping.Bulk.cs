@@ -106,7 +106,8 @@ internal sealed partial class ModuleMapper<T, TId, TService>
 					ids.Add(element.ValueKind == JsonValueKind.String ? element.GetString() ?? "" : element.GetRawText());
 			}
 		}
-		catch (Exception e) when (e is JsonException or AntiforgeryValidationException)
+		// an InvalidOperationException is a string that is not text (a lone surrogate): valid JSON that System.Text.Json cannot read as a string
+		catch (Exception e) when (e is JsonException or AntiforgeryValidationException or InvalidOperationException)
 		{
 			await representation.WriteAsync(context, new Reply<T>.Failed(Problems.BadRequest("That could not be read.", e.Message))).ConfigureAwait(false);
 			return null;

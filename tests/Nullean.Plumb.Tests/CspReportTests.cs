@@ -50,6 +50,17 @@ public sealed class CspReportTests
 	}
 
 	[Test]
+	[Arguments("{\"csp-report\":{\"effective-directive\":\"\\ud800\",\"blocked-uri\":\"x\"}}", "application/csp-report")]
+	[Arguments("[{\"type\":\"csp-violation\",\"body\":{\"effectiveDirective\":\"\\udfff\"}}]", "application/reports+json")]
+	public async Task A_string_that_is_not_text_is_refused_and_not_a_500(string body, string type)
+	{
+		var (status, seen) = await Post(body, type);
+
+		((int)status).Should().BeInRange(400, 499);
+		seen.Should().BeEmpty();
+	}
+
+	[Test]
 	public async Task The_report_uri_body_is_counted_by_its_directive()
 	{
 		var (status, seen) = await Post(

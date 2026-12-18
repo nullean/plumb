@@ -81,7 +81,8 @@ public static class WebVitalsExtensions
 				Vitals.Record(value, new KeyValuePair<string, object?>("metric", name));
 				context.Response.StatusCode = StatusCodes.Status204NoContent;
 			}
-			catch (JsonException)
+			// an InvalidOperationException is a string that is not text (a lone surrogate): valid JSON that cannot be read as a string
+			catch (Exception e) when (e is JsonException or InvalidOperationException)
 			{
 				context.Response.StatusCode = StatusCodes.Status400BadRequest;
 			}

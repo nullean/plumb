@@ -35,7 +35,8 @@ public static class CspReportExtensions
 					using var body = await JsonDocument.ParseAsync(context.Request.Body, cancellationToken: context.RequestAborted).ConfigureAwait(false);
 					found = Read(body.RootElement);
 				}
-				catch (JsonException)
+				// an InvalidOperationException is a string that is not text (a lone surrogate): valid JSON that cannot be read as a string
+				catch (Exception e) when (e is JsonException or InvalidOperationException)
 				{
 					context.Response.StatusCode = StatusCodes.Status400BadRequest;
 					return;
