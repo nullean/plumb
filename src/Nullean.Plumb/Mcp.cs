@@ -393,6 +393,7 @@ internal sealed partial class McpTool
 			("PATCH", 1) when item => ("patch", ""),
 			("DELETE", 1) when item => ("delete", ""),
 			("GET", 2) when segments[0].StartsWith('{') && module.Operations.Downloads.Contains(segments[1]) => ("download", segments[1]),
+			("POST", 2) when segments[0].StartsWith('{') && module.Operations.UploadRoutes.Contains(segments[1]) => ("upload", segments[1]),
 			("POST", 1) when !item && (module.Operations.CollectionActions.Contains(segments[0]) || module.Operations.InputActions.ContainsKey(segments[0])) =>
 				("action", segments[0]),
 			("POST", 2) when segments[0].StartsWith('{') &&
@@ -404,7 +405,7 @@ internal sealed partial class McpTool
 	private static McpTool Make(ModuleEndpoint module, RouteEndpoint endpoint, string raw, string method, (string Verb, string Subject) shape)
 	{
 		var plural = module.BasePath.Trim('/').Replace('/', '_').Replace("{", "", StringComparison.Ordinal).Replace("}", "", StringComparison.Ordinal);
-		var name = shape.Verb is "action" or "download" ? $"{plural}_{shape.Subject}" : $"{plural}_{shape.Verb}";
+		var name = shape.Verb is "action" or "download" or "upload" ? $"{plural}_{shape.Subject}" : $"{plural}_{shape.Verb}";
 		var subject = module.BasePath.Trim('/').Split('/')[^1];
 		var description = shape.Verb switch
 		{
@@ -414,6 +415,7 @@ internal sealed partial class McpTool
 			"update" => $"Replace one of {subject}.",
 			"patch" => $"Change some of the fields of one of {subject}.",
 			"delete" => $"Delete one of {subject}.",
+			"upload" => $"Upload {shape.Subject.Replace('-', ' ')} to one of {subject}: the file as base64 in 'content'.",
 			"download" => $"Download {shape.Subject.Replace('-', ' ')} of one of {subject}.",
 			_ => $"{shape.Subject.Replace('-', ' ')}: an action on {subject}."
 		};
@@ -455,6 +457,16 @@ internal sealed partial class McpTool
 				["description"] = "Query parameters of the list (filters, sort, cursor), as text.",
 				["additionalProperties"] = new JsonObject { ["type"] = "string" }
 			};
+		if (Verb == "upload")
+		{
+			properties["content"] = new JsonObject { ["type"] = "string", ["description"] = "The file, as base64." };
+			properties["contentType"] = new JsonObject
+			{
+				["type"] = "string",
+				["description"] = "The file's media type; application/octet-stream when left out."
+			};
+			required.Add((JsonNode?)JsonValue.Create("content"));
+		}
 		if (_body is not null)
 		{
 			properties["body"] = Schema(json, _body);
@@ -559,6 +571,22 @@ internal sealed partial class McpTool
 			request.Body = new MemoryStream(bytes);
 			request.ContentType = "application/json";
 			request.ContentLength = bytes.Length;
+		}
+		else if (Verb == "upload")
+		{
+			if (arguments["content"] is not JsonValue { } content || !content.TryGetValue<string>(out var text64))
+				return McpExtensions.Failure("'content' is needed: the file as base64.");
+			var groups = text64.Length / 4;
+			var bytes = new byte[(groups + 1) * 3];
+			if (!Convert.TryFromBase64String(text64, bytes, out var written))
+				return McpExtensions.Failure("'content' is not base64.");
+			if (written > MaxBytes)
+				return McpExtensions.Failure($"The file is larger than the {MaxBytes} bytes a tool carries.");
+			request.Body = new MemoryStream(bytes, 0, written);
+			request.ContentType = arguments["contentType"] is JsonValue { } type && type.TryGetValue<string>(out var given) && given.Length > 0
+				? given
+				: "application/octet-stream";
+			request.ContentLength = written;
 		}
 		else if (_method == HttpMethods.Post)
 			request.ContentLength = 0;

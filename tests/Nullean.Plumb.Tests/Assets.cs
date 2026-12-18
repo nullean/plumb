@@ -63,6 +63,11 @@ public sealed class AssetsModule : Module<Asset, int, AssetStore>
 					upload.Body.AdvanceTo(read.Buffer.Start, read.Buffer.End);
 				}
 			});
+		f.Upload("typed").UseAsync((s, _, upload, _) =>
+		{
+			s.Received.Add(("typed", upload.ContentType + "|" + upload.Length));
+			return ValueTask.FromResult(true);
+		});
 		f
 			.Upload("files")
 			.Form()
