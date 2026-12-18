@@ -26,6 +26,8 @@ namespace Nullean.Plumb.Tests;
 [JsonSerializable(typeof(IReadOnlyList<Entry>))]
 [JsonSerializable(typeof(Bill))]
 [JsonSerializable(typeof(IReadOnlyList<Bill>))]
+[JsonSerializable(typeof(Nullean.Plumb.Auth.ApiKeyInfo))]
+[JsonSerializable(typeof(IReadOnlyList<Nullean.Plumb.Auth.ApiKeyInfo>))]
 [JsonSerializable(typeof(Article))]
 [JsonSerializable(typeof(IReadOnlyList<Article>))]
 [JsonSerializable(typeof(Profile))]
