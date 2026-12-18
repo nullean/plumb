@@ -32,6 +32,9 @@
     <ItemGroup>
       <TemplateContent Include="content/**/*" Exclude="content/**/bin/**;content/**/obj/**;content/Directory.Packages.props;content/Dockerfile" />
       <None Include="@(TemplateContent)" Pack="true" PackagePath="content/%(RecursiveDir)%(Filename)%(Extension)" />
+      <!-- the item template that adds a module to an app -->
+      <ModuleContent Include="module/**/*" />
+      <None Include="@(ModuleContent)" Pack="true" PackagePath="module/%(RecursiveDir)%(Filename)%(Extension)" />
       <!-- a package path with no extension is taken for a folder: the Dockerfile goes in by the folder it sits in -->
       <None Include="content/Dockerfile" Pack="true" PackagePath="content/" />
       <None Include="$(StagedPackages)" Pack="true" PackagePath="content/Directory.Packages.props" />
