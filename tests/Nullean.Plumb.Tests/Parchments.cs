@@ -33,6 +33,7 @@ public sealed class ParchmentStore
 }
 
 /// <summary>What a service does with the tenant it is given: only ever its own rows, and nothing at all for another's.</summary>
+[GenerateClient]
 public sealed class ParchmentsModule : Module<Parchment, int, ParchmentStore>
 {
 	protected override void Configure(ModuleBuilder<Parchment, int, ParchmentStore> f)

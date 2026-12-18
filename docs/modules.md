@@ -285,6 +285,11 @@ await notes.RenameAsync(note.Id, new Rename { Title = "Hi" });
 | `Upload`, `Download`, `Events` | take an `HttpContent`, give a `ClientFile`, give an `IAsyncEnumerable<T>` |
 | `.Idempotent()` | an `idempotencyKey` argument |
 
+**An app with tenants.** The client has no tenant argument: the tenant is the `HttpClient`'s, whichever way the app takes it. By header, `http.DefaultRequestHeaders.Add("X-Tenant", "acme")`;
+by host, a `BaseAddress` of `https://acme.example/api/`; by the first segment of the path, a `BaseAddress` of `https://example/acme/api/` (keep the trailing `/`, the client's routes are relative to it).
+A client with no tenant gets the `404` of any request that is nobody's, as a `ModuleClientException`, and an item of another tenant is `null`, as for any item that is not there. One client per tenant, made from
+`IHttpClientFactory` with a named client, is the usual shape.
+
 A refusal throws `ModuleClientException` with the status, the problem and the errors per field. Warnings go to
 `OnNotices`. Credentials, retries and timeouts are the `HttpClient`'s.
 

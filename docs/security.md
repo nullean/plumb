@@ -206,5 +206,4 @@ A path is the client's to choose, so as with a header, check in the service that
 A `Change<T>` carries `Tenant`, the tenant of the request that made it (null in an app without tenants). `f.Events.Changes()` streams a request's own tenant's changes and nobody else's, with nothing to
 write; a consumer that lives as long as the host takes one tenant with `feed.Watch("acme", token)`, or all of them with `feed.Watch(token)` and reads `change.Tenant`.
 
-Not done: a typed route or client that carries the tenant for you. Until then, put the tenant in the base address of the
-client (a host per tenant is the simplest), and have a feed's service filter by `request.Tenant`.
+A generated client carries the tenant in its `HttpClient`: [a client for another app](modules.md#a-client-for-another-app). A typed route (URL helper) that adds the tenant is not built: the request's path base already carries it.
