@@ -186,6 +186,118 @@ public sealed class McpTests
 		allowed["isError"].Should().BeNull();
 	}
 
+	private static async Task<JsonNode?> Read(PlumbHost host, string uri, params (string, string)[] headers) =>
+		(await Rpc(host, "resources/read", $$"""{"uri":"{{uri}}"}""", headers)).Body;
+
+	[Test]
+	public async Task An_id_with_a_NUL_in_it_is_a_refusal_for_a_tool_and_a_resource()
+	{
+		await using var host = await Start();
+
+		var tool = await Call(host, "widgets_get", """{"id":"\u0000"}""");
+		var resource = await Read(host, "plumb://widgets/%00");
+
+		tool["isError"]!.GetValue<bool>().Should().BeTrue();
+		resource!["error"]!["code"]!.GetValue<int>().Should().Be(-32002);
+	}
+
+	[Test]
+	public async Task The_server_says_it_has_resources()
+	{
+		await using var host = await Start();
+
+		var (_, body) = await Rpc(host, "initialize", """{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}""");
+
+		body!["result"]!["capabilities"]!["resources"].Should().NotBeNull();
+	}
+
+	[Test]
+	public async Task A_list_is_a_resource_and_an_item_is_a_template_read_by_the_modules_own_routes()
+	{
+		await using var host = await Start(o => o.Include<WidgetsModule>());
+		var made = await Call(host, "widgets_create", """{"body":{"name":"Cog","quantity":3}}""");
+		var id = made["structuredContent"]!["id"]!.GetValue<int>();
+
+		var listed = (await Rpc(host, "resources/list")).Body!["result"]!["resources"]!.AsArray();
+		var templates = (await Rpc(host, "resources/templates/list")).Body!["result"]!["resourceTemplates"]!.AsArray();
+		var one = (await Read(host, $"plumb://widgets/{id}"))!["result"]!["contents"]![0]!;
+		var all = (await Read(host, "plumb://widgets"))!["result"]!["contents"]![0]!;
+
+		listed.Select(r => r!["uri"]!.ToString()).Should().Equal("plumb://widgets");
+		templates.Select(r => r!["uriTemplate"]!.ToString()).Should().Equal("plumb://widgets/{id}");
+		one["mimeType"]!.ToString().Should().Be("application/json");
+		JsonNode.Parse(one["text"]!.ToString())!["name"]!.ToString().Should().Be("Cog");
+		JsonNode
+			.DeepEquals(
+				JsonNode.Parse(one["text"]!.ToString()),
+				JsonNode.Parse(await (await host.SendAsync(HttpMethod.Get, $"/widgets/{id}")).Content.ReadAsStringAsync())
+			)
+			.Should()
+			.BeTrue();
+		JsonNode.Parse(all["text"]!.ToString())!.ToJsonString().Should().Contain("Cog");
+	}
+
+	[Test]
+	public async Task What_is_not_there_and_what_may_not_be_seen_are_the_same_not_found_and_only_what_was_included_is_offered()
+	{
+		await using var host = await Start(o => o.Include<WidgetsModule>().Include<StrongboxesModule>());
+
+		var missing = await Read(host, "plumb://widgets/999999");
+		var notIncluded = await Read(host, "plumb://memos/1");
+		var hidden = await Read(host, "plumb://locked");
+		var allowed = await Read(host, "plumb://locked", ("X-User", "ada"));
+		var listed = (await Rpc(host, "resources/list")).Body!["result"]!["resources"]!.AsArray().Select(r => r!["uri"]!.ToString()).ToList();
+		var listedSignedIn = (await Rpc(host, "resources/list", null, ("X-User", "ada"))).Body!["result"]!["resources"]!
+			.AsArray()
+			.Select(r => r!["uri"]!.ToString())
+			.ToList();
+
+		foreach (var answer in new[] { missing, notIncluded, hidden })
+		{
+			answer!["error"]!["code"]!.GetValue<int>().Should().Be(-32002);
+			answer["error"]!["message"]!.ToString().Should().Be("Resource not found.");
+		}
+		allowed!["result"].Should().NotBeNull();
+		listed.Should().Equal("plumb://widgets");
+		listedSignedIn.Should().Contain("plumb://locked");
+	}
+
+	[Test]
+	public async Task Whatever_the_uri_is_a_read_is_a_result_or_a_protocol_error_and_never_a_failure_of_the_server()
+	{
+		await using var host = await Start();
+
+		await Gen.String["abc/:%.\\ 0\"<>"].SampleAsync(
+			async tail =>
+			{
+				foreach (var uri in new[] { $"plumb://{tail}", $"plumb://widgets/{tail}", tail, $"plumb://widgets/{tail}/{tail}" })
+				{
+					var (response, body) = await Post(
+						host,
+						new JsonObject
+						{
+							["jsonrpc"] = "2.0",
+							["id"] = 1,
+							["method"] = "resources/read",
+							["params"] = new JsonObject { ["uri"] = uri }
+						}.ToJsonString()
+					);
+
+					response.StatusCode.Should().Be(HttpStatusCode.OK);
+					(body!["result"] is not null || body["error"] is not null).Should().BeTrue();
+				}
+			},
+			iter: 80
+		);
+		var (r, b) = await Post(host, """{"jsonrpc":"2.0","id":1,"method":"resources/read","params":{}}""");
+		var (r2, b2) = await Post(host, """{"jsonrpc":"2.0","id":1,"method":"resources/read","params":{"uri":5}}""");
+
+		r.StatusCode.Should().Be(HttpStatusCode.OK);
+		b!["error"]!["code"]!.GetValue<int>().Should().Be(-32602);
+		b2!["error"]!["code"]!.GetValue<int>().Should().Be(-32602);
+		r2.StatusCode.Should().Be(HttpStatusCode.OK);
+	}
+
 	[Test]
 	public async Task A_page_on_another_site_cannot_drive_the_server()
 	{

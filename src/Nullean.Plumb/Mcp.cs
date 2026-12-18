@@ -68,7 +68,7 @@ public static partial class McpExtensions
 	/// key or a bearer token, as for the routes).
 	/// </summary>
 	/// <remarks>
-	/// Tools, not resources or prompts; no sessions and no server-sent events, which the transport leaves out for a server that only answers. Actions that take an input
+	/// Tools and read-only resources (<c>plumb://notes</c> is the list, <c>plumb://notes/{id}</c> one item, each by the module's own list and show routes and rules), not prompts; no sessions and no server-sent events, which the transport leaves out for a server that only answers. Actions that take an input
 	/// record, uploads, downloads and streams are not tools yet.
 	/// </remarks>
 	public static IEndpointConventionBuilder MapMcp(this IEndpointRouteBuilder app, string pattern = "/mcp", Action<McpOptions>? configure = null)
@@ -134,6 +134,10 @@ public static partial class McpExtensions
 			"ping" => Result(id, new JsonObject()),
 			"tools/list" => Result(id, new JsonObject { ["tools"] = await ListAsync(context, tools.Value).ConfigureAwait(false) }),
 			"tools/call" => await CallAsync(context, id, args, tools.Value).ConfigureAwait(false),
+			"resources/list" => Result(id, new JsonObject { ["resources"] = await Resources.ListAsync(context, tools.Value).ConfigureAwait(false) }),
+			"resources/templates/list" =>
+				Result(id, new JsonObject { ["resourceTemplates"] = await Resources.TemplatesAsync(context, tools.Value).ConfigureAwait(false) }),
+			"resources/read" => await Resources.ReadAsync(context, id, args, tools.Value).ConfigureAwait(false),
 			_ => Error(id, -32601, $"Method not found: {method}")
 		};
 		await Reply(context, answer).ConfigureAwait(false);
@@ -158,7 +162,11 @@ public static partial class McpExtensions
 		var result = new JsonObject
 		{
 			["protocolVersion"] = asked is not null && Versions.Contains(asked) ? asked : Latest,
-			["capabilities"] = new JsonObject { ["tools"] = new JsonObject { ["listChanged"] = false } },
+			["capabilities"] = new JsonObject
+			{
+				["tools"] = new JsonObject { ["listChanged"] = false },
+				["resources"] = new JsonObject { ["subscribe"] = false, ["listChanged"] = false }
+			},
 			["serverInfo"] = new JsonObject { ["name"] = options.ServerName, ["version"] = options.ServerVersion }
 		};
 		if (options.Instructions is { Length: > 0 } instructions)
@@ -215,6 +223,16 @@ internal sealed partial class McpTool
 		(Name, _description, _method, _endpoint, _parameters, _body, _list) = (name, description, method, endpoint, parameters, body, list);
 
 	public string Name { get; }
+
+	/// <summary>The module's name in a resource address: its route without the slashes, <c>widgets</c> or <c>shops_orders</c>.</summary>
+	public string Plural { get; private init; } = "";
+
+	/// <summary>The verb of the route: list, get, create, update, patch, delete or action.</summary>
+	public string Verb { get; private init; } = "";
+
+	public string[] Parameters => _parameters;
+
+	public string Description => _description;
 
 	[GeneratedRegex(@"\{\*{0,2}([A-Za-z_]\w*)[^}]*\}")]
 	private static partial Regex Parameter();
@@ -279,7 +297,7 @@ internal sealed partial class McpTool
 		var body = shape.Verb is "create" or "update" or "patch"
 			? EntityOf(module.Module)
 			: shape.Verb == "action" && module.Operations.InputActions.TryGetValue(shape.Subject, out var input) ? input : null;
-		return new McpTool(name, description, method, endpoint, parameters, body, shape.Verb == "list");
+		return new McpTool(name, description, method, endpoint, parameters, body, shape.Verb == "list") { Plural = plural, Verb = shape.Verb };
 	}
 
 	private static Type? EntityOf(Type module)
@@ -360,7 +378,15 @@ internal sealed partial class McpTool
 		request.Scheme = caller.Request.Scheme;
 		request.Host = caller.Request.Host;
 		request.PathBase = caller.Request.PathBase;
-		request.Path = path;
+		try
+		{
+			request.Path = path;
+		}
+		catch (InvalidOperationException)
+		{
+			// a NUL in an id ("%00") is no path: the request would be refused, so the call is
+			return McpExtensions.Failure("An id is not valid.");
+		}
 		request.Headers.Accept = "application/json";
 		if (_list && arguments["query"] is JsonObject query)
 			request.QueryString = QueryString.Create(
@@ -410,4 +436,89 @@ internal sealed partial class McpTool
 		}
 		return result;
 	}
+}
+
+/// <summary>The read-only resources of the modules that are tools: the list at <c>plumb://{module}</c> and one item at <c>plumb://{module}/{id}</c>.</summary>
+internal static class Resources
+{
+	private const string Scheme = "plumb://";
+	private const string Json = "application/json";
+
+	// a list with a parameter in its route (a module under another) and an item with more than its id are not addressed by a plain address
+	private static IEnumerable<McpTool> Lists(IReadOnlyList<McpTool> tools) => tools.Where(t => t.Verb == "list" && t.Parameters.Length == 0);
+
+	private static IEnumerable<McpTool> Items(IReadOnlyList<McpTool> tools) => tools.Where(t => t.Verb == "get" && t.Parameters.Length == 1);
+
+	public static async Task<JsonArray> ListAsync(HttpContext context, IReadOnlyList<McpTool> tools)
+	{
+		var list = new JsonArray();
+		foreach (var tool in Lists(tools))
+		{
+			if (await tool.MayCallAsync(context).ConfigureAwait(false))
+				list.Add(
+					(JsonNode?)new JsonObject
+					{
+						["uri"] = Scheme + tool.Plural,
+						["name"] = tool.Plural,
+						["description"] = tool.Description,
+						["mimeType"] = Json
+					}
+				);
+		}
+		return list;
+	}
+
+	public static async Task<JsonArray> TemplatesAsync(HttpContext context, IReadOnlyList<McpTool> tools)
+	{
+		var list = new JsonArray();
+		foreach (var tool in Items(tools))
+		{
+			if (await tool.MayCallAsync(context).ConfigureAwait(false))
+				list.Add(
+					(JsonNode?)new JsonObject
+					{
+						["uriTemplate"] = $"{Scheme}{tool.Plural}/{{{tool.Parameters[0]}}}",
+						["name"] = tool.Plural + "_item",
+						["description"] = tool.Description,
+						["mimeType"] = Json
+					}
+				);
+		}
+		return list;
+	}
+
+	public static async Task<JsonObject> ReadAsync(HttpContext context, JsonNode id, JsonObject? args, IReadOnlyList<McpTool> tools)
+	{
+		if (args?["uri"] is not JsonValue value || !value.TryGetValue<string>(out var uri) || !uri.StartsWith(Scheme, StringComparison.Ordinal))
+			return Error(id, -32602, "A resource is read by its uri.");
+		var parts = uri[Scheme.Length..].Split('/');
+		McpTool? tool;
+		var arguments = new JsonObject();
+		if (parts.Length == 1)
+			tool = Lists(tools).FirstOrDefault(t => t.Plural == parts[0]);
+		else if (parts.Length == 2 && parts[1].Length > 0)
+		{
+			tool = Items(tools).FirstOrDefault(t => t.Plural == parts[0]);
+			if (tool is not null)
+				arguments[tool.Parameters[0]] = Uri.UnescapeDataString(parts[1]);
+		}
+		else
+			tool = null;
+		// the same answer for what is not there and what the caller may not see: which one it is is not theirs to learn
+		if (tool is null || !await tool.MayCallAsync(context).ConfigureAwait(false))
+			return Error(id, -32002, "Resource not found.");
+		var result = await tool.CallAsync(context, arguments).ConfigureAwait(false);
+		if (result["isError"]?.GetValue<bool>() == true)
+			return Error(id, -32002, "Resource not found.");
+		var text = result["content"]?[0]?["text"]?.GetValue<string>() ?? "";
+		return new JsonObject
+		{
+			["jsonrpc"] = "2.0",
+			["id"] = id,
+			["result"] = new JsonObject { ["contents"] = new JsonArray(new JsonObject { ["uri"] = uri, ["mimeType"] = Json, ["text"] = text }) }
+		};
+	}
+
+	private static JsonObject Error(JsonNode id, int code, string message) =>
+		new() { ["jsonrpc"] = "2.0", ["id"] = id, ["error"] = new JsonObject { ["code"] = code, ["message"] = message } };
 }

@@ -722,7 +722,12 @@ app.MapMcp("/mcp", o =>
 - **`Origin` is checked**: a request from a browser page on another site is a `403` unless the app lists it in `o.AllowedOrigins`, which is how a page is kept from driving the
   server with the visitor's network position.
 
-Tools only, with no sessions and no server-sent events (the transport allows a server that only answers). Not tools yet: uploads, downloads and
+- **Resources** are what an agent reads without calling a tool, by an address: `plumb://widgets` is the list (`resources/list`), and `plumb://widgets/{id}` is one item (a
+  template in `resources/templates/list`, read with `resources/read`, `application/json`). A read is the module's list or show route run for the caller, so
+  its rules, policies and query defaults apply, and a module that is not included, an item that is not there and one the caller may not see all answer the same `-32002 Resource not found.`
+  A resource is only listed for a caller who may read it. A module under another module's route (an id in its list's path) has none; its tools remain.
+
+No sessions and no server-sent events (the transport allows a server that only answers), so no subscriptions to a resource and no prompts. Not tools yet: uploads, downloads and
 streams. I wrote the small JSON-RPC handler instead of taking `ModelContextProtocol.AspNetCore`: it keeps the library trim and NativeAOT clean without a dependency to check,
 at the cost of what that SDK has beyond tools. It has not been run with a real agent.
 
