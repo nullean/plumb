@@ -75,9 +75,19 @@ public static partial class TenancyRegistration
 				var segment = slash < 0 ? value[1..] : value[1..slash];
 				if (Label().IsMatch(segment) && (isTenant?.Invoke(segment) ?? true))
 				{
-					context.Items[TenantFrom.TenantPathKey] = segment;
-					context.Request.PathBase = context.Request.PathBase.Add("/" + segment);
-					context.Request.Path = slash < 0 ? "/" : value[slash..];
+					var before = context.Request.PathBase;
+					try
+					{
+						context.Request.PathBase = before.Add("/" + segment);
+						context.Request.Path = slash < 0 ? "/" : value[slash..];
+						context.Items[TenantFrom.TenantPathKey] = segment;
+					}
+					catch (InvalidOperationException)
+					{
+						// a path with a NUL in it (%00) cannot be assigned: it is no address of the app's, left as it came it is the 404 it would have been without this
+						context.Request.PathBase = before;
+						context.Request.Path = path;
+					}
 				}
 			}
 			await next(context).ConfigureAwait(false);

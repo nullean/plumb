@@ -110,6 +110,20 @@ public sealed class TenantPathTests
 	}
 
 	[Test]
+	[Arguments("/acme/%2500")]
+	[Arguments("/acme/parchments/%2500")]
+	[Arguments("/%2500/parchments")]
+	[Arguments("/ac%2500me/parchments")]
+	public async Task A_NUL_in_the_path_is_a_404_and_not_a_failure_of_the_server(string path)
+	{
+		await using var host = await Start();
+
+		var (response, _) = await Get(host, path);
+
+		response.StatusCode.Should().Be(HttpStatusCode.NotFound);
+	}
+
+	[Test]
 	public async Task A_segment_the_app_does_not_know_as_a_tenant_stays_in_the_path()
 	{
 		await using var host = await Start(t => t is "acme" or "globex");
