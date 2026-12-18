@@ -147,6 +147,7 @@ folder that the frontend reads. Source maps are embedded in Debug builds only.
 | Request | Answer |
 |---|---|
 | A file with a hash in its name (`assets/main-BkH3sdQa.js`) | kept by the browser for a year |
+| The same, when it is text (`.js`, `.css`, `.svg`, `.json`, `.html`, `.map`, ...) and the browser sends `Accept-Encoding` | Brotli, else gzip, with `Vary: Accept-Encoding` |
 | Any other file | revalidated every time (`no-cache`, `ETag`) |
 | A GET that accepts `text/html`, has no file extension and is not under `/api` | `index.html`, from `MapSpa()` |
 | Anything else that is not there | 404 |
@@ -165,3 +166,7 @@ Without a Vite manifest only a hex hash (`main.3f2a9c1b.js`) is recognised. Say 
 A file of the build wins over a route with parameters, so a module over an entity named `Asset` does not take Vite's
 `assets/` folder. A literal route of the app wins over a file. Call `UseAssets()` before `UseAuthorization()`: the files
 are public.
+
+The compressed copy of a hashed text file is made once, at the smallest size, by the first request that wants it, and kept in memory: it
+never changes, so the cost is not paid again. A file that may change, a file read from the build's output folder in Development, a `Range`
+request and a browser that sends `br;q=0, gzip;q=0` get the file as it is. Compression of the app's own pages is separate: `AddCompression()`.
