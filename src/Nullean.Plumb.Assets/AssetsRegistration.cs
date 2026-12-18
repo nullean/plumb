@@ -44,6 +44,12 @@ public static class AssetsRegistration
 		});
 		if (files.Refreshes)
 			_ = app.Map(files.Options.RequestPath.Add(AssetTags.Changes), changes => changes.Run(context => Changes(context, files)));
+		var precompressed = new Precompressed(files);
+		_ = app.Use(async (context, next) =>
+		{
+			if (!await precompressed.TryServe(context).ConfigureAwait(false))
+				await next(context).ConfigureAwait(false);
+		});
 		return app.UseStaticFiles(new StaticFileOptions
 		{
 			FileProvider = files.Public,
