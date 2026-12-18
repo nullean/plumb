@@ -697,6 +697,35 @@ a record together with a file, and the generated client, are not part of this.
 
 Nothing here copies the body into memory on the way through. Deserialized strings are still allocated.
 
+## Tools for agents (MCP)
+
+A module is a typed, validated, documented set of operations, which is what an agent tool is. `MapMcp` serves the Model Context Protocol (Streamable HTTP, JSON
+answers) for the modules the app chooses:
+
+```csharp
+app.MapMcp("/mcp", o =>
+{
+	o.ServerName = "shop";
+	o.Instructions = "Widgets are the stock; create one before you take from it.";
+	o.Include<WidgetsModule>();          // only what is named is offered; o.IncludeAll() for everything
+}).RequireAuthorization();              // ask for a sign-in (cookie, API key, bearer) before anything, if the app wants
+```
+
+- **Tools** are `widgets_list`, `widgets_get`, `widgets_create`, `widgets_update`, `widgets_patch`, `widgets_delete` and each action that takes no input (`widgets_take`). A
+  write's `body` takes the entity's JSON schema, made from the type the app already serializes, so what an agent is told is what the module reads; a route's parameters are
+  string arguments, and `query` carries a list's filters.
+- **A call is the route's own request**, run by the same code: validation, `409`/`412`/`422` problems, idempotency, versions, `When` and per-item policies are the module's.
+  A refusal comes back as a tool error whose text is the problem details, so an agent can read what to change; an unexpected exception comes back as `The tool failed.` and
+  is logged, never with its message.
+- **Who may call a tool is who may call its route**: the endpoint's authorization (`RequireAuthorization`, policies) is evaluated for the caller, a tool they may not use is not
+  listed, and calling it is a tool error. The page-level per-item `Authorize` of a module is, as for the routes, checked inside the call.
+- **`Origin` is checked**: a request from a browser page on another site is a `403` unless the app lists it in `o.AllowedOrigins`, which is how a page is kept from driving the
+  server with the visitor's network position.
+
+Tools only, with no sessions and no server-sent events (the transport allows a server that only answers). Not tools yet: actions that take an input record, uploads, downloads and
+streams. I wrote the small JSON-RPC handler instead of taking `ModelContextProtocol.AspNetCore`: it keeps the library trim and NativeAOT clean without a dependency to check,
+at the cost of what that SDK has beyond tools. It has not been run with a real agent.
+
 ## A store with nothing to write
 
 For the first day of an app, and for tests, plain CRUD needs no service at all:

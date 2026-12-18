@@ -1,0 +1,407 @@
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.Json.Schema;
+using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Primitives;
+using HttpJsonOptions = Microsoft.AspNetCore.Http.Json.JsonOptions;
+
+namespace Nullean.Plumb;
+
+/// <summary>What <c>app.MapMcp</c> serves, and to whom.</summary>
+public sealed class McpOptions
+{
+	internal readonly HashSet<Type> Modules = [];
+	internal bool All;
+
+	/// <summary>What the server calls itself to a client.</summary>
+	public string ServerName { get; set; } = "plumb";
+
+	public string ServerVersion { get; set; } = "1.0.0";
+
+	/// <summary>Told to the agent once, on connecting: what this app is for and how to use its tools.</summary>
+	public string? Instructions { get; set; }
+
+	/// <summary>Origins, besides the app's own, whose browsers may call the server. A request with an <c>Origin</c> that is neither is refused, which is how a page on another site is kept from driving it.</summary>
+	public HashSet<string> AllowedOrigins { get; } = CaseBlind();
+
+	private static HashSet<string> CaseBlind()
+	{
+		var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+		return set;
+	}
+
+	/// <summary>Offers a module's operations as tools. A module that is not named is not offered: an agent gets what the app chose.</summary>
+	public McpOptions Include<TModule>() where TModule : class
+	{
+		_ = Modules.Add(typeof(TModule));
+		return this;
+	}
+
+	/// <summary>Offers every module's operations.</summary>
+	public McpOptions IncludeAll()
+	{
+		All = true;
+		return this;
+	}
+}
+
+public static partial class McpExtensions
+{
+	private const string Latest = "2025-06-18";
+	private static readonly string[] Versions = [Latest, "2025-03-26"];
+
+	/// <summary>
+	/// Serves the Model Context Protocol (Streamable HTTP, JSON answers) at <paramref name="pattern"/>: the modules named in <paramref name="configure"/> are tools an
+	/// agent can call, <c>notes_list</c>, <c>notes_get</c>, <c>notes_create</c>, <c>notes_update</c>, <c>notes_delete</c> and each action without input, with the entity's JSON schema as the
+	/// input of a write. A tool call is the same request as the route's, run by the same code: validation, <c>422</c>/<c>409</c> problems (given back as tool errors an agent
+	/// can act on), idempotency, versions and per-item rules are the module's. Who may call a tool is who may call its route: the endpoint's own policies are
+	/// evaluated for the caller, and a tool the caller may not use is not listed. Put <c>.RequireAuthorization()</c> on this endpoint to ask for a sign-in first (an API
+	/// key or a bearer token, as for the routes).
+	/// </summary>
+	/// <remarks>
+	/// Tools, not resources or prompts; no sessions and no server-sent events, which the transport leaves out for a server that only answers. Actions that take an input
+	/// record, uploads, downloads and streams are not tools yet.
+	/// </remarks>
+	public static IEndpointConventionBuilder MapMcp(this IEndpointRouteBuilder app, string pattern = "/mcp", Action<McpOptions>? configure = null)
+	{
+		var options = new McpOptions();
+		configure?.Invoke(options);
+		var tools = new Lazy<IReadOnlyList<McpTool>>(() => McpTool.Find(app.ServiceProvider, options));
+		return app.MapMethods(
+			pattern,
+			[HttpMethods.Post, HttpMethods.Get, HttpMethods.Delete],
+			context => Serve(context, options, tools)
+		).ExcludeFromDescription();
+	}
+
+	private static async Task Serve(HttpContext context, McpOptions options, Lazy<IReadOnlyList<McpTool>> tools)
+	{
+		if (!OriginAllowed(context, options))
+		{
+			context.Response.StatusCode = StatusCodes.Status403Forbidden;
+			return;
+		}
+		// nothing is streamed to a client and no session is kept, which the transport allows
+		if (!HttpMethods.IsPost(context.Request.Method))
+		{
+			context.Response.StatusCode = StatusCodes.Status405MethodNotAllowed;
+			context.Response.Headers.Allow = HttpMethods.Post;
+			return;
+		}
+		JsonNode? message;
+		try
+		{
+			message = await JsonNode.ParseAsync(context.Request.Body, cancellationToken: context.RequestAborted).ConfigureAwait(false);
+		}
+		catch (JsonException)
+		{
+			await Reply(context, Error(null, -32700, "Parse error")).ConfigureAwait(false);
+			return;
+		}
+		if (message is not JsonObject request || request["method"]?.GetValue<string>() is not { } method)
+		{
+			// answers and batches have no place here; an answer to nothing is accepted and ignored
+			if (message is JsonObject { } response && response["method"] is null && (response["result"] is not null || response["error"] is not null))
+			{
+				context.Response.StatusCode = StatusCodes.Status202Accepted;
+				return;
+			}
+			await Reply(context, Error(null, -32600, "Invalid request")).ConfigureAwait(false);
+			return;
+		}
+		var id = request["id"]?.DeepClone();
+		// a notification has no id and is not answered
+		if (id is null)
+		{
+			context.Response.StatusCode = StatusCodes.Status202Accepted;
+			return;
+		}
+		var args = request["params"] as JsonObject;
+		var answer = method switch
+		{
+			"initialize" => Result(id, Initialize(args, options)),
+			"ping" => Result(id, new JsonObject()),
+			"tools/list" => Result(id, new JsonObject { ["tools"] = await ListAsync(context, tools.Value).ConfigureAwait(false) }),
+			"tools/call" => await CallAsync(context, id, args, tools.Value).ConfigureAwait(false),
+			_ => Error(id, -32601, $"Method not found: {method}")
+		};
+		await Reply(context, answer).ConfigureAwait(false);
+	}
+
+	private static bool OriginAllowed(HttpContext context, McpOptions options)
+	{
+		if (context.Request.Headers.Origin.ToString() is not { Length: > 0 } origin)
+			return true;
+		if (options.AllowedOrigins.Contains(origin))
+			return true;
+		return Uri.TryCreate(origin, UriKind.Absolute, out var uri) && string.Equals(
+			uri.Authority,
+			context.Request.Host.Value,
+			StringComparison.OrdinalIgnoreCase
+		);
+	}
+
+	private static JsonObject Initialize(JsonObject? args, McpOptions options)
+	{
+		var asked = args?["protocolVersion"]?.GetValue<string>();
+		var result = new JsonObject
+		{
+			["protocolVersion"] = asked is not null && Versions.Contains(asked) ? asked : Latest,
+			["capabilities"] = new JsonObject { ["tools"] = new JsonObject { ["listChanged"] = false } },
+			["serverInfo"] = new JsonObject { ["name"] = options.ServerName, ["version"] = options.ServerVersion }
+		};
+		if (options.Instructions is { Length: > 0 } instructions)
+			result["instructions"] = instructions;
+		return result;
+	}
+
+	private static async Task<JsonArray> ListAsync(HttpContext context, IReadOnlyList<McpTool> tools)
+	{
+		var list = new JsonArray();
+		foreach (var tool in tools)
+		{
+			if (await tool.MayCallAsync(context).ConfigureAwait(false))
+				list.Add((JsonNode?)tool.Describe(context.RequestServices.GetRequiredService<IOptions<HttpJsonOptions>>().Value.SerializerOptions));
+		}
+		return list;
+	}
+
+	private static async Task<JsonObject> CallAsync(HttpContext context, JsonNode id, JsonObject? args, IReadOnlyList<McpTool> tools)
+	{
+		if (args?["name"]?.GetValue<string>() is not { } name || tools.FirstOrDefault(t => t.Name == name) is not { } tool)
+			return Error(id, -32602, "Unknown tool.");
+		if (!await tool.MayCallAsync(context).ConfigureAwait(false))
+			return Result(id, Failure("You may not use this tool."));
+		return Result(id, await tool.CallAsync(context, args["arguments"] as JsonObject ?? []).ConfigureAwait(false));
+	}
+
+	internal static JsonObject Failure(string text) =>
+		new() { ["isError"] = true, ["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = text }) };
+
+	private static JsonObject Result(JsonNode id, JsonNode result) => new() { ["jsonrpc"] = "2.0", ["id"] = id, ["result"] = result };
+
+	private static JsonObject Error(JsonNode? id, int code, string message) =>
+		new() { ["jsonrpc"] = "2.0", ["id"] = id, ["error"] = new JsonObject { ["code"] = code, ["message"] = message } };
+
+	private static Task Reply(HttpContext context, JsonObject body)
+	{
+		context.Response.ContentType = "application/json";
+		return context.Response.WriteAsync(body.ToJsonString(), Encoding.UTF8, context.RequestAborted);
+	}
+}
+
+internal sealed partial class McpTool
+{
+	private static readonly Type ModuleBase = typeof(Module<,,>);
+	private readonly RouteEndpoint _endpoint;
+	private readonly string[] _parameters;
+	private readonly Type? _body;
+	private readonly string _method;
+	private readonly string _description;
+	private readonly bool _list;
+
+	private McpTool(string name, string description, string method, RouteEndpoint endpoint, string[] parameters, Type? body, bool list) =>
+		(Name, _description, _method, _endpoint, _parameters, _body, _list) = (name, description, method, endpoint, parameters, body, list);
+
+	public string Name { get; }
+
+	[GeneratedRegex(@"\{\*{0,2}([A-Za-z_]\w*)[^}]*\}")]
+	private static partial Regex Parameter();
+
+	public static IReadOnlyList<McpTool> Find(IServiceProvider services, McpOptions options)
+	{
+		var tools = new List<McpTool>();
+		foreach (var endpoint in services.GetServices<EndpointDataSource>().SelectMany(d => d.Endpoints).OfType<RouteEndpoint>())
+		{
+			if (endpoint.Metadata.GetMetadata<ModuleEndpoint>() is not { } module || !(options.All || options.Modules.Contains(module.Module)))
+				continue;
+			var raw = endpoint.RoutePattern.RawText ?? "";
+			foreach (var method in endpoint.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods ?? [])
+			{
+				if (Shape(module, raw, method) is { } shape)
+					tools.Add(Make(module, endpoint, raw, method, shape));
+			}
+		}
+		return [.. tools.OrderBy(t => t.Name, StringComparer.Ordinal)];
+	}
+
+	// what the route is to an agent: the verb it would say, and the name of the action when it is one
+	private static (string Verb, string Subject)? Shape(ModuleEndpoint module, string raw, string method)
+	{
+		if (!raw.StartsWith(module.BasePath, StringComparison.Ordinal))
+			return null;
+		var rest = raw[module.BasePath.Length..].Trim('/');
+		var segments = rest.Length == 0 ? [] : rest.Split('/');
+		var item = segments.Length == 1 && segments[0].StartsWith('{');
+		return (method, segments.Length) switch
+		{
+			("GET", 0) => ("list", ""),
+			("POST", 0) => ("create", ""),
+			("GET", 1) when item => ("get", ""),
+			("PUT", 1) when item => ("update", ""),
+			("PATCH", 1) when item => ("patch", ""),
+			("DELETE", 1) when item => ("delete", ""),
+			("POST", 1) when !item && module.Operations.CollectionActions.Contains(segments[0]) => ("action", segments[0]),
+			("POST", 2) when segments[0].StartsWith('{') && module.Operations.ItemActions.Contains(segments[1]) => ("action", segments[1]),
+			_ => null
+		};
+	}
+
+	private static McpTool Make(ModuleEndpoint module, RouteEndpoint endpoint, string raw, string method, (string Verb, string Subject) shape)
+	{
+		var plural = module.BasePath.Trim('/').Replace('/', '_').Replace("{", "", StringComparison.Ordinal).Replace("}", "", StringComparison.Ordinal);
+		var name = shape.Verb == "action" ? $"{plural}_{shape.Subject}" : $"{plural}_{shape.Verb}";
+		var subject = module.BasePath.Trim('/').Split('/')[^1];
+		var description = shape.Verb switch
+		{
+			"list" => $"List {subject}.",
+			"get" => $"Get one of {subject} by its id.",
+			"create" => $"Create one of {subject}.",
+			"update" => $"Replace one of {subject}.",
+			"patch" => $"Change some of the fields of one of {subject}.",
+			"delete" => $"Delete one of {subject}.",
+			_ => $"{shape.Subject.Replace('-', ' ')}: an action on {subject}."
+		};
+		var parameters = Parameter().Matches(raw).Select(m => m.Groups[1].Value).ToArray();
+		var body = shape.Verb is "create" or "update" or "patch" ? EntityOf(module.Module) : null;
+		return new McpTool(name, description, method, endpoint, parameters, body, shape.Verb == "list");
+	}
+
+	private static Type? EntityOf(Type module)
+	{
+		for (var type = module; type is not null; type = type.BaseType)
+		{
+			if (type.IsGenericType && type.GetGenericTypeDefinition() == ModuleBase)
+				return type.GetGenericArguments()[0];
+		}
+		return null;
+	}
+
+	public JsonObject Describe(JsonSerializerOptions json)
+	{
+		var properties = new JsonObject();
+		var required = new JsonArray();
+		foreach (var parameter in _parameters)
+		{
+			properties[parameter] = new JsonObject { ["type"] = "string", ["description"] = $"The {parameter} in the route." };
+			required.Add((JsonNode?)JsonValue.Create(parameter));
+		}
+		if (_list)
+			properties["query"] = new JsonObject
+			{
+				["type"] = "object",
+				["description"] = "Query parameters of the list (filters, sort, cursor), as text.",
+				["additionalProperties"] = new JsonObject { ["type"] = "string" }
+			};
+		if (_body is not null)
+		{
+			properties["body"] = Schema(json, _body);
+			required.Add((JsonNode?)JsonValue.Create("body"));
+		}
+		return new JsonObject
+		{
+			["name"] = Name,
+			["description"] = _description,
+			["inputSchema"] = new JsonObject { ["type"] = "object", ["properties"] = properties, ["required"] = required }
+		};
+	}
+
+	// from the type the app already serializes, so what an agent is told is what the module reads
+	private static JsonNode Schema(JsonSerializerOptions options, Type type) => JsonSchemaExporter.GetJsonSchemaAsNode(options, type);
+
+	public async ValueTask<bool> MayCallAsync(HttpContext context)
+	{
+		var metadata = _endpoint.Metadata;
+		if (metadata.GetMetadata<IAllowAnonymous>() is not null)
+			return true;
+		var rules = metadata.GetOrderedMetadata<IAuthorizeData>();
+		var policies = metadata.GetOrderedMetadata<AuthorizationPolicy>();
+		if (rules.Count == 0 && policies.Count == 0)
+			return true;
+		var provider = context.RequestServices.GetRequiredService<IAuthorizationPolicyProvider>();
+		var policy = await AuthorizationPolicy.CombineAsync(provider, rules, policies).ConfigureAwait(false);
+		return policy is null || (await context
+			.RequestServices
+			.GetRequiredService<IAuthorizationService>()
+			.AuthorizeAsync(context.User, null, policy)
+			.ConfigureAwait(false)).Succeeded;
+	}
+
+	public async Task<JsonObject> CallAsync(HttpContext caller, JsonObject arguments)
+	{
+		var path = Parameter().Replace(
+			_endpoint.RoutePattern.RawText ?? "",
+			m => arguments[m.Groups[1].Value] is JsonValue value ? Uri.EscapeDataString(value.ToString()) : ""
+		);
+		foreach (var parameter in _parameters)
+		{
+			if (arguments[parameter] is null)
+				return McpExtensions.Failure($"'{parameter}' is needed.");
+		}
+		var context = new DefaultHttpContext { RequestServices = caller.RequestServices, User = caller.User, RequestAborted = caller.RequestAborted };
+		context.Features.Set<IHttpResponseFeature>(new Microsoft.AspNetCore.Http.Features.HttpResponseFeature());
+		var request = context.Request;
+		request.Method = _method;
+		request.Scheme = caller.Request.Scheme;
+		request.Host = caller.Request.Host;
+		request.PathBase = caller.Request.PathBase;
+		request.Path = path;
+		request.Headers.Accept = "application/json";
+		if (_list && arguments["query"] is JsonObject query)
+			request.QueryString = QueryString.Create(
+				query.Where(q => q.Value is not null).Select(q => new KeyValuePair<string, StringValues>(q.Key, q.Value!.ToString()))
+			);
+		var values = new RouteValueDictionary();
+		foreach (var parameter in _parameters)
+			values[parameter] = arguments[parameter]!.ToString();
+		request.RouteValues = values;
+		if (_body is not null)
+		{
+			if (arguments["body"] is not JsonNode body)
+				return McpExtensions.Failure("'body' is needed.");
+			var bytes = Encoding.UTF8.GetBytes(body.ToJsonString());
+			request.Body = new MemoryStream(bytes);
+			request.ContentType = "application/json";
+			request.ContentLength = bytes.Length;
+		}
+		else if (_method == HttpMethods.Post)
+			request.ContentLength = 0;
+		using var output = new MemoryStream();
+		context.Response.Body = output;
+		context.SetEndpoint(_endpoint);
+		try
+		{
+			await _endpoint.RequestDelegate!(context).ConfigureAwait(false);
+		}
+		catch (Exception e) when (e is not OperationCanceledException)
+		{
+			// what a route would answer with a 500: an agent is told it failed, not how
+			caller.RequestServices.GetService<ILoggerFactory>()?.CreateLogger("Nullean.Plumb.Mcp").LogError(e, "The tool {Tool} failed.", Name);
+			return McpExtensions.Failure("The tool failed.");
+		}
+		var text = Encoding.UTF8.GetString(output.ToArray());
+		var status = context.Response.StatusCode;
+		if (status >= 400)
+			return McpExtensions.Failure(text.Length > 0 ? text : $"The call was refused with {status}.");
+		var result = new JsonObject { ["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = text.Length > 0 ? text : "Done." }) };
+		if (text.Length > 0 && context.Response.ContentType?.StartsWith("application/json", StringComparison.OrdinalIgnoreCase) == true)
+		{
+			try
+			{
+				if (JsonNode.Parse(text) is JsonObject structured)
+					result["structuredContent"] = structured;
+			}
+			catch (JsonException) { }
+		}
+		return result;
+	}
+}
