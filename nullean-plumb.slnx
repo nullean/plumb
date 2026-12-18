@@ -10,6 +10,9 @@
     <Project Path="examples/Jot/Jot.Services/Jot.Services.csproj" />
     <Project Path="examples/Jot/Jot.Web/Jot.Web.csproj" />
   </Folder>
+  <Folder Name="/examples/Ledger/">
+    <Project Path="examples/Ledger/Ledger.Web/Ledger.Web.csproj" />
+  </Folder>
   <Folder Name="/examples/Split/">
     <Project Path="examples/Split/Jot.Split.Modules/Jot.Split.Modules.csproj" />
     <Project Path="examples/Split/Jot.Split.Api/Jot.Split.Api.csproj" />

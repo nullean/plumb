@@ -12,6 +12,7 @@ toc:
   - file: getting-started.md
   - file: single-file.md
   - file: modules.md
+  - file: data.md
   - file: jobs.md
   - file: html.md
   - file: proxy.md

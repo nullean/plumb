@@ -228,3 +228,51 @@ let runClub (binary: string) =
         expect "the join form asks the server as it is filled in" (status = HttpStatusCode.OK && body.Contains "/members/_validate?field=Nickname")
     finally
         if not app.HasExited then app.Kill()
+
+
+/// The Ledger example keeps its entries in SQLite: what a native binary has to get right is the native library next to it and the ADO.NET calls.
+let runLedger (binary: string) =
+    let url = "http://127.0.0.1:5941"
+    let start = ProcessStartInfo(binary, UseShellExecute = false)
+    start.Environment["ASPNETCORE_URLS"] <- url
+    let file = IO.Path.Combine(IO.Path.GetTempPath(), $"ledger-smoke-{Guid.NewGuid():N}.db")
+    start.Environment["Ledger__Database"] <- file
+    start.WorkingDirectory <- string (IO.Path.GetDirectoryName binary)
+    use app =
+        match Process.Start start with
+        | null -> failwithf "could not start %s" binary
+        | p -> p
+    try
+        use client = new HttpClient(BaseAddress = Uri url, Timeout = TimeSpan.FromSeconds 10.0)
+
+        let send (method: HttpMethod) (path: string) (headers: (string * string) list) (body: string option) =
+            use request = new HttpRequestMessage(method, path)
+            request.Headers.Add("Accept", "application/json")
+            for (name, value) in headers do request.Headers.Add(name, value)
+            body |> Option.iter (fun b -> request.Content <- new StringContent(b, Encoding.UTF8, "application/json"))
+            let response = client.Send request
+            response.StatusCode, response.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+
+        let rec ready attempts =
+            try send HttpMethod.Get "/entries" [] None
+            with _ when attempts > 0 && not app.HasExited ->
+                Threading.Thread.Sleep 200
+                ready (attempts - 1)
+
+        let status, body = ready 100
+        expect "the table is made and the list is empty" (status = HttpStatusCode.OK && body = "[]")
+
+        let status, body = send HttpMethod.Post "/entries" [] (Some """{"title":"Rent","text":"it's fine"}""")
+        expect "a row is inserted and comes back with its id and version" (status = HttpStatusCode.Created && body.Contains "\"id\":1" && body.Contains "\"version\":1")
+
+        let status, _ = send HttpMethod.Post "/entries" [] (Some """{"title":""}""")
+        expect "a broken rule is a 400 before the database" (status = HttpStatusCode.BadRequest)
+
+        let status, body = send HttpMethod.Put "/entries/1" [ "If-Match", "\"1\"" ] (Some """{"title":"Rent","text":"Feb"}""")
+        expect "a replace with the current version bumps it" (status = HttpStatusCode.OK && body.Contains "\"version\":2")
+
+        let status, _ = send HttpMethod.Put "/entries/1" [ "If-Match", "\"1\"" ] (Some """{"title":"Rent","text":"Mar"}""")
+        expect "a replace with a stale version is a 412" (status = HttpStatusCode.PreconditionFailed)
+    finally
+        if not app.HasExited then app.Kill()
+        if IO.File.Exists file then IO.File.Delete file

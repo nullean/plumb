@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!-- a module over a real database (SQLite through ADO.NET), published NativeAOT: what "where does my data go" looks like without an ORM -->
+  <PropertyGroup>
+    <TargetFrameworks>net11.0</TargetFrameworks>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <PublishAot>true</PublishAot>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite" />
+    <!-- Microsoft.Data.Sqlite brings an e_sqlite3 with a known vulnerability (GHSA-2m69-gcr7-jv3q); a direct reference picks the patched one -->
+    <PackageReference Include="SQLitePCLRaw.lib.e_sqlite3" />
+    <PackageReference Include="Nullean.Entities" />
+    <ProjectReference Include="../../../src/Nullean.Plumb/Nullean.Plumb.csproj" />
+    <!-- analyzers come with the packages; a project reference has to ask for them -->
+    <ProjectReference Include="../../../src/Nullean.Plumb.SourceGenerators/Nullean.Plumb.SourceGenerators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+</Project>
