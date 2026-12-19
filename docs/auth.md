@@ -264,7 +264,21 @@ mail.Send(new Mail("ada@example.com", "Confirm your address", "Follow this link:
 - **Tests**: `AddMail(o => { o.Memory(); o.Run = false; })`, then `host.DeliverMailAsync()` and `host.Mail.Sent` in `Nullean.Plumb.Testing`. The SMTP path is tested against an in-process
   server, so what goes over the wire is read, not assumed.
 
-Not done: mail bodies as Razor slices (write the HTML with what the app already renders pages with, and pass it as `html`), and a spool shared by several instances.
+### Mail written as a Razor slice
+
+With `Nullean.Plumb.Html`, a mail body is a slice like a page (`Mails/Confirm.cshtml`, a `@model` of your own), and `ComposeAsync` makes the `Mail`:
+
+```csharp
+var mail = await Confirm.Create(new ConfirmModel(name, link)).ComposeAsync("ada@example.com", "Confirm your address");
+outbox.Send(mail);
+// a text of your own: ....ComposeAsync(to, subject, text: ConfirmText.Create(model))
+```
+
+The slice encodes what it writes, as pages do. Without a text slice the text is taken from the HTML: `<style>`, `<script>` and the head are dropped, a link is `words (address)` (or the address alone when the words are it),
+paragraphs and headings are separated by a blank line and list items and rows by a line break, and entities are decoded. That is a good plain text for simple mails; write a text slice when it is not. Mail sent from a job has no request,
+so its slice must not use `HttpContext`; pass `context:` when it does. The slice is rendered when you call `ComposeAsync`, in the request: the outbox then holds a finished `Mail`, which is what a spool keeps.
+
+Not done: a spool shared by several instances. Images are linked, not attached.
 
 ## Accounts of your own
 
