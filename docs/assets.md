@@ -107,9 +107,30 @@ type Note = components["schemas"]["Note"];
 type Notes = paths["/api/notes"]["get"]["responses"]["200"]["content"]["application/json"];
 ```
 
-I ran this against `examples/Split`'s API: `openapi-typescript` 7.13 read its document (OpenAPI 3.2), wrote `Note`, `ProblemDetails` and a type for each route and operation, and `tsc --strict` accepted a file that used them. Install it as a
-development dependency of the frontend (`npm i -D openapi-typescript`) and add a script that runs it, so the types are written again when the API changes; run it by hand or in CI after the API's build,
-because it needs the document. Writing the document at build time with `Microsoft.Extensions.ApiDescription.Server`, so no running app is needed, I have not tried, and `PlumbFrontendRoot` runs no such step.
+I ran this against `examples/Split`'s API: `openapi-typescript` 7.13 read its document (OpenAPI 3.2), wrote `Note`, `ProblemDetails` and a type for each route and operation, and `tsc --strict` accepted a file that used them. Install it as a development dependency of the frontend (`npm i -D openapi-typescript`) and add a script that runs it.
+
+### Without a running app
+
+`Microsoft.Extensions.ApiDescription.Server` writes the document as part of the build: it starts the app's host without listening, asks it for the document and stops. Reference it, say where the file goes, and the types need no server:
+
+```xml
+<PropertyGroup>
+  <OpenApiGenerateDocuments>true</OpenApiGenerateDocuments>
+  <OpenApiDocumentsDirectory>$(MSBuildProjectDirectory)/frontend</OpenApiDocumentsDirectory>
+  <OpenApiGenerateDocumentsOptions>--file-name openapi</OpenApiGenerateDocumentsOptions>
+</PropertyGroup>
+<ItemGroup>
+  <PackageReference Include="Microsoft.Extensions.ApiDescription.Server" PrivateAssets="all" />
+</ItemGroup>
+```
+
+```json
+"scripts": { "types": "openapi-typescript openapi.json -o src/api.d.ts" }
+```
+
+`dotnet build` writes `frontend/openapi.json`; `npm run types` turns it into `frontend/src/api.d.ts`. `examples/Split` does exactly this (both files are git-ignored, as they come from the build). I ran it there on .NET 11: the build wrote the document with the five `/api/notes` routes, `openapi-typescript` 7.13 wrote 503 lines, and `tsc --strict` accepted code that used `Note` and the list response, and refused a member `Note` does not have.
+
+`PlumbFrontendRoot` runs no such step: Plumb does not run `npm run types` for you, because which generator, and whether to commit its output, is yours to choose. Run it after the build, or from a script that does both.
 
 What the document leaves out, the types leave out: the `/import` route, downloads, events and the `HEAD` routes are not in it (see [modules](modules.md)). The types say what a request and a response look like; they do not check a
 rule such as a length, which the server's `400` carries.
