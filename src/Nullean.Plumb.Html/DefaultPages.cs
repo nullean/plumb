@@ -1,9 +1,10 @@
+using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Html;
 
 namespace Nullean.Plumb.Html;
 
 // what a type gets before anyone writes a .cshtml: a fragment, like every page, so the app's layout wraps it
-internal static class DefaultPages
+internal static partial class DefaultPages
 {
 	public static IHtmlContent List<T>(EntityView<T> view, ListModel<T> model, ModuleOperations operations, string path, Func<T, string?> link) where T : class
 	{
@@ -46,7 +47,7 @@ internal static class DefaultPages
 				);
 			for (var i = 0; i < columns.Length; i++)
 			{
-				var text = Markup.Encode(FieldRendering.Display(columns[i], item));
+				var text = Timed(columns[i], item, Markup.Encode(FieldRendering.Display(columns[i], item)));
 				// the first column is the way in to the item
 				var cell = i == 0 && link(item) is { } href
 					? $"<a href=\"{Markup.Encode(href)}\">{(text.Length == 0 ? "(untitled)" : text)}</a>"
@@ -111,6 +112,21 @@ internal static class DefaultPages
 	}
 
 	// text is already encoded; an empty one is not a link to nothing
+	// a date or a time is a <time>, so a reader, a crawler or a script has it in a form that is not the text's locale; only a value the element's datetime may hold
+	private static string Timed<T>(FieldInfo<T> field, T item, string text)
+	{
+		if (
+			text.Length == 0 || field.Kind is not (InputKind.Date or InputKind.DateTime or InputKind.Time) || field.Value(item) is not { } value ||
+			!MachineTime().IsMatch(value)
+		)
+			return text;
+		return $"<time datetime=\"{value}\">{text}</time>";
+	}
+
+	// 2026-01-02, 2026-01-02T10:30[:45[.123]][Z|+01:00], 10:30[:45[.123]]: what HTML takes as a date, a local or global date and time, and a time
+	[GeneratedRegex(@"^(\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})?)?|\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?)$")]
+	private static partial Regex MachineTime();
+
 	private static string Linked(string text, string? url) => url is null || text.Length == 0 ? text : $"<a href=\"{Markup.Encode(url)}\">{text}</a>";
 
 	private static HtmlString NextPage(string? link) => new(link is null ? "" : $"<p><a href=\"{Markup.Encode(link)}\" rel=\"next\">Next</a></p>");
@@ -130,7 +146,7 @@ internal static class DefaultPages
 		);
 		foreach (var field in view.Fields.Where(f => f.Kind != InputKind.Password))
 			_ = page.AppendHtml(
-				$"<dt>{Markup.Encode(Texts.T(field.Label))}</dt><dd>{Linked(Markup.Encode(FieldRendering.Display(field, model.Item)), FieldRendering.Link(field, model.Item))}</dd>"
+				$"<dt>{Markup.Encode(Texts.T(field.Label))}</dt><dd>{Linked(Timed(field, model.Item, Markup.Encode(FieldRendering.Display(field, model.Item))), FieldRendering.Link(field, model.Item))}</dd>"
 			);
 		_ = page.AppendHtml("</dl><div class=\"actions\">");
 		if (operations.Update)
