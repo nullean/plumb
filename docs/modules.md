@@ -571,7 +571,12 @@ is by the app's own JSON types (numbers, booleans, dates, GUIDs, enums, text); a
 - Each row made is published to the change feed, so events, the cache and subscriptions see it. Who may import is what `Endpoint(e => e.RequireAuthorization("admins"))` says, since there is no item to ask a policy about; the
   route is not in the OpenAPI document. A module under a parent cannot import.
 
-Not done: a form on the list page that uploads the file (it needs the antiforgery token a browser form carries) and a downloadable CSV of the rejected rows; the `rejected` list has the rows' numbers and reasons.
+**A form on the list page.** With `AddHtml()` the default list page of a module that imports, and whose caller may create, has a file input and an Import button, posting `multipart/form-data` to `/import`.
+The antiforgery token comes first in the form, as for every upload, and a post without it is a `400` page. The file is read as lines of JSON when its name ends in `.ndjson` or `.jsonl` (or its part says so) and as CSV otherwise;
+the browser is then redirected back to the list with a message (`Imported 2 of 3 rows.` and the first rejected rows with their reasons), or shown the problem page, so nothing was made when a row is not valid.
+Your own list page needs the same form: `enctype="multipart/form-data"`, the token first, a file input.
+
+Not done: a downloadable CSV of the rejected rows; the `rejected` list has the rows' numbers and reasons.
 
 ### Seeding a development database
 

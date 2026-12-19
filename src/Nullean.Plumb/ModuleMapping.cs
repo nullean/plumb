@@ -123,6 +123,7 @@ internal sealed partial class ModuleMapper<T, TId, TService>(
 				.Where(a => a.InputParameter is not null && a is not UploadAction<T, TId, TService>)
 				.ToDictionary(a => a.Name, a => a.InputParameter!.ParameterType),
 			Uploads = [.. _f.Actions.OfType<UploadAction<T, TId, TService>>().Where(a => a.Call is not null && a.OffersForm).Select(a => a.Name)],
+			Import = _f.Import.HasCall && _f.Create.Call is not null && !_key.Parents,
 			UploadRoutes = [.. _f.Actions.OfType<UploadAction<T, TId, TService>>().Where(a => a.Call is not null).Select(a => a.Name)],
 			Downloads = [.. _f.Downloads.Where(d => d.Call is not null && d.Replacement is null).Select(d => d.Name)]
 		};
@@ -796,10 +797,12 @@ internal sealed partial class ModuleMapper<T, TId, TService>(
 
 	private async Task Import(HttpContext context, ImportOperation<T, TService> import, Func<TService, T, RequestContext, ValueTask<object?>> create)
 	{
+		IRepresentation? page = null;
 		var type = MediaTypeHeaderValue.TryParse(context.Request.ContentType, out var parsed) ? parsed.MediaType.Value : null;
+		var form = string.Equals(type, "multipart/form-data", StringComparison.OrdinalIgnoreCase);
 		var csv = string.Equals(type, "text/csv", StringComparison.OrdinalIgnoreCase);
 		if (
-			!csv && !string.Equals(type, "application/x-ndjson", StringComparison.OrdinalIgnoreCase) &&
+			!form && !csv && !string.Equals(type, "application/x-ndjson", StringComparison.OrdinalIgnoreCase) &&
 			!string.Equals(type, "application/jsonl", StringComparison.OrdinalIgnoreCase)
 		)
 		{
@@ -811,7 +814,41 @@ internal sealed partial class ModuleMapper<T, TId, TService>(
 		}
 		Streams.Limit(context, import.MaxBodyBytes);
 		using var buffer = new MemoryStream();
-		await context.Request.Body.CopyToAsync(buffer, context.RequestAborted).ConfigureAwait(false);
+		if (form)
+		{
+			// a browser's form: answered as a page is, and its token is the one of any other form
+			context.Response.Headers.Append("Vary", "Accept");
+			if (Negotiation.Pick(context.Request, representations) is not { } picked)
+			{
+				await Problems.WriteAsync(context, Problems.Of(StatusCodes.Status406NotAcceptable, "Not acceptable.")).ConfigureAwait(false);
+				return;
+			}
+			page = picked;
+			if (await Receive(context, page).ConfigureAwait(false) is not { } upload)
+				return;
+			var found = false;
+			await foreach (var file in upload.Files(context.RequestAborted).ConfigureAwait(false))
+			{
+				csv =
+					!(file.FileName.EndsWith(".ndjson", StringComparison.OrdinalIgnoreCase) || file.FileName.EndsWith(
+						".jsonl",
+						StringComparison.OrdinalIgnoreCase
+					) || file.ContentType.Contains("ndjson", StringComparison.OrdinalIgnoreCase) || file.ContentType.Contains(
+						"jsonl",
+						StringComparison.OrdinalIgnoreCase
+					));
+				await file.Content.CopyToAsync(buffer, context.RequestAborted).ConfigureAwait(false);
+				found = true;
+				break;
+			}
+			if (!found)
+			{
+				await Refuse(context, page, Problems.BadRequest("Choose a file to import.", null)).ConfigureAwait(false);
+				return;
+			}
+		}
+		else
+			await context.Request.Body.CopyToAsync(buffer, context.RequestAborted).ConfigureAwait(false);
 		string text;
 		try
 		{
@@ -819,7 +856,7 @@ internal sealed partial class ModuleMapper<T, TId, TService>(
 		}
 		catch (System.Text.DecoderFallbackException)
 		{
-			await Problems.WriteAsync(context, Problems.BadRequest("The body is not UTF-8 text.", null)).ConfigureAwait(false);
+			await Refuse(context, page, Problems.BadRequest("The file is not UTF-8 text.", null)).ConfigureAwait(false);
 			return;
 		}
 #pragma warning disable CA2263
@@ -829,13 +866,14 @@ internal sealed partial class ModuleMapper<T, TId, TService>(
 		var rows = csv ? ImportReader.Csv(text, info, out unknown) : ImportReader.Ndjson(text, info);
 		if (rows is null)
 		{
-			await Problems.WriteAsync(context, Problems.BadRequest($"The column '{unknown}' is not a member of {typeof(T).Name}.", null)).ConfigureAwait(false);
+			await Refuse(context, page, Problems.BadRequest($"The column '{unknown}' is not a member of {typeof(T).Name}.", null)).ConfigureAwait(false);
 			return;
 		}
 		if (rows.Count == 0 || rows.Count > import.MaxRowCount)
 		{
-			await Problems.WriteAsync(
+			await Refuse(
 				context,
+				page,
 				Problems.BadRequest(rows.Count == 0 ? "There are no rows." : $"At most {import.MaxRowCount} rows are imported at once.", null)
 			).ConfigureAwait(false);
 			return;
@@ -858,8 +896,9 @@ internal sealed partial class ModuleMapper<T, TId, TService>(
 				foreach (var (member, messages) in row.Errors)
 					errors[$"rows[{row.Number}]{(member.Length > 0 ? "." + member : "")}"] = [.. messages];
 			}
-			await Problems.WriteAsync(
+			await Refuse(
 				context,
+				page,
 				new HttpValidationProblemDetails(errors)
 				{
 					Status = StatusCodes.Status400BadRequest,
@@ -883,8 +922,9 @@ internal sealed partial class ModuleMapper<T, TId, TService>(
 				row.Errors[key] = messages;
 			if (!import.Partial)
 			{
-				await Problems.WriteAsync(
+				await Refuse(
 					context,
+					page,
 					Problems.Of(
 						StatusCodes.Status409Conflict,
 						$"Row {row.Number} could not be made, and {created} before it were.",
@@ -903,6 +943,17 @@ internal sealed partial class ModuleMapper<T, TId, TService>(
 				errors[member] = new JsonArray([.. messages.Select(m => (JsonNode?)JsonValue.Create(m))]);
 			rejected.Add((JsonNode?)new JsonObject { ["row"] = row.Number, ["errors"] = errors });
 		}
+		if (page is not null)
+		{
+			List<Violation> notices = [new Violation($"Imported {created} of {rows.Count} rows.") { Severity = Severity.Warning }];
+			foreach (var row in rows.Where(r => r.Errors.Count > 0).Take(4))
+			{
+				var why = string.Join(" ", row.Errors.SelectMany(e => e.Value.Select(v => e.Key.Length > 0 ? $"{e.Key}: {v}" : v)));
+				notices.Add(new Violation($"Row {row.Number}: {why}") { Severity = Severity.Warning });
+			}
+			await page.WriteAsync(context, new Reply<T>.Changed(null, ModulePath(context), notices)).ConfigureAwait(false);
+			return;
+		}
 		context.Response.StatusCode = rejected.Count > 0 ? StatusCodes.Status207MultiStatus : StatusCodes.Status200OK;
 		context.Response.ContentType = "application/json";
 		await context
@@ -910,6 +961,9 @@ internal sealed partial class ModuleMapper<T, TId, TService>(
 			.WriteAsync(new JsonObject { ["created"] = created, ["rejected"] = rejected }.ToJsonString(), System.Text.Encoding.UTF8, context.RequestAborted)
 			.ConfigureAwait(false);
 	}
+
+	private static Task Refuse(HttpContext context, IRepresentation? page, ProblemDetails problem) =>
+		page is null ? Problems.WriteAsync(context, problem) : page.WriteAsync(context, new Reply<T>.Failed(problem));
 
 	// one row through Create: what it made, or why it was refused
 	private static async Task<(T? Created, Dictionary<string, List<string>> Errors)> Made(

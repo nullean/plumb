@@ -11,6 +11,10 @@ internal static partial class DefaultPages
 		var page = new HtmlContentBuilder().AppendHtml($"<main id=\"main\"><h1>{Markup.Encode(Texts.T(view.Title))}</h1>");
 		if (operations.Create)
 			_ = page.AppendHtml($"<p><a class=\"btn\" href=\"{Markup.Encode(path)}/new\">{Markup.Encode(Texts.T("New"))}</a></p>");
+		if (operations.Import)
+			_ = page.AppendHtml(Markup.OpenForm(model.Csrf, $"{path}/import", "inline", files: true)).AppendHtml(
+				$"<input type=\"file\" name=\"file\" accept=\".csv,.ndjson,.jsonl,text/csv\" required aria-label=\"{Markup.Encode(Texts.T("File to import"))}\"> <button type=\"submit\">{Markup.Encode(Texts.T("Import"))}</button></form>"
+			);
 		foreach (var action in operations.CollectionActions)
 			_ = page.AppendHtml(model.Button($"{path}/{action}", Texts.T(Markup.Humanize(action))));
 
