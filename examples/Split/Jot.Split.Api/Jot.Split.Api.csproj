@@ -5,9 +5,14 @@
     <InvariantGlobalization>true</InvariantGlobalization>
     <PublishAot>true</PublishAot>
     <PlumbFrontendRoot>frontend</PlumbFrontendRoot>
+    <OpenApiGenerateDocuments>true</OpenApiGenerateDocuments>
+    <!-- the build runs the app to write the document, so the types need no running server -->
+    <OpenApiDocumentsDirectory>$(MSBuildProjectDirectory)/frontend</OpenApiDocumentsDirectory>
+    <OpenApiGenerateDocumentsOptions>--file-name openapi</OpenApiGenerateDocumentsOptions>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+    <PackageReference Include="Microsoft.Extensions.ApiDescription.Server" PrivateAssets="all" />
     <ProjectReference Include="../Jot.Split.Modules/Jot.Split.Modules.csproj" />
     <ProjectReference Include="../../../src/Nullean.Plumb.Assets/Nullean.Plumb.Assets.csproj" />
     <ProjectReference Include="../../../src/Nullean.Plumb.SourceGenerators/Nullean.Plumb.SourceGenerators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />

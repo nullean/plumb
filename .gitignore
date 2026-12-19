@@ -69,3 +69,5 @@ tests/corpus-repos/
 # Python bytecode (scripts/docs-pages.py)
 __pycache__/
 
+examples/**/openapi.json
+examples/**/src/api.d.ts
