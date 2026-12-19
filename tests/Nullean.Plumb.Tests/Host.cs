@@ -202,6 +202,7 @@ public sealed partial class Host(WebApplication app) : IAsyncDisposable
 	public DiaryStore Diaries => app.Services.GetRequiredService<DiaryStore>();
 
 	public AssetStore Assets => app.Services.GetRequiredService<AssetStore>();
+	public CrateStore Crates => app.Services.GetRequiredService<CrateStore>();
 
 	/// <summary>The pages and layouts HTML renders, for a test that puts a .cshtml of its own in.</summary>
 	public HtmlViews Views => app.Services.GetRequiredService<HtmlViews>();

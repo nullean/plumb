@@ -52,6 +52,7 @@ public sealed class CratesModule : Module<Crate, int, CrateStore>
 	{
 		f.Create.Use((s, c) => s.Add(c));
 		f.Show.Use((s, id) => s.Find(id));
+		f.List.Use(s => s.Items);
 		f.Import.MaxRows(5).Use();
 	}
 }

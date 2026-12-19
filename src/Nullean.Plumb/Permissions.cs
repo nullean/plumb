@@ -71,7 +71,12 @@ public static class Permissions
 			await Narrow(declared.ItemActions).ConfigureAwait(false),
 			await Narrow(declared.CollectionActions).ConfigureAwait(false)
 		)
-		{ BulkActions = await Narrow(declared.BulkActions).ConfigureAwait(false), Uploads = await Narrow(declared.Uploads).ConfigureAwait(false) };
+		{
+			BulkActions = await Narrow(declared.BulkActions).ConfigureAwait(false),
+			Uploads = await Narrow(declared.Uploads).ConfigureAwait(false),
+			// the rows are made by Create, so whoever may not create is not offered the form
+			Import = declared.Import && declared.Create && await Allowed(ModuleRequest.Create).ConfigureAwait(false)
+		};
 	}
 }
 
