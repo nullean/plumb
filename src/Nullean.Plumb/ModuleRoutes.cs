@@ -49,6 +49,9 @@ public sealed record ModuleOperations(bool Create, bool Update, bool Delete, IRe
 	/// <summary>The uploads of an item: each takes a file, so a page offers a form with a file input.</summary>
 	public IReadOnlyList<string> Uploads { get; init; } = [];
 
+	/// <summary>Every upload of an item, by name, with or without a form: <c>POST {item}/{name}</c> takes a file. An agent calls them with the file as base64.</summary>
+	public IReadOnlyList<string> UploadRoutes { get; init; } = [];
+
 	/// <summary>The downloads of an item, by name: <c>GET {item}/{name}</c> answers with a file.</summary>
 	public IReadOnlyList<string> Downloads { get; init; } = [];
 }
