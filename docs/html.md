@@ -241,6 +241,12 @@ It sets `<html lang>` in the default layout (a layout of your own writes `<html 
 pronounces by and a browser offers to translate by. Culture-aware parsing is not offered: a number a person types into a text field in
 a locale that is not invariant is an error they are told about, not a guess.
 
+### Dates on the default pages
+
+A date, a date and time or a time on a default list or item page is a `<time datetime="2026-03-04">` around the text, so a screen reader, a crawler, a browser extension or a script that wants to show it in the
+viewer's zone has the machine form (the value the form's input holds) and not only the text. Your own pages write what they like. Not done: showing it in the viewer's zone with `Intl` on the client: the value of a `DateTime` carries no
+zone to convert from, and one script for it has to be allowed by the page's CSP.
+
 ### Translating the words of the default pages
 
 ```csharp
