@@ -6,14 +6,14 @@
   <ItemGroup>
     <GlobalPackageReference Include="MinVer" Version="8.0.0" PrivateAssets="All" />
     <!-- Formats every C# project on `dotnet build` (Debug: rewrite, Release: check-and-fail). -->
-    <GlobalPackageReference Include="curb" Version="0.14.2" PrivateAssets="All" />
+    <GlobalPackageReference Include="curb" Version="0.17.0" PrivateAssets="All" />
   </ItemGroup>
 
   <ItemGroup>
     <!-- the rules a module validates with, and AddConstraints<T>() for the generated registrations -->
     <PackageVersion Include="Nullean.Entities" Version="0.6.1" />
     <PackageVersion Include="Microsoft.Data.Sqlite" Version="11.0.1" />
-    <PackageVersion Include="SQLitePCLRaw.lib.e_sqlite3" Version="2.1.14" />
+    <PackageVersion Include="SQLitePCLRaw.lib.e_sqlite3" Version="3.53.3" />
     <PackageVersion Include="Nullean.Entities.CsCheck" Version="0.6.1" />
     <PackageVersion Include="Nullean.Entities.Extensions.DependencyInjection" Version="0.6.1" />
     <!-- what Nullean.Plumb.Proxy forwards with -->
@@ -34,8 +34,8 @@
     <PackageVersion Include="RazorSlices" Version="0.12.2" />
     <!-- Pinned to the Roslyn compiler of the SDK in global.json: a generator built against a newer compiler than the host is
          running fails with CS9057 at consumption time. netstandard2.0 only, and never the Workspaces package. -->
-    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.9.0" />
-    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="5.9.0" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.12.0" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="5.12.0" />
     <!-- the example apps and tests that read a description. OpenAPI 11 targets net11.0 only. -->
     <PackageVersion Include="Microsoft.Extensions.ApiDescription.Server" Version="11.0.1" />
     <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="11.0.0" Condition="'$(TargetFramework)' != 'net10.0'" />
@@ -44,7 +44,7 @@
 
   <ItemGroup>
     <!-- Test dependencies -->
-    <PackageVersion Include="TUnit" Version="1.83.8" />
+    <PackageVersion Include="TUnit" Version="1.92.1" />
     <PackageVersion Include="AwesomeAssertions" Version="9.6.0" />
     <!-- property tests: generated inputs, shrunk to the smallest failing one -->
     <!-- a clock a test moves: jobs wait on timers -->
@@ -59,7 +59,7 @@
 
   <ItemGroup>
     <!-- Build script dependencies. FSharp.Core is explicit: under Central Package Management the F# SDK adds no implicit reference. Runna.Fs needs 11.0.100 or later. -->
-    <PackageVersion Include="FSharp.Core" Version="11.0.101" />
+    <PackageVersion Include="FSharp.Core" Version="11.0.102" />
     <!-- brings Proc and Proc.Fs -->
     <PackageVersion Include="Runna.Fs" Version="0.2.1" />
   </ItemGroup>
